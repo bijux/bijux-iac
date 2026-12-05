@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [!6](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/6) — Canonical mirror review titles
+
+- Adopt the accepted GitLab publisher from GitHub `main` commit `fcde01a35b9e32997aa08ce940e12cb2b0918125`.
+- Keep the independent documentation pin and verify review titles remain stable during admission.
+
 ### [!5](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/5) — Retained documentation admission compatibility
 
 - Admit the retained documentation publisher's exact empty release-tag fallback
