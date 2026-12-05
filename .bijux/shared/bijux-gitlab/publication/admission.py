@@ -200,6 +200,11 @@ def accepted_review(read, route, sha):
             and mr.get('state') == 'merged' and mr.get('merge_commit_sha') == sha and mr.get('target_branch') == 'main'
             and mr.get('draft') is False and mr.get('work_in_progress', False) is False,
             'Native merged review target or state differs')
+    title = mr.get('title')
+    require(isinstance(title, str) and title == title.strip() and bool(title)
+            and all(ord(char) >= 32 and ord(char) != 127 for char in title)
+            and len('GitLab !' + str(iid) + ' - ' + title) <= 256,
+            'Native merged review title is invalid for GitHub publication')
     head = mr.get('sha')
     require(isinstance(head, str) and re.fullmatch(r'[a-f0-9]{40}', head)
             and isinstance(mr.get('diff_refs'), dict) and mr['diff_refs'].get('head_sha') == head
@@ -216,7 +221,7 @@ def accepted_review(read, route, sha):
                         and row['user'].get('username') == 'bijux' for row in approvals['approved_by'])
                 and approvals.get('sha', head) == head, 'Actual owner approval for the merged review head is required')
         review = 'owner-approved'
-    return iid, head, mr['author']['username'], review
+    return iid, head, mr['author']['username'], review, title
 
 
 def std_unit_coverage(root, artifact, route, sha, parent, selected, contracts, claimed):
@@ -379,7 +384,7 @@ def admit(root, environment, read=None, artifact=None):
     return {'schema_version': 1, 'status': 'admitted', 'route': route, 'name': route['name'],
             'project_id': route['project_id'], 'project_path': route['project_path'], 'commit_sha': sha,
             'pipeline_id': child, 'job_id': caller, 'parent_pipeline_id': parent, 'report_job_id': owner,
-            'mr_iid': review[0], 'review_head': review[1], 'review': review[3],
+            'mr_iid': review[0], 'review_head': review[1], 'review': review[3], 'canonical_mr_title': review[4],
             'canonical_mr_url': 'https://gitlab.com/' + route['project_path'] + '/-/merge_requests/' + str(review[0]),
             'evidence_url': 'https://gitlab.com/' + route['project_path'] + '/-/jobs/' + str(owner) + '/artifacts/file/' + evidence_path,
             'archive_sha256': archive['archive_sha256']}

@@ -79,7 +79,8 @@ class NativeFixture:
         self.report_job = next(row['id'] for row in self.jobs if row['name'] == self.report)
         self.mr = {'iid': 7, 'target_project_id': self.project, 'state': 'merged', 'target_branch': 'main',
             'merge_commit_sha': self.sha, 'sha': 'a' * 40, 'diff_refs': {'head_sha': 'a' * 40},
-            'author': {'username': 'bijux'}, 'labels': ['owner-self-signoff'], 'draft': False}
+            'author': {'username': 'bijux'}, 'labels': ['owner-self-signoff'], 'draft': False,
+            'title': 'fix(ci): qualify mirror publication'}
         self.rows = {
             self.prefix: {'id': self.project, 'path_with_namespace': 'bijux-oss/' + self.name, 'default_branch': 'main'},
             self.prefix + '/repository/branches/main': {'name': 'main', 'protected': True, 'commit': {'id': self.sha}},

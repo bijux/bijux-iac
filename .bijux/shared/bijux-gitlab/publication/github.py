@@ -239,13 +239,17 @@ class GitHub:
         require(isinstance(labels, list) and any(isinstance(row, dict) and row.get('name') == 'gitlab-publication' for row in labels),
                 'GitHub publication PR label was not acknowledged')
 
-    def ensure_pr(self, branch, sha, mr_url, evidence_url):
+    def ensure_pr(self, branch, sha, mr_url, evidence_url, mr_title):
         object_id(sha)
         canonical_url(mr_url, 'merge_requests')
         canonical_url(evidence_url, 'pipelines')
         require(mr_url.split('/-/')[0] == evidence_url.split('/-/')[0],
                 'Canonical review and validation must belong to the same native project')
         iid = mr_url.rsplit('/', 1)[1]
+        require(isinstance(mr_title, str) and mr_title == mr_title.strip() and bool(mr_title)
+                and all(ord(char) >= 32 and ord(char) != 127 for char in mr_title)
+                and len('GitLab !' + iid + ' - ' + mr_title) <= 256,
+                'Canonical review title is invalid for GitHub publication')
         require(branch == 'publication/gitlab-' + iid + '-' + sha[:12],
                 'Publication branch must bind the canonical MR and accepted commit')
         self.verify_mirror()
@@ -256,7 +260,7 @@ class GitHub:
                     and isinstance(ref.get('object'), dict) and ref['object'].get('type') == 'commit'
                     and ref['object'].get('sha') == sha, 'GitHub publication head must already identify the accepted commit')
             try:
-                row = self._write('/pulls', {'title': 'Publish accepted GitLab review !' + iid,
+                row = self._write('/pulls', {'title': 'GitLab !' + iid + ' - ' + mr_title,
                     'head': branch, 'base': 'main', 'maintainer_can_modify': False,
                     'body': 'Canonical GitLab merge request: ' + mr_url + '\n\nValidation evidence: ' + evidence_url + '\n'})
             except HTTPFailure as error:

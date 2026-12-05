@@ -91,6 +91,7 @@ class NativePublicationTests(unittest.TestCase):
         for suffix, mutation in (
             ('/repository/branches/main', lambda row: row['commit'].update(id='b' * 40)),
             ('/merge_requests/7', lambda row: row.update(labels=[])),
+            ('/merge_requests/7', lambda row: row.update(title='Changed during admission')),
             ('/pipelines/300/jobs?include_retried=true&per_page=100&page=1', lambda rows: rows.append(self.fixture.job(901, 'publication / control', pipeline=300, status='running'))),
             ('/pipelines/200/bridges?include_retried=true&per_page=100&page=1', lambda rows: rows[0].update(id=801))):
             calls = [0]
