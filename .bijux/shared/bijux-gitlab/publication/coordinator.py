@@ -72,7 +72,7 @@ def coordinate(proof: dict, github, verify_gitlab, publish, path: Path) -> dict:
         stage = 'github/validation-status'
         github.status(candidate, validation_url)
         stage = 'github/publication-record'
-        pr = github.ensure_pr(branch, candidate, proof['canonical_mr_url'], validation_url)
+        pr = github.ensure_pr(branch, candidate, proof['canonical_mr_url'], validation_url, proof['canonical_mr_title'])
         receipt['github_pull_request'] = pr
         retain(path, receipt)
         stage = 'github/default-branch'
