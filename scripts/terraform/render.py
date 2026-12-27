@@ -11,8 +11,8 @@ from scripts.inventory.repositories import ROOT, validated_inventory
 TFVARS_PATH = ROOT / "infra/github/repository-rulesets/terraform.auto.tfvars.json"
 
 
-def render_payload(inventory: dict | None = None) -> dict:
-    inventory = github_development_inventory(validated_inventory() if inventory is None else inventory)
+def render_payload(inventory: dict | None = None, *, transition=None) -> dict:
+    inventory = github_development_inventory(validated_inventory() if inventory is None else inventory, transition=transition)
     repositories = {repository["name"]: repository for repository in inventory["repositories"]}
     return {
         "ruleset_repositories": sorted(repositories),

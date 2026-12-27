@@ -83,9 +83,9 @@ def compare_ruleset(repository: str, expected_checks: list[str], live_rulesets: 
     return ruleset_mismatches(repository, expected_checks, detail)
 
 
-def audit(inventory: dict) -> list[str]:
+def audit(inventory: dict, *, transition=None) -> list[str]:
     mismatches = []
-    for repository in github_development_inventory(inventory)["repositories"]:
+    for repository in github_development_inventory(inventory, transition=transition)["repositories"]:
         name = repository["name"]
         try:
             live = gh_api_json(f"repos/bijux/{name}")

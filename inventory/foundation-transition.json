@@ -1,0 +1,46 @@
+{
+  "generation": 1,
+  "repositories": [
+    {
+      "activated": {
+        "generation": 0,
+        "profile": "gitlab-owned"
+      },
+      "contract_sha256": "d3afcf22a42833c2232b50532387398883542f23dfac9bd6296f033c21b114bb",
+      "desired": "gitlab-owned",
+      "name": "bijux-std",
+      "observed": {
+        "generation": null,
+        "profile": null,
+        "status": "unavailable"
+      },
+      "retained_project_ids": [
+        88948041,
+        88949531
+      ]
+    },
+    {
+      "activated": {
+        "generation": 0,
+        "profile": "gitlab-owned"
+      },
+      "contract_sha256": "8d1ff858f7b3e0341538ca6f6b84437258f4acbfc20fa5cf5c950b144b4712fd",
+      "desired": "gitlab-owned",
+      "name": "bijux-iac",
+      "observed": {
+        "generation": null,
+        "profile": null,
+        "status": "unavailable"
+      },
+      "retained_project_ids": [
+        88949971,
+        88950131
+      ]
+    }
+  ],
+  "schema": 1,
+  "standard": {
+    "repository": "bijux/bijux-std",
+    "sha": "0b6ccde80d91634f46a0ce2b75921868bae41f75"
+  }
+}

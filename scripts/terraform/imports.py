@@ -23,11 +23,11 @@ def discover_ruleset(repository: str) -> int | None:
     return matches[0]["id"] if matches else None
 
 
-def discover_all(inventory: dict) -> dict[str, int | None]:
+def discover_all(inventory: dict, *, transition=None) -> dict[str, int | None]:
     # Complete authoritative discovery before importing anything. A failed lookup
     # must never leave a partial discovery mistaken for permission to create.
     return {repository["name"]: discover_ruleset(repository["name"])
-            for repository in github_development_inventory(inventory)["repositories"]}
+            for repository in github_development_inventory(inventory, transition=transition)["repositories"]}
 
 
 def import_rulesets(inventory: dict, workspace: TerraformWorkspace) -> None:
