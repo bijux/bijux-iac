@@ -69,7 +69,7 @@ class RepositoryIdentityTests(unittest.TestCase):
                 if '/contents/.github/workflows?' in path:
                     return workflow_directory()
                 raise ValueError('unexpected identity fixture route')
-            def runs(name, sha):
+            def runs(name, sha, *, required_contexts):
                 return [{'id': number, 'name': context, 'head_sha': sha, 'app': {'id': 15368},
                          'status': 'completed', 'conclusion': 'success',
                          'producer': producer_source(context, sha, main=MAIN, number=9)}

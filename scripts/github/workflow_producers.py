@@ -41,10 +41,12 @@ def workflow_run_identity(repository, commit, suite, run):
         raise ValueError('ambiguous Actions workflow pull request identity')
 
 
-def qualify_workflow_producers(observation, runs, suites):
+def qualify_workflow_producers(observation, runs, suites, required_contexts):
     """Keep every check diagnostic, qualifying only the latest context candidates."""
     latest = {}
     for check in runs:
+        if required_contexts is not None and check['name'] not in required_contexts:
+            continue
         if check['id'] > latest.get(check['name'], {}).get('id', -1):
             latest[check['name']] = check
     base = f'repos/bijux/{observation.repository}'

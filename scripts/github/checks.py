@@ -23,14 +23,18 @@ MAX_CHECK_PAGES = 10
 CHECK_PAGE_SIZE = 100
 
 
+def check_identities(rows):
+    return [{**{key: row[key] for key in ('id', 'name', 'head_sha', 'status', 'conclusion') if key in row},
+             **{key: {'id': row[key]['id']} for key in ('app', 'check_suite')
+                if isinstance(row.get(key), dict) and 'id' in row[key]}}
+            for row in rows]
+
+
 class CheckObservationUnavailable(ValueError):
     """Retain the complete observed population without admitting its producers."""
     def __init__(self, message, checks):
         super().__init__(message)
-        self.checks = [{**{key: row[key] for key in ('id', 'name', 'head_sha', 'status', 'conclusion') if key in row},
-                        **{key: {'id': row[key]['id']} for key in ('app', 'check_suite')
-                           if isinstance(row.get(key), dict) and 'id' in row[key]}}
-                       for row in checks]
+        self.checks = check_identities(checks)
 
 
 class CheckObservation:
@@ -98,14 +102,14 @@ class CheckObservation:
                 'runs': sorted(runs, key=lambda row: row['id'])}
 
 
-def check_runs(repository: str, commit: str) -> list[dict]:
+def check_runs(repository: str, commit: str, *, required_contexts: set[str] | None = None) -> list[dict]:
     if not isinstance(repository, str) or repository not in GITHUB_IDENTITIES or not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('check observation requires an exact declared repository and commit')
     observation = CheckObservation(repository, commit)
     before = observation.snapshot()
     qualified = copy.deepcopy(before['runs'])
     try:
-        details = qualify_workflow_producers(observation, qualified, before['suites'])
+        details = qualify_workflow_producers(observation, qualified, before['suites'], required_contexts)
         after = observation.snapshot()
         if before != after:
             raise ValueError('accepted suite or run population changed during observation')
@@ -188,7 +192,10 @@ def producer_evidence(inventory: dict) -> dict:
             if execution["main_verification"] not in {"accepted-pull-request", "existing-events"}:
                 raise ValueError("unknown main verification policy")
             accepted_only = execution["main_verification"] == "accepted-pull-request"
-            main = {} if accepted_only else latest_producers(commit, check_runs(name, commit))
+            contexts = repository['governance']['branch_protection']['required_status_checks']
+            main_runs = [] if accepted_only else check_runs(name, commit, required_contexts=set(contexts) - PR_ONLY_CHECKS)
+            main = latest_producers(commit, main_runs)
+            observation['observed_checks'] = check_identities(main_runs)
             prs = gh_api_json(f"repos/bijux/{name}/commits/{commit}/pulls?per_page=100")
             if not isinstance(prs, list) or not all(isinstance(pr, dict) for pr in prs):
                 raise ValueError("malformed accepted PR response")
@@ -199,8 +206,11 @@ def producer_evidence(inventory: dict) -> dict:
             pr_sha = merged["head"]["sha"]
             observation["verification_source"] = "accepted-pull-request" if accepted_only else "existing-events"
             observation["accepted_pr"] = {"number": merged["number"], "commit": pr_sha, "merge_commit": commit}
-            accepted_pr = latest_producers(pr_sha, check_runs(name, pr_sha))
-            for context in repository["governance"]["branch_protection"]["required_status_checks"]:
+            pr_contexts = set(contexts) if accepted_only else set(contexts) & PR_ONLY_CHECKS
+            pr_runs = check_runs(name, pr_sha, required_contexts=pr_contexts)
+            accepted_pr = latest_producers(pr_sha, pr_runs)
+            observation['observed_checks'].extend(check_identities(pr_runs))
+            for context in contexts:
                 # PR-only verification requires exact accepted merge ancestry and
                 # adoption of that execution policy. Existing-event repositories
                 # retain their current-main result, including failed retries.

@@ -44,7 +44,7 @@ class AcceptedVerificationTests(unittest.TestCase):
     def test_current_normal_merge_uses_only_its_verified_pr_head(self):
         receipt, observed = self.evidence()
         self.assertEqual(receipt['status'], 'producers-verified')
-        observed.assert_called_once_with('bijux-canon', HEAD)
+        observed.assert_called_once_with('bijux-canon', HEAD, required_contexts=set(self.contexts))
         row = receipt['repositories'][0]
         self.assertEqual(row['verification_source'], 'accepted-pull-request')
         self.assertEqual(row['accepted_pr']['merge_commit'], MAIN)
@@ -150,6 +150,16 @@ class AcceptedVerificationTests(unittest.TestCase):
         del runs[0]['producer']
         receipt, _ = self.evidence(runs=runs)
         self.assertEqual(len(receipt['errors']), 1)
+
+    def test_unrelated_optional_outcomes_remain_diagnostics(self):
+        optional = dict(self.runs[0], id=999, name='publish / optional', conclusion='failure',
+                        output={'text': 'optional-private-output-marker'})
+        receipt, _ = self.evidence(runs=self.runs + [optional])
+        self.assertEqual(receipt['status'], 'producers-verified')
+        self.assertNotIn('publish / optional', [row['context'] for row in receipt['repositories'][0]['checks']])
+        observed = receipt['repositories'][0]['observed_checks']
+        self.assertEqual(next(row for row in observed if row['id'] == 999)['conclusion'], 'failure')
+        self.assertNotIn('output', next(row for row in observed if row['id'] == 999))
 
     def test_accepted_pr_head_repository_must_match_the_observed_workflow_source(self):
         for repository in (None, {'id': 99, 'full_name': 'bijux/bijux-canon'},

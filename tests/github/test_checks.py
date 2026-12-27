@@ -4,7 +4,7 @@ import copy
 import json
 import subprocess
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from scripts.github import checks
 from scripts.inventory.repositories import load_inventory
@@ -36,8 +36,10 @@ class AcceptedProducerTests(unittest.TestCase):
         policy = merged_workflow_execution(self.inventory, self.inventory['repositories'][0])
         with patch.object(checks, "gh_api_json", side_effect=[dict(REPOSITORY), {"sha": MAIN, "parents": [{"sha": "d" * 40}, {"sha": PR}]}, prs,
                           manifest_response(policy), workflow_directory(), {"sha": MAIN}, dict(REPOSITORY)]), \
-                patch.object(checks, "check_runs", side_effect=[main_runs, list(pr_runs)]):
-            return checks.producer_evidence(self.inventory)
+                patch.object(checks, "check_runs", side_effect=[main_runs, list(pr_runs)]) as sources:
+            result = checks.producer_evidence(self.inventory)
+            self.source_calls = sources.call_args_list
+            return result
 
     def test_healthy_main_and_accepted_pr_only_checks_retain_source_bindings(self):
         receipt = self.evidence([run(context) for context in self.contexts], [run("policy / pr approval", PR)])
@@ -67,6 +69,16 @@ class AcceptedProducerTests(unittest.TestCase):
         observed = {item["context"]: item for item in receipt["repositories"][0]["checks"]}
         self.assertNotIn("std / report", observed)
         self.assertEqual(observed["policy / pr approval"]["commit"], PR)
+
+    def test_existing_events_qualifies_only_the_declared_source_role_contexts(self):
+        main = [run(context, conclusion='failure' if context == 'policy / pr approval' else 'success')
+                for context in self.contexts]
+        pr = [run('policy / pr approval', PR), run('std / report', PR, conclusion='failure')]
+        receipt = self.evidence(main, pr)
+        self.assertEqual(receipt['status'], 'producers-verified')
+        self.assertEqual(self.source_calls, [
+            call('bijux-canon', MAIN, required_contexts=set(self.contexts) - {'policy / pr approval'}),
+            call('bijux-canon', PR, required_contexts={'policy / pr approval'})])
 
     def test_wrong_event_ref_or_workflow_source_cannot_establish_main_evidence(self):
         for change in ({'event': 'pull_request'}, {'event': 'pull_request_target'},

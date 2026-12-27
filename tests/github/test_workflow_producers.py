@@ -62,6 +62,45 @@ class WorkflowProducerTests(unittest.TestCase):
         with patch.object(checks, 'gh_api_json', side_effect=self.read):
             return checks.check_runs('bijux-canon', SHA)
 
+    def observe_with_unrelated_failure(self, required_contexts, optional_context):
+        optional_check = {**self.check, 'id': 102, 'name': optional_context,
+                          'check_suite': {'id': 12}, 'conclusion': 'failure'}
+        optional_run = {**self.run, 'id': 22, 'workflow_id': 32, 'check_suite_id': 12,
+                        'path': '.github/workflows/release-ghcr.yml', 'conclusion': 'failure'}
+        original = self.read
+        def read(path):
+            if '/commits/' in path:
+                return {'total_count': 2, 'check_suites': [
+                    {'id': number, 'head_sha': SHA, 'app': {'id': 15368}} for number in (11, 12)]}
+            if '/check-suites/12/' in path:
+                return {'total_count': 1, 'check_runs': [optional_check]}
+            if '/actions/runs?' in path and 'check_suite_id=12&' in path:
+                return {'total_count': 1, 'workflow_runs': [optional_run]}
+            if path.endswith('/actions/runs/22'):
+                return optional_run
+            return original(path)
+        with patch.object(checks, 'gh_api_json', side_effect=read):
+            return checks.check_runs('bijux-canon', SHA, required_contexts=required_contexts)
+
+    def test_unrelated_failed_publication_does_not_block_required_producer(self):
+        result = self.observe_with_unrelated_failure({'std / report'}, 'publish / ghcr')
+        self.assertIn('producer', result[0])
+        self.assertNotIn('producer', result[1])
+        self.assertEqual(result[1]['conclusion'], 'failure')
+
+    def test_main_required_context_failure_on_pr_does_not_block_pr_only_approval(self):
+        self.check['name'] = self.job['name'] = 'policy / pr approval'
+        result = self.observe_with_unrelated_failure({'policy / pr approval'}, 'std / report')
+        self.assertIn('producer', result[0])
+        self.assertNotIn('producer', result[1])
+        self.assertEqual(result[1]['conclusion'], 'failure')
+
+    def test_pr_only_context_failure_on_main_does_not_block_main_verification(self):
+        self.run.update(event='push', head_branch='main', pull_requests=[])
+        result = self.observe_with_unrelated_failure({'std / report'}, 'policy / pr approval')
+        self.assertIn('producer', result[0])
+        self.assertNotIn('producer', result[1])
+
     def test_current_attempt_retains_workflow_run_and_job_identity(self):
         row = self.observe()[0]
         self.assertIn('producer', row)
@@ -220,6 +259,9 @@ class WorkflowProducerTests(unittest.TestCase):
 
     def test_actions_qualification_shares_the_check_request_budget(self):
         requests = []
+        contexts = ('policy / github', 'policy / pr approval', 'std / standard', 'std / report', 'verification-ready')
+        def context(number):
+            return contexts[(number - 1) % len(contexts)]
         def read(path):
             requests.append(path)
             if '/commits/' in path:
@@ -228,7 +270,7 @@ class WorkflowProducerTests(unittest.TestCase):
             if '/check-suites/' in path:
                 number = int(path.split('/check-suites/')[1].split('/')[0])
                 return {'total_count': 1, 'check_runs': [
-                    {**self.check, 'id': number, 'name': f'check {number}', 'check_suite': {'id': number}}]}
+                    {**self.check, 'id': number, 'name': context(number), 'check_suite': {'id': number}}]}
             if '/actions/runs?' in path:
                 number = int(path.split('check_suite_id=')[1].split('&')[0])
                 return {'total_count': 1, 'workflow_runs': [{**self.run, 'id': number, 'workflow_id': number, 'check_suite_id': number}]}
@@ -238,7 +280,7 @@ class WorkflowProducerTests(unittest.TestCase):
                 return self.source
             if '/jobs?' in path:
                 number = int(path.split('/actions/runs/')[1].split('/')[0])
-                return {'total_count': 1, 'jobs': [{**self.job, 'run_id': number, 'name': f'check {number}',
+                return {'total_count': 1, 'jobs': [{**self.job, 'run_id': number, 'name': context(number),
                     'check_run_url': f'https://api.github.com/repos/bijux/bijux-canon/check-runs/{number}'}]}
             number = int(path.rsplit('/', 1)[1])
             return {**self.run, 'id': number, 'workflow_id': number, 'check_suite_id': number}
