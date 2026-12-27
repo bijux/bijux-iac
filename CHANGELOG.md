@@ -4,6 +4,13 @@ Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
 
+### [#74](https://github.com/bijux/bijux-iac/pull/74) / [!13](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/13) — Exclusive manual publication control
+
+- Consume accepted Std `e72af78` producer APIs and managed content; separate source verification, controller ownership and immutable publisher destination admission.
+- Preserve exact requests across provider handover with complete durable history, one current controller, bounded read accounting, dispatch deduplication and refusal of uncertain or stale outcomes.
+- Acquire hash-locked GitHub CLI and the accepted parser/runtime, and add an isolated-only protected inert receiver route without production activation or App permission changes.
+- Qualify 438 local source contracts and current managed/workflow/CI validation; native AMD64 and post-merge credential, inert dispatch and restricted-history evidence remain required operational gates.
+
 ### [#72](https://github.com/bijux/bijux-iac/pull/72) — Reviewed Terraform CLI installation identities
 
 - Pin Terraform 1.16.5 archive and executable identities for Linux x86_64/AArch64 and macOS Apple Silicon; verify bytes before ZIP parsing, extraction or execution.
