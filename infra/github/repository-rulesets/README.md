@@ -38,5 +38,19 @@ all live rulesets authoritatively, and imports their IDs before planning.
 Discovery failure or ambiguity stops the operation. Application consumes the
 saved plan for exactly the validated input digests and audits the full family.
 No persistent state backend or independent settings-write route is provided.
+
+Saved-plan admission derives the managed address-to-repository map from the
+validated GitHub development inventory, excluding GitLab-owned foundations.
+The complete planned-values census must contain exactly that roster, including
+unchanged resources. Every returned operation must retain its repository
+identity and agree with the census. An omitted operation requires identical
+prior-state values; absence of an operation alone is not evidence of no change.
+Unknown computed resource IDs are allowed for creation; unknown repository
+identity, duplicate membership and unrelated resources are refused.
+
+These structural checks do not establish live governance convergence or the
+isolation of every effective Terraform input. Protected preflight, source
+admission and live readback remain separate requirements.
+
 See the [root operating guide](../../../README.md) for commands, credentials,
 receipts, and the accepted-main application boundary.

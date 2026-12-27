@@ -16,7 +16,7 @@ from scripts.github.settings import apply_settings
 from scripts.github.rulesets import require_ruleset_snapshot, ruleset_snapshot
 from scripts.github.ruleset_transport import API_VERSION, api_plan, apply_api_operation
 from scripts.terraform.imports import import_rulesets, WORK_DIR
-from scripts.terraform.plans import require_representable_rulesets, validate_ruleset_changes
+from scripts.terraform.plans import require_representable_rulesets, validate_ruleset_plan
 from scripts.inventory.repositories import ROOT, validated_inventory, merged_repository_settings, validate_owner
 from scripts.inventory.authority import validated_authority
 from scripts.inventory.roles import github_development_inventory, GITLAB_DEVELOPMENT_REPOSITORIES
@@ -169,8 +169,7 @@ def preflight(privileged: bool, transport: str = "terraform") -> dict:
     terraform("plan", "-input=false", f"-out={PLAN}")
     plan = json.loads(terraform("show", "-json", str(PLAN), capture=True))
     changes = plan.get("resource_changes", [])
-    allowed = {f'github_repository_ruleset.main["{r["name"]}"]' for r in github_development_inventory(inventory)["repositories"]}
-    validate_ruleset_changes(changes, allowed)
+    validate_ruleset_plan(plan, inventory)
     if privileged:
         require_ruleset_snapshot(inventory, receipt["ruleset_before_images"])
     # Terraform JSON and binary plans contain sensitive variable values. Retain

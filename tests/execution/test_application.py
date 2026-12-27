@@ -162,8 +162,12 @@ class ApplicationBoundaryTests(unittest.TestCase):
         from unittest.mock import patch
         from scripts.execution import application
         def terraform(*arguments, **kwargs):
-            return json.dumps({"resource_changes": []}) if arguments[0] == "show" else ""
-        with patch.object(application, "validated_inventory", return_value={"repositories": []}), \
+            values = {"root_module": {"resources": [{"address": 'github_repository_ruleset.main["bijux-canon"]',
+                "mode": "managed", "type": "github_repository_ruleset", "name": "main",
+                "values": {"repository": "bijux-canon", "rules": []}}]}}
+            return json.dumps({"resource_changes": [], "planned_values": values,
+                               "prior_state": {"values": values}}) if arguments[0] == "show" else ""
+        with patch.object(application, "validated_inventory", return_value={"repositories": [{"name": "bijux-canon"}]}), \
                 patch.object(application.subprocess, "check_output", return_value=json.dumps({"terraform_version": application.TERRAFORM_VERSION})), \
                 patch.object(application.subprocess, "run"), \
                 patch.object(application, "git_head", return_value="accepted"), \
