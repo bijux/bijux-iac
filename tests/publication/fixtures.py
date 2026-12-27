@@ -72,6 +72,9 @@ class NativeFixture:
             package = root / 'shared/bijux-gitlab'
             package.mkdir(parents=True)
             (package / 'contracts.py').write_bytes((self.provider_root / 'shared/bijux-gitlab/contracts.py').read_bytes())
+            layout = self.provider_root / 'shared/bijux-gitlab/contract-partition-layout.json'
+            if layout.is_file():
+                (package / layout.name).write_bytes(layout.read_bytes())
             (package / 'pipeline.py').write_text('CONTRACT_PARTITION_COUNT=6\ndef job_contracts(root):\n    return ' + repr(self.contracts) + '\n')
         self.git('add', '--', '.gitignore', '.gitlab-ci.yml', *(['shared'] if self.name == 'bijux-std' else []))
         self.git('commit', '--quiet', '-m', 'test(publication): bind native evidence fixtures')

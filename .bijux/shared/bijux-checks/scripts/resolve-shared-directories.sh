@@ -39,16 +39,24 @@ capability_names() {
 }
 
 selected_directories() {
-  local capabilities="common ${requested_capabilities}"
+  local capabilities="common"
   local known_capabilities
   known_capabilities="$(capability_names)"
 
-  for capability in ${capabilities}; do
+  # Use one whitespace-normalized, distinct token set for admission and selection.
+  local tokens
+  tokens="$(printf '%s' "${requested_capabilities}" | awk '{for (i=1; i<=NF; i++) if (!seen[$i]++) print $i}')"
+  if [[ -z "${tokens}" ]]; then
+    echo "explicit shared standards capabilities must not be blank" >&2
+    exit 2
+  fi
+  while IFS= read -r capability; do
     if ! grep -Fxq "${capability}" <<<"${known_capabilities}"; then
       echo "unknown shared standards capability: ${capability}" >&2
       exit 2
     fi
-  done
+    if [[ "${capability}" != common ]]; then capabilities+=" ${capability}"; fi
+  done <<<"${tokens}"
 
   awk -v requested=" ${capabilities} " '
     /^capabilities:/ {active=1; next}
@@ -69,7 +77,7 @@ selected_directories() {
   ' "${config_path}"
 }
 
-if [[ "${mode}" == "--all" || -z "${requested_capabilities}" ]]; then
+if [[ "${mode}" == "--all" || ( "$#" -lt 3 && -z "${requested_capabilities}" ) ]]; then
   all_directories
 else
   selected_directories

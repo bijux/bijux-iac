@@ -3,6 +3,7 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+bash "${script_dir}/scripts/assert-index-visibility.sh" "${repo_root}"
 source "${script_dir}/scripts/standard-source-layout.sh"
 in_bijux_std_repo=0
 if is_standard_source_checkout "${repo_root}"; then in_bijux_std_repo=1; fi
@@ -35,7 +36,11 @@ read_directories() {
 }
 
 read_selected_directories() {
-  "${directory_resolver}" --select "${config_path}" "${BIJUX_STD_CAPABILITIES:-}"
+  if [[ "${BIJUX_STD_CAPABILITIES+x}" == x ]]; then
+    "${directory_resolver}" --select "${config_path}" "${BIJUX_STD_CAPABILITIES}"
+  else
+    "${directory_resolver}" --all "${config_path}"
+  fi
 }
 
 resolve_local_rel() {
@@ -262,10 +267,12 @@ fi
 
 for remote_dir_rel in "${update_dirs[@]}"; do
   src="${tmp_dir}/bijux-std/${remote_dir_rel}"
+  "${script_dir}/scripts/directory-tree-sha256.sh" --structure "${src}" >/dev/null
   local_dir_rel="$(resolve_local_rel "${remote_dir_rel}")"
   stage="${staging_dir}/${local_dir_rel}"
   mkdir -p "$(dirname "${stage}")"
   cp -R "${src}" "${stage}"
+  [[ "$("${script_dir}/scripts/directory-tree-sha256.sh" --structure "${src}")" == "$("${script_dir}/scripts/directory-tree-sha256.sh" --structure "${stage}")" ]] || { echo "ERROR: staged source structure differs from pinned input" >&2; exit 1; }
 done
 
 BIJUX_STD_GIT_URL="${std_git_url}" bash "${script_dir}/scripts/verify-accepted-source.sh" "${tmp_dir}/bijux-std" "${fetched_sha}"
@@ -273,8 +280,11 @@ BIJUX_STD_GIT_URL="${std_git_url}" bash "${script_dir}/scripts/verify-accepted-s
 # Both installed and legacy managed trees may contain user work.
 assert_managed_pristine() {
   local managed_rel="$1"
-  if git -C "${repo_root}" rev-parse --verify HEAD >/dev/null 2>&1 && [[ -n "$(git -C "${repo_root}" ls-files --others --exclude-standard -- "${managed_rel}")" ]]; then
-    echo "ERROR: preserve untracked managed input before refresh: ${managed_rel}" >&2; exit 1
+  if [[ -d "${repo_root}/${managed_rel}" || -L "${repo_root}/${managed_rel}" ]]; then
+    "${script_dir}/scripts/directory-tree-sha256.sh" --structure "${repo_root}/${managed_rel}" >/dev/null
+  fi
+  if git -C "${repo_root}" rev-parse --verify HEAD >/dev/null 2>&1 && [[ -n "$(git -C "${repo_root}" ls-files --others -- "${managed_rel}")" ]]; then
+    echo "ERROR: preserve untracked managed input before refresh; only tracked inputs may be replaced: ${managed_rel}" >&2; exit 1
   fi
   if ! git -C "${repo_root}" diff --quiet -- "${managed_rel}" || ! git -C "${repo_root}" diff --cached --quiet -- "${managed_rel}"; then
     echo "ERROR: preserve local managed changes before refresh: ${managed_rel}" >&2; exit 1
@@ -345,6 +355,7 @@ PY_COMPONENT
     expected="$(awk -v rel="${remote_dir_rel}" '$2 == rel {print $1}' "${prior}/${manifest_rel}")"
     actual="$(directory_tree_sha256 "${repo_root}/${local_dir_rel}")"
     [[ "${expected}" =~ ^[a-f0-9]{64}$ && "${row}" == "${expected}" && "${actual}" == "${expected}" ]] || { echo "ERROR: retained component differs from its accepted source: ${remote_dir_rel}" >&2; exit 1; }
+    [[ "$("${script_dir}/scripts/directory-tree-sha256.sh" --structure "${repo_root}/${local_dir_rel}")" == "$("${script_dir}/scripts/directory-tree-sha256.sh" --structure "${prior}/${remote_dir_rel}")" ]] || { echo "ERROR: retained component structure differs from its accepted source: ${remote_dir_rel}" >&2; exit 1; }
     if [[ "${remote_dir_rel}" != "shared/bijux-docs" ]]; then
       newer="$(awk -v rel="${remote_dir_rel}" '$2 == rel {print $1}' "${tmp_dir}/bijux-std/${manifest_rel}")"
       [[ "${newer}" == "${expected}" ]] || { echo "ERROR: retained runtime component differs from new source; select its capability: ${remote_dir_rel}" >&2; exit 1; }

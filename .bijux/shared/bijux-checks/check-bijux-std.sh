@@ -36,7 +36,11 @@ read_directories() {
 }
 
 read_selected_directories() {
-  "${directory_resolver}" --select "${config_path}" "${BIJUX_STD_CAPABILITIES:-}"
+  if [[ "${BIJUX_STD_CAPABILITIES+x}" == x ]]; then
+    "${directory_resolver}" --select "${config_path}" "${BIJUX_STD_CAPABILITIES}"
+  else
+    "${directory_resolver}" --all "${config_path}"
+  fi
 }
 
 resolve_local_rel() {
@@ -104,6 +108,7 @@ manifest_sha_for_dir() {
 verify_dir_against_manifests() {
   local remote_dir_rel="$1"
   local remote_manifest="$2"
+  local structural_source="$3"
 
   local local_dir_rel
   local local_expected
@@ -157,6 +162,11 @@ verify_dir_against_manifests() {
     echo "Expected: ${expected_sha}" >&2
     echo "Actual:   ${actual_sha}" >&2
     exit 1
+  fi
+  local structure
+  structure="$("${script_dir}/scripts/directory-tree-sha256.sh" --structure "${local_dir_abs}")"
+  if [[ "${require_remote_match}" == 1 ]]; then
+    [[ "${structure}" == "$("${script_dir}/scripts/directory-tree-sha256.sh" --structure "${structural_source}/${remote_dir_rel}")" ]] || { echo "ERROR: shared directory structural drift for ${local_dir_rel}" >&2; exit 1; }
   fi
 
   echo "✔ ${local_dir_rel} matches expected manifest (${expected_sha})"
@@ -415,6 +425,7 @@ if ! clone_std_ref >/dev/null 2>&1; then
     exit 1
   fi
   if [[ -f "${local_std_manifest}" ]]; then
+    structural_source_root="${std_root}"
     cp "${local_std_manifest}" "${tmp_manifest}"
     echo "→ remote manifest unavailable; using local bijux-std manifest at ${local_std_manifest}"
   else
@@ -423,6 +434,7 @@ if ! clone_std_ref >/dev/null 2>&1; then
     exit 1
   fi
 else
+  structural_source_root="${tmp_dir}/bijux-std"
   remote_manifest_path="${tmp_dir}/bijux-std/${manifest_rel}"
   if [[ ! -f "${remote_manifest_path}" ]]; then
     echo "ERROR: missing manifest ${manifest_rel} in ${std_git_url}@${std_ref}" >&2
@@ -430,6 +442,7 @@ else
   fi
   cp "${remote_manifest_path}" "${tmp_manifest}"
 fi
+docs_structural_source_root="${structural_source_root}"
 
 # Documentation authority may remain on an independently accepted reader
 # source while common workflow components advance. Both sources remain exact.
@@ -449,6 +462,7 @@ if [[ "${in_bijux_std_repo}" != "1" && -d "${repo_root}/.bijux/shared/bijux-docs
   if [[ "${docs_pin_before}" != "${fetched_sha}" ]]; then
     BIJUX_STD_GIT_URL="${std_git_url}" bash "${script_dir}/scripts/verify-accepted-source.sh" "${fetched_source}" "${fetched_sha}"
     docs_source="${tmp_dir}/documentation-source"
+    docs_structural_source_root="${docs_source}"
     git init --quiet "${docs_source}"
     git -C "${docs_source}" remote add origin "${std_git_url}"
     git -C "${docs_source}" fetch --quiet --depth 1 origin "${docs_pin_before}"
@@ -461,8 +475,9 @@ if [[ "${in_bijux_std_repo}" != "1" && -d "${repo_root}/.bijux/shared/bijux-docs
 fi
 while IFS= read -r dir_rel; do
   selected_manifest="${tmp_manifest}"
-  if [[ "${dir_rel}" == "shared/bijux-docs" ]]; then selected_manifest="${docs_manifest}"; fi
-  verify_dir_against_manifests "${dir_rel}" "${selected_manifest}"
+  selected_structure="${structural_source_root}"
+  if [[ "${dir_rel}" == "shared/bijux-docs" ]]; then selected_manifest="${docs_manifest}"; selected_structure="${docs_structural_source_root}"; fi
+  verify_dir_against_manifests "${dir_rel}" "${selected_manifest}" "${selected_structure}"
 done <<<"${selected_directories}"
 
 verify_no_legacy_root_shared_dirs

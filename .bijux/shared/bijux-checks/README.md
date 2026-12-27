@@ -12,6 +12,50 @@ JSON assets in both this repository and downstream consumer layouts.
 Repositories may select managed shared libraries with
 `BIJUX_STD_CAPABILITIES`. The `common` capability is always included.
 
+Selections normalize whitespace and repeated tokens before planning or removal.
+An omitted selection retains the full inventory; an explicitly blank selection
+is an error. Runtime, documentation, and exceptional execution-policy pins are
+independent authorities. The GitHub synchronizer advances only the runtime pin
+by default; `--advance-std-sha --couple-docs-pin` explicitly advances both runtime
+and documentation pins. An exceptional policy authority remains unchanged.
+
+The GitHub synchronizer admits the entire consumer batch before generation. Each
+target must be an exact Git checkout with the intended repository origin and
+branch, distinct physical and Git identities, and no staged, unstaged or
+untracked work. Git executable-mode tracking must be enabled. Ignored inputs at managed destinations and path aliases are
+refused. Existing divergent destination branches and potentially mixed legacy
+trees require an owner to preserve or resolve them first. Generated commits
+stage a finite source-derived path set and verify the complete index, parent,
+tree and resulting commit diff. A consumer with exceptional execution authority
+uses its existing composition writer and verifier instead of generic adoption.
+
+GitHub checksum verification derives required files and disabled destinations
+from the applicable source projection and repository profile. An empty,
+duplicate, omitted or unexpected checksum row fails verification; a listed
+digest alone never defines membership. Refresh renders the complete derived
+list after all required regular files and disabled destinations are checked.
+Callers using arbitrary checkout paths pass the explicit repository identity.
+
+Historical directory and file SHA-256 rows continue to attest content only.
+They do not encode executable bits, symbolic links, hard links, timestamps or
+ownership. `scripts/directory-tree-sha256.sh --structure DIRECTORY` separately
+binds regular-file content, paths, empty directories and executable intent. The
+supported structural inputs are unaliased regular files and directories;
+symbolic links, hard links, special files and newline filenames are refused.
+Existing cache and bytecode exclusions remain. Other permission bits,
+timestamps and ownership are intentionally outside this portable contract.
+Pinned refreshes qualify staged structure, retained components compare with
+their independent accepted source, and strict checks compare installed
+structure with the selected runtime or documentation source.
+
+Canonical workflow snapshots record input content and executable identities,
+compare generation, synchronization, governance and documentation rosters with
+declared intentional exclusions, and label recorded consumer pins as historical
+capture provenance. Full manifest capture reads clean identified checkouts into
+an artifact snapshot, rejects ambiguous typed release configuration, and
+rechecks those exact inputs before writing output. Captured pins do not confer
+current source authority or certify consumer adoption.
+
 ```bash
 BIJUX_STD_CAPABILITIES="docs rust" make bijux-std-update
 BIJUX_STD_CAPABILITIES="docs rust" make bijux-std-checks

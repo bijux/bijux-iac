@@ -106,3 +106,14 @@ class PublisherDiscoveryTests(unittest.TestCase):
         document = {'on': {'push': {}}, 'jobs': {'test': {'steps': [{'run': 'python -m unittest'}]}}}
         self.assertEqual(publication.publication_mismatches(workflow_policy(), {},
             {'read-check.yml': document, 'read-check.yaml': document}), [])
+
+    def test_yaml_publisher_with_real_dependent_publish_job_is_admitted(self):
+        document = self.document('deploy-docs')
+        document['jobs']['publish'] = {
+            'needs': ['publication_admission'],
+            'if': "${{ needs.publication_admission.result == 'success' && (success()) }}",
+            'steps': [{'uses': 'actions/deploy-pages@' + 'a' * 40}],
+        }
+        self.assertEqual(publication.publication_mismatches(workflow_policy(),
+            {'deploy-docs': {'mode': 'manual-only', 'controller': 'iac'}},
+            {'deploy-docs.yaml': document}), [])
