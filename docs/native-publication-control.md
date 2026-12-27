@@ -131,6 +131,24 @@ it does not synthesize any GitHub execution context. Its script invokes the
 package entrypoint `python3 -B -m scripts.publication`, using Python 3.13 with git,
 OpenSSL and Ruby available for signing and the existing structural policy parser.
 
+## Shared destinations and scheduling
+
+Requests for Std and IaC documentation independently target the same Hub. The
+native resource group and the retained GitHub controller concurrency group are
+both `publication-control`, independent of the requested repository or workflow.
+Only the currently admitted authority may execute; the two providers do not
+establish a cross-provider lock. Their handover remains a separate freeze gate.
+
+Within one provider, requests execute one at a time without cancelling a running
+publication. Queue order is not guaranteed. GitHub can supersede an older pending
+run when another request enters the group; an operator must inspect its actual
+run status and re-request deliberately rather than infer delivery or retry an
+uncertain dispatch. Every executing request rechecks current source and controller
+ownership after credential work. Two requests sharing a Hub retain distinct
+requested sources, controller identities and dispatch acknowledgements. Source
+fixtures verify that independence and explicit sequential outcomes; hosted queue
+ordering and cutover qualification remain separate evidence.
+
 ## Receipts and outcomes
 
 Receipts identify the native controller, requested source, destination,
