@@ -228,8 +228,9 @@ Run commands from the repository root.
 Generated providers, Python bytecode, reports, and other local output are
 contained under `artifacts/`.
 Local Terraform validation copies the governed module and committed provider
-lock into `artifacts/terraform/module`. Initialization uses the lock read-only;
-runtime state and plans stay in artifacts. Formatting checks the authored module.
+lock into a fresh execution under `artifacts/terraform/runs/`. Initialization
+uses the lock read-only; runtime state and plans stay in artifacts. Formatting
+checks the authored module.
 
 ## Prerequisites
 

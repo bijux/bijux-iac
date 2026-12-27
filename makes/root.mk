@@ -3,8 +3,6 @@ ROOT_MAKEFILE_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 include $(ROOT_MAKEFILE_DIR)/bijux-std.mk
 
 TERRAFORM_ROOT := infra/github/repository-rulesets
-TERRAFORM_DATA_DIR := $(CURDIR)/artifacts/terraform/data
-TERRAFORM_WORK_DIR := $(CURDIR)/artifacts/terraform/module
 PYTHON_CACHE_ROOT := $(CURDIR)/artifacts/python/pycache
 
 BIJUX_FMT_TARGETS += terraform-format-check
@@ -61,18 +59,13 @@ terraform-format-check: ## Verify Terraform source formatting
 	@terraform -chdir="$(TERRAFORM_ROOT)" fmt -check -recursive
 
 terraform-inputs: ## Prepare an isolated copy of the governed Terraform inputs
-	@mkdir -p "$(TERRAFORM_WORK_DIR)"
-	@rm -f "$(TERRAFORM_WORK_DIR)"/*.tf "$(TERRAFORM_WORK_DIR)/terraform.auto.tfvars.json"
-	@cp "$(TERRAFORM_ROOT)"/*.tf "$(TERRAFORM_ROOT)/terraform.auto.tfvars.json" "$(TERRAFORM_ROOT)/.terraform.lock.hcl" "$(TERRAFORM_WORK_DIR)/"
+	@PYTHONPYCACHEPREFIX="$(PYTHON_CACHE_ROOT)" python3 -m scripts.terraform.workspace prepare
 
-terraform-init: terraform-inputs ## Initialize Terraform providers and locks under artifacts
-	@mkdir -p "$(TERRAFORM_DATA_DIR)"
-	@TF_DATA_DIR="$(TERRAFORM_DATA_DIR)" \
-		terraform -chdir="$(TERRAFORM_WORK_DIR)" init -backend=false -input=false -lockfile=readonly
+terraform-init: ## Initialize locked providers in a fresh isolated execution
+	@PYTHONPYCACHEPREFIX="$(PYTHON_CACHE_ROOT)" python3 -m scripts.terraform.workspace init
 
-terraform-validate: terraform-init ## Validate the managed GitHub Terraform module
-	@TF_DATA_DIR="$(TERRAFORM_DATA_DIR)" \
-		terraform -chdir="$(TERRAFORM_WORK_DIR)" validate
+terraform-validate: ## Validate the managed module in a fresh isolated execution
+	@PYTHONPYCACHEPREFIX="$(PYTHON_CACHE_ROOT)" python3 -m scripts.terraform.workspace validate
 
 repository-tools: ## Verify required governance tools are installed
 	@command -v python3 >/dev/null
