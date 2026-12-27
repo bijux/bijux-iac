@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import copy
-import json
 import subprocess
 import unittest
 from unittest.mock import call, patch
 
-from scripts.github import checks
+from scripts.github import api, checks
 from scripts.inventory.repositories import load_inventory
 from scripts.inventory.workflows import merged_workflow_execution
 from tests.github.workflow_fixtures import manifest_response, producer_source, workflow_directory
@@ -132,10 +131,21 @@ class AcceptedProducerTests(unittest.TestCase):
         valid = run("std / report")
         malformed = copy.deepcopy(valid)
         malformed["id"] = True
-        for pages in ({}, [{"check_runs": {}}], [{"check_runs": [malformed]}], [{"check_runs": [None]}]):
-            with self.subTest(pages=pages), patch.object(checks.subprocess, "check_output", return_value=json.dumps(pages)):
+        suite = {"total_count": 1, "check_suites": [
+            {"id": 11, "head_sha": MAIN, "app": {"id": 15368}}]}
+        responses = ([{}], [suite, {"total_count": 1, "check_runs": {}}],
+                     [suite, {"total_count": 1, "check_runs": [malformed]}],
+                     [suite, {"total_count": 1, "check_runs": [None]}])
+        for pages in responses:
+            with self.subTest(pages=pages), patch.object(checks, "gh_api_json", side_effect=pages) as read, \
+                    patch.object(api, "public_api_json", side_effect=AssertionError("fixture reached anonymous transport")), \
+                    patch.object(api.subprocess, "check_output", side_effect=AssertionError("fixture reached CLI transport")):
                 with self.assertRaisesRegex(ValueError, "malformed"):
                     checks.check_runs("bijux-canon", MAIN)
+                self.assertEqual(read.call_count, len(pages))
+                self.assertIn("/check-suites?", read.call_args_list[0].args[0])
+                if len(pages) == 2:
+                    self.assertIn("/check-suites/11/check-runs?", read.call_args_list[1].args[0])
 
     def test_failed_discovery_records_all_repositories_without_any_write(self):
         self.inventory = load_inventory()
