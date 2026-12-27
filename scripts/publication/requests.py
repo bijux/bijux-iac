@@ -37,6 +37,28 @@ def require_identity(identity):
     require(identity['sha256'] == hashlib.sha256(encoded).hexdigest(), 'Publication intent bytes differ from their digest')
 
 
+def refusal_members(history):
+    require(isinstance(history, dict) and set(history) in ({'complete', 'executions'}, {'complete', 'executions', 'refusals'})
+            and history['complete'] is True and isinstance(history['executions'], list)
+            and isinstance(history.get('refusals', []), list)
+            and len(history['executions']) + len(history.get('refusals', [])) <= 1000,
+            'Complete bounded controller history is unavailable')
+    members = set()
+    for row in history.get('refusals', []):
+        require(isinstance(row, dict) and set(row) == {'execution', 'receipt', 'source_contract'}
+                and isinstance(row['execution'], str) and row['execution'] and row['execution'] not in members,
+                'Historical pre-request refusal ownership is malformed or duplicated')
+        receipt = row['receipt'];contract = row['source_contract']
+        require(isinstance(receipt, dict) and receipt.get('status') == 'blocked'
+                and receipt.get('failed_stage') == 'controller-admission' and receipt.get('remote_writes') is False
+                and 'operation_identity' not in receipt and 'remote_write_attempted' not in receipt
+                and isinstance(contract, dict) and len(contract) == 3
+                and all(isinstance(value, str) and re.fullmatch(r'[a-f0-9]{64}', value) for value in contract.values()),
+                'Historical refusal lacks its admitted no-request source contract')
+        members.add(row['execution'])
+    return members
+
+
 def reconcile(identity, history):
     """Reduce complete provider-authenticated history; uncertainty never permits retry.
 
@@ -44,10 +66,8 @@ def reconcile(identity, history):
     Missing receipt bytes cannot be represented as an empty history by an adapter.
     """
     require_identity(identity)
-    require(isinstance(history, dict) and set(history) == {'complete', 'executions'}
-            and history['complete'] is True and isinstance(history['executions'], list)
-            and len(history['executions']) <= 1000, 'Complete bounded controller history is unavailable')
-    members, matches = set(), []
+    members = refusal_members(history)
+    matches = []
     for row in history['executions']:
         require(isinstance(row, dict) and set(row) == {'execution', 'receipt'}
                 and isinstance(row['execution'], str) and row['execution']
@@ -87,8 +107,7 @@ def reconcile(identity, history):
 
 def require_drained(history):
     """A transfer cannot discard pending or ambiguous requests from the old owner."""
-    require(isinstance(history, dict) and set(history) == {'complete', 'executions'} and history.get('complete') is True
-            and isinstance(history.get('executions'), list), 'Complete old-controller drain evidence is required')
+    refusal_members(history)
     for row in history['executions']:
         receipt = row.get('receipt', {}); identity = receipt.get('operation_identity')
         require(isinstance(identity, dict), 'Old-controller intent is unavailable')

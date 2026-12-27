@@ -43,6 +43,8 @@ class Request:
     tag: str = ""
     candidate_run: str = ""
     source_pipeline_id: int | None = None
+    source_run_id: int | None = None
+    source_run_attempt: int | None = None
 
     @classmethod
     def from_environment(cls, environment):
@@ -53,6 +55,12 @@ class Request:
             and re.fullmatch(r"[1-9][0-9]*", pipeline),
             "Native target pipeline ID must be a positive integer",
         )
+        native = []
+        for field in ('RUN_ID', 'RUN_ATTEMPT'):
+            value = environment.get('PUBLICATION_TARGET_' + field, '')
+            require(isinstance(value, str) and (not value or re.fullmatch(r'[1-9][0-9]{0,19}', value)),
+                    'GitHub source execution identity must be a bounded positive integer')
+            native.append(int(value) if value else None)
         return cls(
             environment.get("PUBLICATION_OPERATION", "preflight"),
             *(
@@ -60,6 +68,7 @@ class Request:
                 for key in ("REPOSITORY", "WORKFLOW", "COMMIT", "TAG", "CANDIDATE_RUN")
             ),
             source_pipeline_id=int(pipeline) if pipeline else None,
+            source_run_id=native[0], source_run_attempt=native[1],
         )
 
     def validate(self, inventory):
@@ -91,13 +100,16 @@ class Request:
         )
         if self.repository in {"bijux-std", "bijux-iac"}:
             require(
-                type(self.source_pipeline_id) is int and self.source_pipeline_id > 0,
-                "Migrated publication source requires its actual native pipeline ID",
+                (type(self.source_pipeline_id) is int and self.source_pipeline_id > 0
+                 and self.source_run_id is None and self.source_run_attempt is None)
+                or (self.source_pipeline_id is None and type(self.source_run_id) is int and self.source_run_id > 0
+                    and type(self.source_run_attempt) is int and self.source_run_attempt > 0),
+                "Migrated publication source requires exactly one actual native pipeline or GitHub run/attempt",
             )
         else:
             require(
-                self.source_pipeline_id is None,
-                "Legacy publication source requires an empty native pipeline ID",
+                self.source_pipeline_id is None and self.source_run_id is None and self.source_run_attempt is None,
+                "Legacy publication source requires empty native source execution identities",
             )
 
 
@@ -163,7 +175,7 @@ def default_public_reader(root, path):
 
 def retain_receipt(root, receipt):
     native = receipt.get("controller", {})
-    pipeline, job = native.get("pipeline_id"), native.get("job_id")
+    pipeline, job = native.get("pipeline_id", native.get('run_id')), native.get("job_id")
     require(
         type(pipeline) is int and pipeline > 0 and type(job) is int and job > 0,
         "Receipt requires the admitted actual controller IDs",
@@ -178,7 +190,13 @@ def retain_receipt(root, receipt):
         "Publication receipt destination must be an owned ordinary path",
     )
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{pipeline}-{job}.json"
+    if native.get('provider') == 'github':
+        attempt = native.get('attempt')
+        require(type(attempt) is int and attempt > 0, 'Receipt requires its actual GitHub attempt')
+        filename = f'github-{pipeline}-{attempt}.json'
+    else:
+        filename = f'{pipeline}-{job}.json'
+    path = folder / filename
     require(
         not path.is_symlink()
         and (not path.exists() or path.is_file() and path.stat().st_nlink == 1),
@@ -198,6 +216,7 @@ def execute(
     client_factory=installation_client,
     legacy_admitter=admit_legacy,
     retain=None,
+    history_reader=None,
 ):
     root = Path(root).resolve()
     public_reader = public_reader or (lambda path: default_public_reader(root, path))
@@ -238,10 +257,12 @@ def execute(
             release_tag=request.tag,
         )
         migrated = request.repository in {"bijux-std", "bijux-iac"}
+        source_arguments = ({'run_id': request.source_run_id, 'attempt': request.source_run_attempt}
+                            if request.source_run_id is not None else {})
         stage = "source-admission"
         source = (
             source_admitter(
-                root, request.repository, request.commit, request.source_pipeline_id
+                root, request.repository, request.commit, request.source_pipeline_id, **source_arguments
             )
             if migrated
             else None
@@ -275,6 +296,8 @@ def execute(
             "commit": destination_commit,
             "path": route["path"],
         }
+        from scripts.publication.requests import operation_identity
+        receipt['operation_identity'] = operation_identity(request, receipt['destination'])
         receipt["status"] = "operation-not-completed"
         stage = "receipt"
         retain(receipt)
@@ -363,11 +386,11 @@ def execute(
             "Native controller ownership changed",
         )
         if migrated:
+            refreshed = source_admitter(root, request.repository, request.commit,
+                request.source_pipeline_id, **source_arguments)
             require(
-                source_admitter(
-                    root, request.repository, request.commit, request.source_pipeline_id
-                )
-                == source,
+                {key: value for key, value in refreshed.items() if key != 'observation'}
+                == {key: value for key, value in source.items() if key != 'observation'},
                 "Native publication source ownership changed",
             )
         require(
@@ -378,6 +401,17 @@ def execute(
         stage = "receipt"
         retain(receipt)
         if request.operation == "dispatch":
+            stage = 'request-reconciliation'
+            from scripts.publication.history import controller_history
+            from scripts.publication.requests import reconcile
+            history = (history_reader or controller_history)(root, controller)
+            decision = reconcile(receipt['operation_identity'], history)
+            receipt['reconciliation'] = decision
+            require(decision['status'] != 'readback-required', 'Uncertain publication requires readback before retry')
+            if decision['status'] == 'already-dispatched':
+                receipt.update(status='already-dispatched', remote_write_attempted=False)
+                retain(receipt)
+                return receipt
             inputs = {"accepted_commit": destination_commit}
             if request.workflow != "deploy-docs":
                 inputs["release_tag"] = request.tag

@@ -1,0 +1,244 @@
+"""Recover publication intent from complete provider-owned execution receipts."""
+from __future__ import annotations
+
+import hashlib
+import re
+import time
+from datetime import datetime, timezone
+from urllib.request import ProxyHandler, Request, build_opener
+
+from scripts.io.json import strict_json
+from scripts.publication.credentials import require
+from scripts.publication.native import git, load_provider, positive
+from scripts.publication.requests import operation_identity, require_identity
+
+
+# This accepted receipt contract stops before request admission or credentials.
+# Shape alone cannot turn a missing later-stage receipt into a no-write result.
+BEFORE_REQUEST_CONTRACTS = [{
+    'scripts/publication/__main__.py': 'f5f475bdb2111d17e5f012361ce7b8dc34d0cc45d664ab3548df3da06d379c76',
+    'scripts/publication/controller.py': '070f59d3181552fceb967aa306cd8f78403fd5d936982ee68f2c495a68ddba96',
+    '.gitlab/publication-control.yml': '894827dcd7b64ac30b3d6e01ace85fa580886fe35ef205d2af7b495693e013d3',
+}]
+
+
+def before_request_refusal(root, commit, job, files):
+    require(job.get('status') == 'failed' and len(files) == 1, 'Missing physical controller receipt is unavailable')
+    path, body = next(iter(files.items()))
+    require(re.fullmatch(r'artifacts/publication/control/blocked-[a-f0-9]{32}\.json', path),
+            'Missing physical controller receipt is unavailable')
+    receipt = strict_json(body)
+    require(isinstance(receipt, dict) and set(receipt) == {'version', 'authority', 'status', 'error_type', 'remote_writes', 'failed_stage'}
+            and type(receipt['version']) is int and receipt['version'] == 1
+            and receipt['authority'] == 'manual-publication-request' and receipt['status'] == 'blocked'
+            and receipt['error_type'] == 'ValueError' and receipt['remote_writes'] is False
+            and receipt['failed_stage'] == 'controller-admission', 'Historical refusal does not prove a pre-request stop')
+    for contract in BEFORE_REQUEST_CONTRACTS:
+        actual = {path: hashlib.sha256(git(root, 'show', commit + ':' + path, binary=True)).hexdigest() for path in contract}
+        if actual == contract:
+            return {'receipt': receipt, 'source_contract': actual}
+    raise ValueError('Historical pre-request source contract is unqualified')
+
+
+def legacy_identity(receipt):
+    """Older admitted receipts retain the same exact publication fields."""
+    if 'operation_identity' in receipt:
+        require_identity(receipt['operation_identity'])
+        return receipt
+    if receipt.get('remote_writes') is False and not receipt.get('remote_write_attempted') and 'requested_repository' not in receipt:
+        return None
+    from scripts.publication.controller import Request as PublicationRequest
+    request = PublicationRequest(receipt['operation'], receipt['requested_repository'], receipt['workflow'],
+        receipt['requested_commit'], receipt['release_tag'],
+        str(receipt['npm_candidate']['run_id']) if receipt['workflow'] == 'release-npm' else '')
+    return {**receipt, 'operation_identity': operation_identity(request, receipt['destination'])}
+
+
+class GitLabHistory:
+    """Finite anonymous reads; failed job receipts remain data, never successful gates."""
+    def __init__(self, provider):
+        self.provider = provider
+        self.opener = build_opener(ProxyHandler({}), provider.API.NoRedirect())
+        self.api = provider.API.GitLabAPI(88949971, project_path='bijux-oss/bijux-iac', opener=self.opener)
+        self.started = time.monotonic();self.requests = 0;self.bytes = 0
+
+    def reserve(self, count=1, size=0):
+        self.requests += count;self.bytes += size
+        require(self.requests <= 100 and self.bytes <= 64 * 1024 * 1024
+                and time.monotonic() - self.started < 180, 'Controller history census budget exhausted')
+
+    def pipelines(self):
+        first = self._pipelines()
+        second = self._pipelines()
+        fields = ('id', 'sha', 'ref', 'source')
+        require([{key: row.get(key) for key in fields} for row in first]
+                == [{key: row.get(key) for key in fields} for row in second],
+                'Controller history changed during its complete repeated census')
+        return second
+
+    def _pipelines(self):
+        rows = [];total = None
+        terminal = False
+        for page in range(1, 12):
+            self.reserve()
+            endpoint = '/projects/88949971/pipelines?source=parent_pipeline&ref=main&order_by=id&sort=asc&per_page=100&page=' + str(page)
+            request = Request('https://gitlab.com/api/v4' + endpoint, headers={'Accept': 'application/json',
+                'Cache-Control': 'no-cache', 'User-Agent': 'bijux-publication-history'}, method='GET')
+            with self.opener.open(request, timeout=20) as response:
+                require(response.status == 200 and response.geturl() == request.full_url,
+                        'Controller history left its fixed canonical origin')
+                body = response.read(4 * 1024 * 1024 + 1);self.reserve(0, len(body))
+                require(len(body) <= 4 * 1024 * 1024, 'Controller history page is oversized')
+                population = response.headers.get('X-Total')
+                if population is not None:
+                    require(population.isascii() and population.isdecimal() and int(population) <= 1000
+                            and (total is None or int(population) == total), 'Supplied controller history total differs')
+                    total = int(population)
+                items = strict_json(body, max_bytes=4 * 1024 * 1024)
+                require(isinstance(items, list) and len(items) <= 100 and response.headers.get('X-Page') == str(page)
+                        and response.headers.get('X-Per-Page') == '100' and 'X-Next-Page' in response.headers,
+                        'Controller history page identity differs')
+                if terminal:
+                    require(items == [] and response.headers['X-Next-Page'] == '',
+                            'Controller history terminal page concealed more members')
+                    require((total is None or len(rows) == total) and len({row.get('id') for row in rows}) == len(rows)
+                            and len(rows) <= 1000 and all(positive(row.get('id')) for row in rows)
+                            and [row['id'] for row in rows] == sorted(row['id'] for row in rows),
+                            'Controller history omitted, reordered or duplicated a pipeline')
+                    return rows
+                rows.extend(items)
+                next_page = response.headers['X-Next-Page']
+                if not next_page:
+                    terminal = True
+                else:
+                    require(next_page == str(page + 1) and len(items) == 100, 'Controller history pagination is incomplete')
+        raise ValueError('Controller history page bound exhausted')
+
+    def jobs(self, pipeline):
+        self.reserve()
+        return self.api.pipeline_jobs(pipeline)
+
+    def archive(self, job, pipeline, commit):
+        row = self.api.job(job, pipeline_id=pipeline, commit_sha=commit)
+        require(row.get('status') in {'success', 'failed', 'canceled'} and row.get('erased_at') is None,
+                'Historical controller execution is not a retained terminal outcome')
+        metadata = row.get('artifacts_file')
+        require(isinstance(metadata, dict) and positive(metadata.get('size')) and metadata['size'] <= 16 * 1024 * 1024,
+                'Historical controller receipt archive is missing or oversized')
+        expiry = row.get('artifacts_expire_at')
+        require(expiry is None or self.provider.JOBS.timestamp(expiry) > datetime.now(timezone.utc),
+                'Historical controller receipt has expired')
+        self.reserve(2)
+        body, _ = self.api._read('/projects/88949971/jobs/' + str(job) + '/artifacts',
+                                 maximum=16 * 1024 * 1024, artifact=True)
+        self.reserve(0, len(body))
+        require(len(body) == metadata['size'], 'Historical receipt differs from its native archive size')
+        return body
+
+
+def gitlab_history(root, controller, *, provider=None, reader=None, drain=False):
+    provider = provider or load_provider(root)
+    reader = reader or GitLabHistory(provider)
+    rows = reader.pipelines()
+    require(isinstance(rows, list) and len(rows) <= 1000 and all(isinstance(row, dict) and positive(row.get('id')) for row in rows)
+            and len({row['id'] for row in rows}) == len(rows), 'Complete distinct controller pipeline census is required')
+    executions, refusals = [], []
+    for pipeline in rows:
+        require(isinstance(pipeline, dict) and positive(pipeline.get('id')) and pipeline.get('ref') == 'main',
+                'Historical canonical controller pipeline identity differs')
+        require(not drain or pipeline.get('status') in {'success', 'failed', 'canceled', 'skipped'},
+                'Active old publisher or controller pipeline prevents transfer')
+        commit = pipeline.get('sha')
+        git(root, 'merge-base', '--is-ancestor', commit, controller['commit_sha'])
+        jobs = reader.jobs(pipeline['id'])
+        for job in jobs:
+            if job.get('name') != 'publication / control':
+                continue
+            provider.JOBS.validate_identity(job, project_id=88949971, pipeline_id=pipeline['id'], commit_sha=commit)
+            if pipeline['id'] == controller.get('pipeline_id') and job['id'] == controller.get('job_id'):
+                continue
+            if job.get('started_at') is None:
+                require(not drain or job.get('status') in {'canceled', 'skipped'}, 'Queued old-controller request prevents transfer')
+                continue
+            require(job.get('status') in {'success', 'failed', 'canceled'}, 'Running old-controller request prevents replay or transfer')
+            body = reader.archive(job['id'], pipeline['id'], commit)
+            archive = provider.ARCHIVE.archive_members(body, reserve=lambda size: reader.reserve(0, size))
+            path = 'artifacts/publication/control/' + str(pipeline['id']) + '-' + str(job['id']) + '.json'
+            if path not in archive['files']:
+                refused = before_request_refusal(root, commit, job, archive['files'])
+                refusals.append({'execution': 'gitlab:' + str(pipeline['id']) + ':' + str(job['id']), **refused})
+                continue
+            receipt = strict_json(archive['files'][path])
+            owner = receipt.get('controller', {})
+            require(owner.get('commit_sha') == commit and owner.get('pipeline_id') == pipeline['id']
+                    and owner.get('job_id') == job['id'], 'Historical receipt borrows another physical controller owner')
+            admitted = legacy_identity(receipt)
+            if admitted is not None:
+                executions.append({'execution': 'gitlab:' + str(pipeline['id']) + ':' + str(job['id']), 'receipt': admitted})
+    return {'complete': True, 'executions': executions, **({'refusals': refusals} if refusals else {})}
+
+
+def controller_history(root, controller):
+    if controller.get('provider', 'gitlab') == 'gitlab':
+        return gitlab_history(root, controller)
+    require(controller.get('provider') == 'github', 'Unknown controller cannot acquire publication history')
+    from scripts.publication.requests import require_drained
+    previous = gitlab_history(root, controller, drain=True)
+    require_drained(previous)
+    current = github_history(root, controller)
+    return {'complete': True, 'executions': previous['executions'] + current['executions'],
+            **({'refusals': previous['refusals']} if previous.get('refusals') else {})}
+
+
+def github_history(root, controller, *, api=None, artifacts=None):
+    from scripts.publication.authority import require_controller
+    from scripts.publication.github.source import owning_modules
+    import os
+    policy = require_controller(root, 'github')['github_policy']
+    modules = owning_modules(root) if api is None or artifacts is None else None
+    if api is None:
+        token = os.environ.get('BIJUX_PUBLICATION_READ_TOKEN', '')
+        require(bool(token), 'Explicit controller history read credential is unavailable')
+        api = modules[-1].NativeAPI('bijux/bijux-iac', token)
+    artifacts = artifacts or modules[3]
+    rows = api.pages('/actions/workflows/' + str(policy['workflow_id']) + '/runs', 'workflow_runs')['workflow_runs']
+    executions = []
+    for run in rows:
+        if run.get('event') != 'workflow_dispatch' or run.get('head_branch') != 'main':
+            continue
+        require(positive(run.get('id')) and positive(run.get('run_attempt')) and run['run_attempt'] <= 10,
+                'Controller history run or retry census is unavailable')
+        commit = run.get('head_sha')
+        git(root, 'merge-base', '--is-ancestor', commit, controller['commit_sha'])
+        inventory = None
+        for attempt in range(1, run['run_attempt'] + 1):
+            if run['id'] == controller.get('run_id') and attempt == controller.get('attempt'):
+                continue
+            frame = api.request('/actions/runs/' + str(run['id']) + '/attempts/' + str(attempt))
+            jobs = api.pages('/actions/runs/' + str(run['id']) + '/attempts/' + str(attempt) + '/jobs', 'jobs')['jobs']
+            callers = [job for job in jobs if job.get('name') == 'publication / control']
+            require(frame.get('id') == run['id'] and frame.get('run_attempt') == attempt
+                    and frame.get('head_sha') == commit and len(callers) == 1,
+                    'Historical controller physical caller or attempt differs')
+            caller = callers[0]
+            if caller.get('started_at') is None:
+                continue
+            require(caller.get('run_id') == run['id'] and caller.get('run_attempt') == attempt
+                    and caller.get('head_sha') == commit and caller.get('status') == 'completed',
+                    'Running historical GitHub controller prevents replay')
+            if inventory is None:
+                inventory = api.pages('/actions/runs/' + str(run['id']) + '/artifacts', 'artifacts')['artifacts']
+            name = 'publication-control-' + str(run['id']) + '-' + str(attempt)
+            matches = [row for row in inventory if row.get('name') == name]
+            require(len(matches) == 1, 'Historical GitHub controller receipt is missing or ambiguous')
+            _, body = api.artifact(matches[0]['id'], run=run, name=name, observed_metadata=matches[0])
+            filename = 'github-' + str(run['id']) + '-' + str(attempt) + '.json'
+            archive = artifacts.archive_members(body, allowed_members={filename}, reserve=api.reserve_expansion)
+            receipt = strict_json(archive['files'][filename]);owner = receipt.get('controller', {})
+            require(owner.get('provider') == 'github' and owner.get('commit_sha') == commit
+                    and owner.get('run_id') == run['id'] and owner.get('attempt') == attempt
+                    and owner.get('job_id') == caller.get('id'), 'Historical GitHub receipt borrows another execution')
+            admitted = legacy_identity(receipt)
+            if admitted is not None:
+                executions.append({'execution': 'github:' + str(run['id']) + ':' + str(attempt), 'receipt': admitted})
+    return {'complete': True, 'executions': executions}

@@ -165,7 +165,8 @@ class PublicationBoundaryTests(unittest.TestCase):
             self.assertIs(saved["remote_writes"], False)
         api.assert_not_called()
         workflow = (ROOT / ".github/workflows/publication-control.yml").read_text()
-        self.assertLess(workflow.index("Record the immutable operation"), workflow.index("Mint a token"))
+        self.assertLess(workflow.index('scripts.publication.github.admission'),
+                        workflow.index('secrets.BIJUX_PUBLICATION_APP_PRIVATE_KEY'))
 
     def test_credential_verification_observes_scoped_reads_without_requiring_publisher_trust(self):
         responses = [{"id": 12, "owner": {"login": "bijux"}, "permissions": publication.APP_PERMISSIONS},
@@ -269,15 +270,25 @@ class PublicationBoundaryTests(unittest.TestCase):
         self.assertTrue(all(entry["mismatches"] for entry in receipt["repositories"]))
 
     def test_publication_workflow_is_manual_and_secrets_follow_admission(self):
-        workflow = (ROOT / ".github/workflows/publication-control.yml").read_text()
-        self.assertNotIn("pull_request", workflow)
-        self.assertNotIn("push:", workflow)
-        self.assertLess(workflow.index('[[ "$APPLY_REF" == "refs/heads/main" ]]'), workflow.index("environment: publication-control"))
-        self.assertLess(workflow.index("publication validate"), workflow.index("secrets.BIJUX_PUBLICATION_APP_PRIVATE_KEY"))
-        self.assertIn("repositories: ${{ steps.destination.outputs.repository }}", workflow)
-        self.assertIn("default: preflight", workflow)
-        self.assertIn("options: [verify-credential, preflight, dispatch]", workflow)
-        self.assertIn('publication "$PUBLICATION_OPERATION"', workflow)
+        from tests.publication.test_pipeline import documents
+        workflow = documents(ROOT / '.github/workflows/publication-control.yml')[0]
+        self.assertEqual(set(workflow['on']), {'workflow_dispatch'})
+        operation = workflow['on']['workflow_dispatch']['inputs']['operation']
+        self.assertEqual(operation['default'], 'preflight')
+        self.assertEqual(operation['options'], ['verify-credential', 'preflight', 'dispatch'])
+        admission = workflow['jobs']['admission'];execution = workflow['jobs']['execution']
+        self.assertEqual(execution['needs'], 'admission')
+        self.assertEqual(execution['environment'], 'publication-control')
+        self.assertIn('scripts.publication.github.admission', admission['steps'][-1]['run'])
+        self.assertNotIn('secrets.', json.dumps(admission))
+        self.assertEqual(execution['steps'][-2]['run'], 'python3 -B -m scripts.publication.github.credentials')
+        self.assertIn('secrets.BIJUX_PUBLICATION_APP_PRIVATE_KEY', json.dumps(execution))
+
+    def test_retired_controller_refuses_before_reading_or_minting_credentials(self):
+        with patch.object(publication, 'gh_api_json') as api, patch.object(publication.subprocess, 'run') as post:
+            with self.assertRaisesRegex(ValueError, 'Retired publication controller'):
+                publication.admit_controller('bijux.github.io', 'deploy-docs', 'a' * 40, '')
+        api.assert_not_called();post.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -26,6 +26,12 @@ spec:
     PUBLICATION_TARGET_PIPELINE_ID:
       type: string
       default: ""
+    PUBLICATION_TARGET_RUN_ID:
+      type: string
+      default: ""
+    PUBLICATION_TARGET_RUN_ATTEMPT:
+      type: string
+      default: ""
 ---
 # GitLab validates the source under review. Live governance remains a separate gate.
 workflow:
@@ -132,6 +138,8 @@ publish / request:
           PUBLICATION_TARGET_TAG: $[[ inputs.PUBLICATION_TARGET_TAG ]]
           PUBLICATION_TARGET_CANDIDATE_RUN: $[[ inputs.PUBLICATION_TARGET_CANDIDATE_RUN ]]
           PUBLICATION_TARGET_PIPELINE_ID: $[[ inputs.PUBLICATION_TARGET_PIPELINE_ID ]]
+          PUBLICATION_TARGET_RUN_ID: $[[ inputs.PUBLICATION_TARGET_RUN_ID ]]
+          PUBLICATION_TARGET_RUN_ATTEMPT: $[[ inputs.PUBLICATION_TARGET_RUN_ATTEMPT ]]
     strategy: depend
     forward:
       yaml_variables: true

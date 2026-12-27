@@ -1,0 +1,33 @@
+"""Expose the existing protected App key as one ordinary file during control only."""
+import os
+from pathlib import Path
+
+from scripts.inventory.repositories import ROOT
+from scripts.publication.authority import require_controller
+from scripts.publication.credentials import require
+
+
+def main():
+    require_controller(ROOT, 'github')
+    pem = os.environ.pop('BIJUX_PUBLICATION_APP_KEY_PEM', '')
+    require(isinstance(pem, str) and pem.startswith('-----BEGIN ') and len(pem) <= 16384,
+            'Existing protected dispatch App key is unavailable')
+    directory = ROOT / 'artifacts/publication/credentials'
+    require(not any(path.is_symlink() for path in (directory, *directory.parents)), 'Private credential storage must be ordinary')
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    key = directory / 'dispatch-app.pem'
+    descriptor = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(descriptor, 'w') as stream:
+            stream.write(pem)
+        pem = None
+        os.environ['BIJUX_PUBLICATION_APP_PRIVATE_KEY'] = str(key)
+        from scripts.publication.__main__ import main as control
+        return control()
+    finally:
+        key.unlink()
+        os.environ.pop('BIJUX_PUBLICATION_APP_PRIVATE_KEY', None)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

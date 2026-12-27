@@ -4,7 +4,45 @@ The native IaC controller restores the existing manual family operations after
 IaC GitHub Actions disablement. It defaults to `preflight`. Capability and
 publisher policy still come from the accepted standards manifest and the existing
 IaC inventory; this controller does not enable a release, change App permissions,
-or change the two retained GitHub hubs' deployment backend.
+or change the two retained GitHub hubs' deployment backend. GitLab remains the
+current controller owner. The dormant GitHub workflow uses the same request
+engine with independent native execution admission.
+
+## Exclusive ownership and request recovery
+
+`inventory/publication-controller.json` selects one controller generation:
+`gitlab`, `frozen`, or `github`. The committed generation selects GitLab. Both
+routes reject a frozen or different owner before publication work. GitHub
+ownership additionally needs an independently qualified installed production
+policy, current protected main with qualified root/check bindings, the exact
+owner-run manual run/attempt and physical caller, and fresh evidence that retained
+old CI/writers are disabled and drained. Hidden administrative fields or
+unavailable disabled-feature APIs refuse; an environment flag cannot activate it.
+
+Both providers retain non-cancelling `publication-control` serialization. This
+is not a cross-provider lock. A reviewed transition must pass through a
+zero-writer interval and reconcile the previous owner before changing accepted
+ownership. Foundation rehearsal and recovery remain separate qualification.
+
+Dispatch reads complete provider-owned controller receipt history. GitLab
+archives bind exact project/pipeline/job and accepted source ancestry, including
+failed jobs. GitHub accounts for every attempt and its uniquely named artifact,
+digest, physical caller and source. Missing, expired, erased, malformed or
+ambiguous receipts block replay. Provider history must be retained; deleting
+history is not a supported reconciliation method.
+
+The pipelines API can omit count headers. The reader requires explicit page,
+next-page and per-page metadata, a terminal empty page, and a repeated immutable
+census. Any supplied total remains binding, following the current
+[GitLab pagination contract](https://docs.gitlab.com/api/pipelines/).
+
+Operation identity binds operation, requested source repository/SHA, workflow,
+tag, candidate and independent destination repository/SHA/path. A new evidence
+pipeline or attempt does not create a new publication. Different sources sharing
+a Hub remain distinct. An acknowledged operation returns `already-dispatched`
+without another POST. Unknown writes or an interrupted `dispatching` receipt
+require independent downstream readback and prevent retry and ownership transfer.
+A matching Hub head, new run ID or repeated command cannot clear that uncertainty.
 
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
@@ -30,6 +68,21 @@ acceptance evidence and contract coverage; IaC requires its five-job plan.
 GitHub mirror status cannot substitute for either source's native verification.
 Other family sources retain existing GitHub Actions publisher admission.
 
+Mixed authority can select a GitHub Std run and its exact current attempt while
+the controller remains GitLab. The adapter acquires the exact accepted GitHub
+Std pin and uses its owning `attestation.verify`, `family.completed` and
+`NativeAPI` APIs under the shared 40-request/180-second/64-MiB observation budget.
+Numeric ownership, independently admitted full root/callee/action closure,
+maintained verification and complete family/signer completion remain mandatory.
+
+`inventory/publication-source-proofs.json` currently has null production profiles:
+GitLab source admission remains current and GitHub production proof is unavailable.
+Later reviewed qualification must install exact production policy/trust-root
+bytes and select the source provider. Frozen/retired providers refuse. Isolated
+qualification or candidate metadata cannot supply production trust. Std's 85-job
+family cannot replace IaC's separately qualified five-duty validation, and manual
+controller execution does not invent an infrastructure validation event.
+
 Foundation documentation continues to route to Hub: `/standards/` for Std and
 `/infrastructure/` for IaC. The controller selects and binds the Hub destination
 commit separately from the requested foundation commit. Hub's unchanged
@@ -51,6 +104,8 @@ same environment-variable names for the controller.
 | `PUBLICATION_TARGET_TAG` | Required admitted version tag for releases; empty for docs |
 | `PUBLICATION_TARGET_CANDIDATE_RUN` | Existing npm candidate run identity when that capability is enabled; otherwise empty |
 | `PUBLICATION_TARGET_PIPELINE_ID` | Required positive native source pipeline ID for Std/IaC; empty for legacy sources |
+| `PUBLICATION_TARGET_RUN_ID` | GitHub Std source run; mutually exclusive with its GitLab pipeline |
+| `PUBLICATION_TARGET_RUN_ATTEMPT` | Required exact current attempt with its GitHub source run; otherwise empty |
 
 Each publisher exposes exactly its applicable required string inputs:
 `accepted_commit` for documentation; `accepted_commit` and `release_tag` for
@@ -120,7 +175,7 @@ pipeline requests the manual controller. Operation defaults independently to
 current default branch; ordinary API pipelines are refused. A manual request
 excludes the automatic mirror bridge on both web and API pipelines.
 
-The `publish / request` bridge supplies only the seven named typed request inputs
+The `publish / request` bridge supplies only the nine named typed request inputs
 to `.gitlab/publication-control.yml`. It disables inherited variables and sets
 its separate reserved `BIJUX_PARENT_PIPELINE_ID` from native `CI_PIPELINE_ID`,
 outside the request schema. `forward.yaml_variables: true` carries that fixed
