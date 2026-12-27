@@ -40,11 +40,8 @@ def write_receipt(receipt: dict) -> None:
 
 
 def input_digests() -> dict[str, str]:
-    paths = [ROOT / "inventory/repositories.json", ROOT / "inventory/repository-authority.json", ROOT / "inventory/authority-governance.json", ROOT / "inventory/foundation-transition.json", ROOT / "Makefile", ROOT / "makes/root.mk",
-             ROOT / ".github/standards/bijux-std.sha"]
-    for directory in ("scripts", "infra/github/repository-rulesets", ".github/workflows"):
-        paths.extend(p for p in (ROOT / directory).rglob("*") if p.is_file() and ".terraform" not in p.parts)
-    return {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(set(paths))}
+    from scripts.execution.inputs import local
+    return local(ROOT)
 
 
 def git_head() -> str:
