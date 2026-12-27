@@ -54,6 +54,15 @@ class AcceptedProducerTests(unittest.TestCase):
                 self.assertEqual(len(receipt["errors"]), 1)
                 self.assertIn("std / report", receipt["errors"][0])
 
+    def test_missing_main_result_cannot_borrow_green_pr_result(self):
+        receipt = self.evidence([run(context) for context in self.contexts if context != "std / report"],
+                                [run(context, PR) for context in self.contexts])
+        self.assertEqual(len(receipt["errors"]), 1)
+        self.assertIn("std / report", receipt["errors"][0])
+        observed = {item["context"]: item for item in receipt["repositories"][0]["checks"]}
+        self.assertNotIn("std / report", observed)
+        self.assertEqual(observed["policy / pr approval"]["commit"], PR)
+
     def test_successful_retry_supersedes_an_older_failure(self):
         runs = [run(context) for context in self.contexts]
         runs.extend([run("std / report", identity=2, conclusion="failure"), run("std / report", identity=3)])

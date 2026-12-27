@@ -184,8 +184,6 @@ def producer_evidence(inventory: dict) -> dict:
                 # adoption of that execution policy. Existing-event repositories
                 # retain their current-main result, including failed retries.
                 run = accepted_pr.get(context) if accepted_only or context in PR_ONLY_CHECKS else main.get(context)
-                if run is None and context not in PR_ONLY_CHECKS:
-                    run = accepted_pr.get(context)
                 if run is None or run.get("status") != "completed" or run.get("conclusion") != "success":
                     observation["errors"].append(f"no healthy accepted GitHub Actions producer for {context!r}")
                     continue
