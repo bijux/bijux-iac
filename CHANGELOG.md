@@ -3,7 +3,7 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
-### [#60](https://github.com/bijux/bijux-iac/pull/60) — Saved-plan repository membership
+### [#60](https://github.com/bijux/bijux-iac/pull/60) / [!7](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/7) — Saved-plan repository membership
 
 - Reconcile planned resource membership against the accepted repository projection and require exact repository identities.
 - Require unchanged prior-state evidence when a resource operation is omitted, preserving GitLab mirror refusals and protections outside the authored surface.
