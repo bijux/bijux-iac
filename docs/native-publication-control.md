@@ -72,6 +72,14 @@ contract permits it. Credential verification retains existing delivery-state
 exceptions but does not prove dispatch write permission. Preflight qualifies the
 request and performs no workflow dispatch.
 
+The read-only publication audit recognizes `.yml` and `.yaml` filenames and
+refuses duplicate publisher identities across extensions. An absent, truncated
+or malformed discovery response is unavailable; a complete empty tree is an
+authoritative observation, subject to the declared required publishers.
+Documentation and package destinations retain independent numeric repository
+identity, full name, default branch and App trust observations. A matched Hub
+never supplies trust for a separate source-owned package publisher.
+
 ## Credential contract
 
 Only the existing `bijux-publication` App is admitted. The mirror App and ambient

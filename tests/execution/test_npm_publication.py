@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from scripts.execution import publication
 from scripts.inventory import publication as inventory
+from scripts.inventory.authority import GITHUB_IDENTITIES
 
 
 class NpmPublicationTests(unittest.TestCase):
@@ -55,7 +56,9 @@ class NpmPublicationTests(unittest.TestCase):
         declared={'bijux-ro-crate-node':{'release-npm':{'mode':'manual-only','controller':'iac'}}}
         with patch.object(audit,'publisher_declarations',return_value=declared), \
              patch.object(audit,'documentation_destination') as docs, \
-             patch.object(audit,'gh_api_json',side_effect=[{'sha':'a'*40},{'truncated':False,'tree':[]},{'value':'123'}]) as api:
+             patch.object(audit,'gh_api_json',side_effect=[{'sha':'a'*40},{'truncated':False,'tree':[]},
+                  {'id':GITHUB_IDENTITIES['bijux-ro-crate-node'],
+                   'full_name':'bijux/bijux-ro-crate-node','default_branch':'main'},{'value':'123'}]) as api:
             receipt=audit.audit(model,'123')
         docs.assert_not_called()
         self.assertEqual(api.call_args.args,('repos/bijux/bijux-ro-crate-node/actions/variables/BIJUX_PUBLICATION_ACTOR_ID',))
