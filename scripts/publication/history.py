@@ -59,9 +59,9 @@ class GitLabHistory:
     """Finite anonymous reads; failed job receipts remain data, never successful gates."""
     def __init__(self, provider):
         self.provider = provider
-        self.opener = build_opener(ProxyHandler({}), provider.API.NoRedirect())
-        self.api = provider.API.GitLabAPI(88949971, project_path='bijux-oss/bijux-iac', opener=self.opener)
         self.started = time.monotonic();self.requests = 0;self.bytes = 0
+        self.opener = HistoryTransport(self, build_opener(ProxyHandler({}), provider.API.NoRedirect()))
+        self.api = provider.API.GitLabAPI(88949971, project_path='bijux-oss/bijux-iac', opener=self.opener)
 
     def reserve(self, count=1, size=0):
         self.requests += count;self.bytes += size
@@ -81,14 +81,13 @@ class GitLabHistory:
         rows = [];total = None
         terminal = False
         for page in range(1, 12):
-            self.reserve()
             endpoint = '/projects/88949971/pipelines?source=parent_pipeline&ref=main&order_by=id&sort=asc&per_page=100&page=' + str(page)
             request = Request('https://gitlab.com/api/v4' + endpoint, headers={'Accept': 'application/json',
                 'Cache-Control': 'no-cache', 'User-Agent': 'bijux-publication-history'}, method='GET')
             with self.opener.open(request, timeout=20) as response:
                 require(response.status == 200 and response.geturl() == request.full_url,
                         'Controller history left its fixed canonical origin')
-                body = response.read(4 * 1024 * 1024 + 1);self.reserve(0, len(body))
+                body = response.read(4 * 1024 * 1024 + 1)
                 require(len(body) <= 4 * 1024 * 1024, 'Controller history page is oversized')
                 population = response.headers.get('X-Total')
                 if population is not None:
@@ -116,7 +115,6 @@ class GitLabHistory:
         raise ValueError('Controller history page bound exhausted')
 
     def jobs(self, pipeline):
-        self.reserve()
         return self.api.pipeline_jobs(pipeline)
 
     def archive(self, job, pipeline, commit):
@@ -129,11 +127,46 @@ class GitLabHistory:
         expiry = row.get('artifacts_expire_at')
         require(expiry is None or self.provider.JOBS.timestamp(expiry) > datetime.now(timezone.utc),
                 'Historical controller receipt has expired')
-        self.reserve(2)
         body, _ = self.api._read('/projects/88949971/jobs/' + str(job) + '/artifacts',
                                  maximum=16 * 1024 * 1024, artifact=True)
-        self.reserve(0, len(body))
         require(len(body) == metadata['size'], 'Historical receipt differs from its native archive size')
+        return body
+
+
+class HistoryTransport:
+    """Account every nested page, storage hop and consumed byte in one budget."""
+    def __init__(self, history, opener):
+        self.history, self.opener = history, opener
+
+    def open(self, request, timeout=20):
+        self.history.reserve()
+        remaining = 180 - (time.monotonic() - self.history.started)
+        response = self.opener.open(request, timeout=min(timeout, remaining))
+        return HistoryResponse(self.history, response)
+
+
+class HistoryResponse:
+    def __init__(self, history, response):
+        self.history, self.response = history, response
+
+    def __getattr__(self, name):
+        return getattr(self.response, name)
+
+    def __enter__(self):
+        self.response.__enter__()
+        return self
+
+    def __exit__(self, *arguments):
+        return self.response.__exit__(*arguments)
+
+    def read(self, size=-1):
+        body = self.response.read(size)
+        self.history.reserve(0, len(body))
+        return body
+
+    def read1(self, size=-1):
+        body = getattr(self.response, 'read1', self.response.read)(size)
+        self.history.reserve(0, len(body))
         return body
 
 

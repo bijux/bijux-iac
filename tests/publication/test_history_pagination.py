@@ -5,7 +5,7 @@ import unittest
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
-from scripts.publication.history import GitLabHistory
+from scripts.publication.history import GitLabHistory, HistoryTransport
 
 
 class HistoryPaginationTests(unittest.TestCase):
@@ -34,13 +34,15 @@ class HistoryPaginationTests(unittest.TestCase):
                 if total is not None:response.headers['X-Total'] = total
                 if missing_header:response.headers.pop('X-Next-Page')
                 return response
-        reader.opener = Opener()
+        reader.opener = HistoryTransport(reader, Opener())
         return reader, calls
 
     def test_current_countless_response_requires_two_complete_terminal_censuses(self):
         reader, calls = self.reader()
         self.assertEqual(len(reader.pipelines()), 1)
         self.assertEqual(calls, [1, 2, 1, 2])
+        self.assertEqual(reader.requests, 4)
+        self.assertGreater(reader.bytes, 0)
 
     def test_any_supplied_total_remains_binding(self):
         reader, _ = self.reader(total='2')
@@ -52,3 +54,30 @@ class HistoryPaginationTests(unittest.TestCase):
             reader, _ = self.reader(**options)
             with self.subTest(options=options), self.assertRaises(ValueError):
                 reader.pipelines()
+
+    def test_nested_provider_pages_share_actual_request_and_byte_budget(self):
+        reader, calls = self.reader()
+        reader.requests = 99
+        with self.assertRaisesRegex(ValueError, 'budget exhausted'):
+            reader.pipelines()
+        self.assertEqual(calls, [1])
+        reader, calls = self.reader();reader.bytes = 64 * 1024 * 1024 - 1
+        with self.assertRaisesRegex(ValueError, 'budget exhausted'):
+            reader.pipelines()
+        self.assertEqual(calls, [1])
+
+    def test_redirect_attempts_and_nested_read1_bytes_are_charged(self):
+        from urllib.error import HTTPError
+        from urllib.request import Request
+        reader, _ = self.reader();calls = []
+        class Opener:
+            def open(self, request, timeout):
+                calls.append(request.full_url)
+                if len(calls) == 1:
+                    raise HTTPError(request.full_url, 302, 'redirect', {}, None)
+                return io.BytesIO(b'payload')
+        transport = HistoryTransport(reader, Opener())
+        with self.assertRaises(HTTPError):transport.open(Request('https://gitlab.com/initial'))
+        with transport.open(Request('https://storage.googleapis.com/final')) as response:
+            self.assertEqual(response.read1(7), b'payload')
+        self.assertEqual(reader.requests, 2);self.assertEqual(reader.bytes, 7)

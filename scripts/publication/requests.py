@@ -92,8 +92,11 @@ def reconcile(identity, history):
         elif attempted is True or writes is None:
             uncertain.append(row['execution'])
         else:
-            require(writes is False and attempted in {None, False},
-                    'Historical publication outcome is malformed')
+            require(writes is False and (attempted is None or attempted is False) and ack is None
+                    and receipt.get('status') in {'blocked', 'admitted', 'credential-verified',
+                                                 'already-dispatched', 'operation-not-completed'}
+                    and receipt.get('failed_stage') not in {'dispatch', 'receipt'},
+                    'Historical publication outcome contradicts a confirmed no-write stop')
     require(len(set(acknowledgements)) <= 1,
             'Multiple downstream runs contradict publication deduplication')
     if uncertain:

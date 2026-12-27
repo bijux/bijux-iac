@@ -65,3 +65,13 @@ class PublicationReconciliationTests(unittest.TestCase):
         second['receipt']['dispatch']['workflow_run_id'] = 10; history['executions'].append(second)
         with self.assertRaisesRegex(ValueError, 'Multiple'):
             reconcile(self.identity(), history)
+
+    def test_contradictory_acknowledgement_status_or_post_stage_never_clears_history(self):
+        for fields in ({'status': 'dispatched'}, {'status': 'dispatching'}, {'status': 'dispatch-failed'},
+                       {'status': 'blocked', 'dispatch': {'workflow_run_id': 9}},
+                       {'status': 'blocked', 'dispatch': None, 'failed_stage': 'dispatch'},
+                       {'status': 'blocked', 'dispatch': None, 'failed_stage': 'receipt'}):
+            history = self.history(remote_writes=False, remote_write_attempted=False, dispatch=None)
+            history['executions'][0]['receipt'].update(fields)
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                reconcile(self.identity(), history)
