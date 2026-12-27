@@ -13,9 +13,9 @@ from scripts.github.audit import RULESET_NAME, STATUS_APP_ID, ruleset_mismatches
 API_VERSION = "2022-11-28"
 
 
-def api_plan(inventory: dict, snapshots: dict) -> list[dict]:
+def api_plan(inventory: dict, snapshots: dict, *, transition=None) -> list[dict]:
     """Refuse unrelated governance drift rather than repairing it in this transport."""
-    inventory = github_development_inventory(inventory)
+    inventory = github_development_inventory(inventory, transition=transition)
     names = {repository["name"] for repository in inventory["repositories"]}
     if not isinstance(snapshots, dict) or set(snapshots) != names:
         raise ValueError("API plan needs every complete ruleset before-image")

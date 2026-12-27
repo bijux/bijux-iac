@@ -30,14 +30,15 @@ def discover_all(inventory: dict, *, transition=None) -> dict[str, int | None]:
             for repository in github_development_inventory(inventory, transition=transition)["repositories"]}
 
 
-def import_rulesets(inventory: dict, workspace: TerraformWorkspace) -> None:
+def import_rulesets(inventory: dict, workspace: TerraformWorkspace, *, transition=None) -> None:
     validate_owner(os.environ.get("TF_VAR_github_owner", "bijux"))
     workspace.verify()
     committed = ROOT / "infra/github/repository-rulesets/terraform.auto.tfvars.json"
-    expected = render_payload(inventory)
-    if json.loads(committed.read_text()) != expected or json.loads((workspace.directory / committed.name).read_text()) != expected:
+    expected = render_payload(inventory, transition=transition)
+    if (json.loads(committed.read_text()) != render_payload(inventory)
+            or json.loads((workspace.directory / committed.name).read_text()) != expected):
         raise SystemExit("import requires validated, identical governed and working Terraform inputs")
-    discovery = discover_all(inventory)
+    discovery = discover_all(inventory, transition=transition)
     log_dir = workspace.directory.parent / "imports"
     log_dir.mkdir(parents=True, exist_ok=True)
     (log_dir / "discovery.json").write_text(json.dumps(discovery, indent=2) + "\n")

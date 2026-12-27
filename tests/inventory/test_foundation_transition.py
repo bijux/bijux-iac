@@ -2,6 +2,10 @@
 import copy
 import unittest
 from unittest.mock import patch
+from pathlib import Path
+import shutil
+import tempfile
+import json
 
 from scripts.inventory.repositories import load_inventory
 from scripts.inventory.foundation_transition import load_transition, transition_view
@@ -137,6 +141,32 @@ class FoundationTransitionTests(unittest.TestCase):
             require_github_development_repository('bijux-std', transition=view)
         document['repositories'][0]['observed']['generation'] = 2
         with self.assertRaises(ValueError): transition_view(document)
+
+    def test_fresh_physical_workspace_binds_exact_stage_and_refuses_stale_generation(self):
+        from scripts.inventory.repositories import ROOT
+        from scripts.terraform.workspace import MODULE_INPUTS, prepare_workspace, workspace_from_record
+        from scripts.terraform.render import render_payload
+        view = self.stages('github-owned', 'gitlab-owned')
+        with tempfile.TemporaryDirectory(dir=ROOT / 'artifacts') as directory:
+            root = Path(directory); module = root / 'infra/github/repository-rulesets'
+            module.mkdir(parents=True)
+            source = ROOT / 'infra/github/repository-rulesets'
+            for name in MODULE_INPUTS: shutil.copyfile(source / name, module / name)
+            before = (module / 'terraform.auto.tfvars.json').read_bytes()
+            workspace = prepare_workspace(self.inventory, root, transition=view)
+            self.assertEqual((module / 'terraform.auto.tfvars.json').read_bytes(), before)
+            self.assertEqual(json.loads((workspace.directory / 'terraform.auto.tfvars.json').read_bytes()),
+                             render_payload(self.inventory, transition=view))
+            record = workspace.record(root)
+            self.assertEqual(record['schema'], 2)
+            self.assertEqual(workspace_from_record(record, root).transition, view.document)
+            for mutation in ('generation', 'source', 'scope'):
+                changed = copy.deepcopy(record)
+                if mutation == 'generation': changed['transition']['generation'] += 1
+                elif mutation == 'source': changed['transition']['standard']['sha'] = 'main'
+                else: changed['transition']['repositories'][1]['desired'] = 'github-owned'
+                with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                    workspace_from_record(changed, root)
 
     def test_legacy_foundation_refusal_remains_independent(self):
         for name in ('bijux-std', 'bijux-iac'):

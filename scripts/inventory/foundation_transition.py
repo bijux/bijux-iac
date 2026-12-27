@@ -34,7 +34,7 @@ def contracts() -> tuple[str, dict]:
         raise ValueError('foundation transition requires an exact standard revision')
     manifest = json.loads((ROOT / '.github/standards/repo-config.manifest.json').read_bytes(), object_pairs_hook=unique_keys)
     entries = manifest.get('repositories')
-    if (not isinstance(entries, list) or len(entries) != len(FAMILY_REPOSITORIES)
+    if (not isinstance(entries, list) or not all(isinstance(row, dict) for row in entries) or len(entries) != len(FAMILY_REPOSITORIES)
             or {row.get('name') for row in entries} != set(FAMILY_REPOSITORIES)):
         raise ValueError('foundation transition requires the complete accepted standard roster')
     result = {}
@@ -134,7 +134,7 @@ def transition_view(document: dict | None = None, *, expected_generation: int | 
 def require_view(view: FoundationTransition) -> FoundationTransition:
     if type(view) is not FoundationTransition:
         raise ValueError('staged authority requires a validated immutable declaration')
-    verified = transition_view(view.data())
+    verified = transition_view(view.data(), expected_generation=load_transition()['generation'])
     if verified.document != view.document:
         raise ValueError('staged authority declaration changed')
     return verified
@@ -142,15 +142,27 @@ def require_view(view: FoundationTransition) -> FoundationTransition:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--profile', choices=['gitlab-owned', 'github-qualification', 'frozen', 'github-owned'])
-    parser.add_argument('--repository', choices=FOUNDATIONS)
+    choices = ['gitlab-owned', 'github-qualification', 'frozen', 'github-owned']
+    parser.add_argument('--std-profile', choices=choices)
+    parser.add_argument('--iac-profile', choices=choices)
+    parser.add_argument('--refresh-source', action='store_true', help='refresh exact source bindings without changing profile declarations')
     arguments = parser.parse_args()
-    if bool(arguments.profile) != bool(arguments.repository):
-        parser.error('profile and repository must be selected together')
     document = load_transition()
-    if arguments.repository:
-        next(row for row in document['repositories'] if row['name'] == arguments.repository)['desired'] = arguments.profile
-    print(canonical(transition_view(document).receipt()).decode(), end='')
+    if arguments.refresh_source:
+        if arguments.std_profile or arguments.iac_profile:
+            parser.error('source refresh cannot change profile selection')
+        pin, owned = contracts()
+        document['standard'] = {'repository': 'bijux/bijux-std', 'sha': pin}
+        for row in document['repositories']:
+            row['contract_sha256'] = hashlib.sha256(canonical(owned[row['name']])).hexdigest()
+        view = transition_view(document)
+        PATH.write_bytes(view.document)
+    else:
+        for name, profile in [('bijux-std', arguments.std_profile), ('bijux-iac', arguments.iac_profile)]:
+            if profile:
+                next(row for row in document['repositories'] if row['name'] == name)['desired'] = profile
+        view = transition_view(document)
+    print(canonical(view.receipt()).decode(), end='')
 
 
 if __name__ == '__main__': main()

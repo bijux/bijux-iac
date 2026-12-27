@@ -50,6 +50,7 @@ class TerraformWorkspace:
     directory: Path
     data_directory: Path
     inputs: dict[str, str]
+    transition: bytes | None = None
 
     @property
     def plan(self) -> Path:
@@ -59,16 +60,25 @@ class TerraformWorkspace:
         if input_hashes(self.directory) != self.inputs:
             raise ValueError("Terraform working inputs differ from the prepared execution")
         execution_environment(self.data_directory)
+        if self.transition is not None:
+            from scripts.inventory.foundation_transition import transition_view, require_view
+            view = require_view(transition_view(json.loads(self.transition, object_pairs_hook=unique_keys)))
+            if json.loads((self.directory / 'terraform.auto.tfvars.json').read_bytes()) != render_payload(validated_inventory(), transition=view):
+                raise ValueError('staged Terraform inputs differ from the exact authority projection')
 
     def record(self, repository_root: Path = ROOT) -> dict:
-        return {"schema": 1, "directory": self.directory.relative_to(repository_root).as_posix(),
+        record = {"schema": 1, "directory": self.directory.relative_to(repository_root).as_posix(),
                 "data_directory": self.data_directory.relative_to(repository_root).as_posix(),
                 "input_digests": dict(self.inputs)}
+        if self.transition is not None:
+            record.update(schema=2, transition=json.loads(self.transition))
+        return record
 
 
 def workspace_from_record(record: dict, repository_root: Path = ROOT) -> TerraformWorkspace:
-    if (not isinstance(record, dict) or set(record) != {"schema", "directory", "data_directory", "input_digests"}
-            or type(record["schema"]) is not int or record["schema"] != 1):
+    if (not isinstance(record, dict) or type(record.get('schema')) is not int or record['schema'] not in {1, 2}
+            or set(record) != ({"schema", "directory", "data_directory", "input_digests"}
+                               | ({'transition'} if record['schema'] == 2 else set()))):
         raise ValueError("Terraform workspace receipt is malformed or unsupported")
     root = repository_root.resolve()
     paths = []
@@ -85,12 +95,16 @@ def workspace_from_record(record: dict, repository_root: Path = ROOT) -> Terrafo
     directory, data = paths
     if directory.name != "module" or data.name != "data" or directory.parent != data.parent:
         raise ValueError("Terraform module and provider data must belong to the same execution")
-    workspace = TerraformWorkspace(directory, data, record["input_digests"])
+    transition = None
+    if record['schema'] == 2:
+        from scripts.inventory.foundation_transition import transition_view, require_view
+        transition = require_view(transition_view(record['transition'])).document
+    workspace = TerraformWorkspace(directory, data, record["input_digests"], transition)
     workspace.verify()
     return workspace
 
 
-def prepare_workspace(inventory: dict, repository_root: Path = ROOT) -> TerraformWorkspace:
+def prepare_workspace(inventory: dict, repository_root: Path = ROOT, *, transition=None) -> TerraformWorkspace:
     root = repository_root.resolve()
     source = root / "infra/github/repository-rulesets"
     source_hashes = input_hashes(source)
@@ -107,7 +121,14 @@ def prepare_workspace(inventory: dict, repository_root: Path = ROOT) -> Terrafor
     data.mkdir()
     for name in sorted(MODULE_INPUTS):
         shutil.copyfile(source / name, directory / name)
-    workspace = TerraformWorkspace(directory, data, source_hashes)
+    binding = None
+    if transition is not None:
+        from scripts.inventory.foundation_transition import require_view
+        view = require_view(transition)
+        (directory / 'terraform.auto.tfvars.json').write_text(json.dumps(render_payload(inventory, transition=view), indent=2) + '\n')
+        binding = view.document
+        source_hashes = input_hashes(directory)
+    workspace = TerraformWorkspace(directory, data, source_hashes, binding)
     workspace.verify()
     (execution / "context.json").write_text(json.dumps(workspace.record(root), indent=2) + "\n")
     return workspace

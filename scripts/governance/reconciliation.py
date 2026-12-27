@@ -13,7 +13,9 @@ from scripts.io.json import strict_json
 MISSING = object()
 
 
-def reconcile(name: str, observed: dict, *, policy: dict | None = None) -> dict:
+def reconcile(name: str, observed: dict, *, policy: dict | None = None, transition=None) -> dict:
+    if transition is not None:
+        return reconcile_transition(name, observed, transition)
     policy = load_governance() if policy is None else policy
     validate_governance(policy, require_standard=False)
     profile = next((row for row in policy["repositories"] if row["name"] == name), None)
@@ -211,6 +213,97 @@ def reconcile(name: str, observed: dict, *, policy: dict | None = None) -> dict:
         "remote_writes": False,
         "application_ready": False,
     }
+
+
+def reconcile_transition(name: str, observed: dict, transition) -> dict:
+    """Compare staged readback without converting a declaration into activation."""
+    from scripts.inventory.foundation_transition import require_view, contracts
+    from scripts.inventory.authority_governance import desired_governance
+    from scripts.github.audit import ruleset_mismatches
+    view = require_view(transition)
+    if name not in {'bijux-std', 'bijux-iac'} or not isinstance(observed, dict):
+        raise ValueError('staged readback requires a declared foundation')
+    row = view.row(name)
+    if row['desired'] in {'gitlab-owned', 'github-qualification'}:
+        result = reconcile(name, observed)
+        return {**result, 'generation': view.data()['generation'], 'profile': row['desired'],
+                'activation': 'not-qualified-by-readback', 'standard': view.data()['standard']}
+    _, owned = contracts()
+    contract = owned[name]
+    legacy = next(r for r in desired_governance()['repositories'] if r['name'] == name)
+    differences, unavailable = [], []
+    def check(path, expected):
+        value = observed
+        for key in path.split('.'):
+            if not isinstance(value, dict) or key not in value:
+                unavailable.append(path); return
+            value = value[key]
+        if type(value) is not type(expected) or json.dumps(value, sort_keys=True) != json.dumps(expected, sort_keys=True):
+            differences.append({'field': path, 'expected': expected, 'actual': value})
+    for prefix, role in [('github.repository', 'github'), ('canonical.project', 'gitlab'),
+                         ('personal.project', 'personal_gitlab')]:
+        identity = contract['identities'][role]
+        check(prefix + '.id', identity['id'])
+        check(prefix + ('.full_name' if role == 'github' else '.path_with_namespace'), identity['path'])
+        check(prefix + '.default_branch', 'main')
+    check('github.actions.enabled', row['desired'] == 'github-owned')
+    for provider in ('canonical', 'personal'):
+        check(provider + '.project.builds_access_level', 'disabled')
+        for key in ('jobs_enabled', 'shared_runners_enabled', 'group_runners_enabled', 'auto_devops_enabled'):
+            check(provider + '.project.' + key, False)
+        check(provider + '.main.allow_force_push', False)
+        check(provider + '.main.unprotect_access_levels', [])
+        for operation in ('push', 'merge'):
+            check(provider + '.main.' + operation + '_access_levels',
+                  [{'access_level': 0, 'user_id': None, 'group_id': None, 'deploy_key_id': None}])
+    check('canonical.environment.name', 'publication')
+    check('canonical.environment.deploy_access_levels',
+          [{'access_level': 0, 'user_id': None, 'group_id': None, 'deploy_key_id': None}])
+    selector = {'ref_name': {'include': ['~DEFAULT_BRANCH'], 'exclude': []}}
+    for field, expected in {'id': legacy['github_mirror']['history_ruleset_id'], 'target': 'branch',
+                            'enforcement': 'active', 'bypass_actors': [], 'conditions': selector,
+                            'rules': [{'type': 'deletion'}, {'type': 'non_fast_forward'}]}.items():
+        check('github.history_guard.' + field, expected)
+    if row['desired'] == 'frozen':
+        for field, expected in {'id': legacy['github_mirror']['admission_ruleset_id'], 'target': 'branch', 'enforcement': 'active', 'bypass_actors': [],
+                                'conditions': selector, 'rules': [{'type': 'update'}]}.items():
+            check('github.freeze_guard.' + field, expected)
+    else:
+        github = observed.get('github')
+        github = github if isinstance(github, dict) else {}
+        pages = github.get('ruleset_pages')
+        complete = (isinstance(pages, list) and 0 < len(pages) <= 10
+                    and all(isinstance(page, list) and len(page) == 100 for page in pages[:-1])
+                    and isinstance(pages[-1], list) and len(pages[-1]) < 100)
+        population = [rule for page in pages for rule in page] if complete else []
+        if (not complete or any(not isinstance(rule, dict) or type(rule.get('id')) is not int
+                                or rule['id'] <= 0 for rule in population)
+                or len({rule['id'] for rule in population}) != len(population)):
+            unavailable.append('github.ruleset_pages')
+        else:
+            identifiers = {rule['id'] for rule in population}
+            if legacy['github_mirror']['admission_ruleset_id'] in identifiers:
+                differences.append({'field': 'github.ruleset_pages', 'expected': 'old publisher admission retired',
+                                    'actual': 'old publisher admission remains'})
+            for role in ('history_guard', 'main_policy'):
+                detail = github.get(role)
+                if isinstance(detail, dict) and detail.get('id') not in identifiers:
+                    differences.append({'field': 'github.ruleset_pages', 'expected': 'complete detailed policy custody',
+                                        'actual': role + ' is absent from census'})
+        main = github.get('main_policy')
+        if not isinstance(main, dict):
+            unavailable.append('github.main_policy')
+        elif any(key not in main for key in ('id', 'source', 'source_type', 'rules', 'bypass_actors', 'conditions', 'enforcement', 'name', 'target')):
+            unavailable.extend('github.main_policy.' + key for key in ('id', 'source', 'source_type', 'rules', 'bypass_actors', 'conditions', 'enforcement', 'name', 'target') if key not in main)
+        else:
+            check('github.main_policy.source', 'bijux/' + name)
+            check('github.main_policy.source_type', 'Repository')
+            differences.extend({'field': 'github.main_policy', 'expected': 'exact native policy', 'actual': message}
+                               for message in ruleset_mismatches(name, contract['profiles']['github-owned']['required_contexts'], main))
+    return {'repository': name, 'profile': row['desired'], 'generation': view.data()['generation'],
+            'standard': view.data()['standard'], 'status': 'drift' if differences else 'unavailable' if unavailable else 'matched',
+            'differences': differences, 'unavailable': sorted(set(unavailable)), 'declaration': 'desired',
+            'activation': 'not-qualified-by-readback', 'remote_writes': False, 'application_ready': False}
 
 
 def main() -> None:
