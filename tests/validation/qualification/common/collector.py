@@ -61,7 +61,10 @@ def collect(api,environment,config,*,modules,event=None):
     collector.contract(config);tested=commit_id(environment.get('TESTED_SOURCE_REVISION'))
     event=identity.event_document(environment) if event is None else event
     observed,before=identity.execution(environment,api,config,event,root_path=PATH)
-    owners=population(before,modules[0]);inputs=source_inputs.observe(api,tested)
+    owners=population(before,modules[0])
+    require(next(row for row in owners if row['owner']==SIGNER)['status']=='pending',
+        'Common signer is not its actual current running execution')
+    inputs=source_inputs.observe(api,tested)
     refreshed,after=identity.execution(environment,api,config,event,root_path=PATH)
     require(refreshed==observed and before==after and population(after,modules[0])==owners,
         'Common producer execution changed during collection')

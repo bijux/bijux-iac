@@ -34,6 +34,12 @@ class CommonQualificationTests(unittest.TestCase):
         value=self.collect();self.assertEqual(len(value['native_owners']),3)
         self.assertFalse(value['production_admission']);self.assertEqual(value['native']['root_path'],common.PATH)
 
+    def test_collecting_signer_cannot_borrow_its_completed_execution(self):
+        for frame in self.fixture.api.frames:
+            frame['jobs']['jobs'][-1].update(status='completed',conclusion='success',completed_at='2026-12-01T00:00:03Z')
+            frame['checks']['check_runs'][-1].update(status='completed',conclusion='success')
+        with self.assertRaises(ValueError):self.collect()
+
     def test_each_broken_common_owner_refuses(self):
         for index in range(3):
             for conclusion in ['failure','cancelled','skipped']:
