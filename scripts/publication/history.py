@@ -45,8 +45,9 @@ def legacy_identity(receipt):
     if 'operation_identity' in receipt:
         require_identity(receipt['operation_identity'])
         return receipt
-    if receipt.get('remote_writes') is False and not receipt.get('remote_write_attempted') and 'requested_repository' not in receipt:
-        return None
+    require(all(key in receipt for key in ('operation', 'requested_repository', 'workflow', 'requested_commit',
+                                          'release_tag', 'destination')),
+            'Historical receipt lacks an admitted intent or qualified pre-request refusal')
     from scripts.publication.controller import Request as PublicationRequest
     request = PublicationRequest(receipt['operation'], receipt['requested_repository'], receipt['workflow'],
         receipt['requested_commit'], receipt['release_tag'],

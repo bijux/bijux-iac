@@ -45,6 +45,13 @@ class ControllerHistoryTests(unittest.TestCase):
         self.assertEqual(history['executions'][0]['execution'], 'gitlab:301:901')
         self.assertEqual(reconcile(self.identity, history)['status'], 'readback-required')
 
+    def test_missing_intent_cannot_claim_no_write_by_shape_alone(self):
+        for stage in ('controller-admission', 'dispatch', 'receipt'):
+            self.receipt = {'controller': self.receipt['controller'], 'status': 'blocked',
+                            'failed_stage': stage, 'remote_writes': False, 'remote_write_attempted': False}
+            with self.subTest(stage=stage), self.assertRaisesRegex(ValueError, 'qualified pre-request'):
+                self.observe()
+
     def test_physical_archive_owner_cannot_be_replaced_or_omitted(self):
         self.receipt['controller']['job_id'] = 902
         with self.assertRaisesRegex(ValueError, 'physical controller'):

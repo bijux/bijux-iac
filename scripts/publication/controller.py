@@ -412,6 +412,16 @@ def execute(
                 receipt.update(status='already-dispatched', remote_write_attempted=False)
                 retain(receipt)
                 return receipt
+            stage = 'write-boundary-refresh'
+            require(controller_admitter(root, environment) == controller, 'Native controller ownership changed')
+            if migrated:
+                refreshed = source_admitter(root, request.repository, request.commit,
+                    request.source_pipeline_id, **source_arguments)
+                require({key: value for key, value in refreshed.items() if key != 'observation'}
+                        == {key: value for key, value in source.items() if key != 'observation'},
+                        'Native publication source ownership changed')
+            require(client.read(f'repos/bijux/{target}/commits/main').get('sha') == destination_commit,
+                    'Publisher destination main changed')
             inputs = {"accepted_commit": destination_commit}
             if request.workflow != "deploy-docs":
                 inputs["release_tag"] = request.tag

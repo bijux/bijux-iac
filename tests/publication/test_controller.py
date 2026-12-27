@@ -195,6 +195,24 @@ class NativeRequestTests(unittest.TestCase):
             self.assertFalse(any(client.writes for client in deps.clients))
             self.assertEqual(deps.receipts[-1]["status"], "blocked")
 
+    def test_history_census_cannot_age_the_write_boundary_ownership(self):
+        module = self.module()
+        for field in ('controller_changed', 'source_changed', 'destination_changed'):
+            deps = Dependencies()
+            original = deps.history
+            def history(root, controller):
+                if field == 'destination_changed':
+                    deps.clients[0].commit = 'd' * 40
+                else:
+                    setattr(deps, field, True)
+                return original(root, controller)
+            deps.history = history
+            request = module.Request('dispatch', 'bijux-iac', 'deploy-docs', SOURCE, source_pipeline_id=88)
+            with self.subTest(field=field), self.assertRaises(module.PublicationFailure) as caught:
+                self.run_request(request, deps)
+            self.assertEqual(caught.exception.receipt['failed_stage'], 'write-boundary-refresh')
+            self.assertFalse(deps.clients[0].writes)
+
     def test_existing_legacy_release_keeps_admitted_tag_and_single_destination(self):
         module = self.module()
         deps = Dependencies()
