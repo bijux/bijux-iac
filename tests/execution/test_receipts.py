@@ -116,6 +116,8 @@ class GovernanceReceiptTests(unittest.TestCase):
         self.assertEqual(len(uploads), 1)
         self.assertEqual(uploads[0]['if'], '${{ always() }}')
         self.assertIn('artifacts/governance/receipt-history/', uploads[0]['with']['path'].splitlines())
+        self.assertIn('artifacts/governance/receipt-staging/', uploads[0]['with']['path'].splitlines())
+        self.assertIs(uploads[0]['with'].get('include-hidden-files'), True)
 
     def test_retry_reestablishes_replaced_snapshot_directory_barrier(self):
         application.write_receipt({'status': 'planned'})
