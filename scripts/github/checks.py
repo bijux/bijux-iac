@@ -12,24 +12,44 @@ from scripts.inventory.repositories import ROOT, validated_inventory
 from scripts.inventory.roles import github_development_inventory
 from scripts.inventory.workflows import merged_workflow_execution
 from scripts.io.json import strict_json
+from scripts.inventory.authority import GITHUB_IDENTITIES
 
 PR_ONLY_CHECKS = {"policy / pr approval"}
+MAX_CHECK_PAGES = 10
+CHECK_PAGE_SIZE = 100
 
 
 def check_runs(repository: str, commit: str) -> list[dict]:
-    pages = strict_json(subprocess.check_output([
-        "gh", "api", "--paginate", "--slurp",
-        f"repos/bijux/{repository}/commits/{commit}/check-runs?per_page=100&filter=all",
-    ], text=True))
-    if not isinstance(pages, list) or not all(isinstance(page, dict) and isinstance(page.get("check_runs"), list) for page in pages):
-        raise ValueError("malformed accepted-commit check response")
-    runs = [run for page in pages for run in page["check_runs"]]
-    if not all(isinstance(run, dict) and type(run.get("id")) is int
-               and isinstance(run.get("name"), str) and isinstance(run.get("app"), dict)
-               and type(run["app"].get("id")) is int and isinstance(run.get("head_sha"), str)
-               for run in runs):
-        raise ValueError("malformed accepted check run")
-    return runs
+    if repository not in GITHUB_IDENTITIES or not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ValueError('check observation requires an exact declared repository and commit')
+    runs, identifiers, total = [], set(), None
+    for number in range(1, MAX_CHECK_PAGES + 1):
+        response = gh_api_json(f'repos/bijux/{repository}/commits/{commit}/check-runs?per_page={CHECK_PAGE_SIZE}&filter=all&page={number}')
+        if (not isinstance(response, dict) or type(response.get('total_count')) is not int
+                or not isinstance(response.get('check_runs'), list)):
+            raise ValueError('malformed accepted-commit check response')
+        observed_total, rows = response['total_count'], response['check_runs']
+        if observed_total < 0 or observed_total > MAX_CHECK_PAGES * CHECK_PAGE_SIZE:
+            raise ValueError('accepted check population exceeds its request budget')
+        if total is None:
+            total = observed_total
+        if observed_total != total or len(rows) > CHECK_PAGE_SIZE:
+            raise ValueError('accepted check population changed during pagination')
+        for run in rows:
+            if (not isinstance(run, dict) or type(run.get('id')) is not int or run['id'] <= 0
+                    or not isinstance(run.get('name'), str) or not run['name']
+                    or not isinstance(run.get('app'), dict) or type(run['app'].get('id')) is not int
+                    or run['app']['id'] <= 0 or run.get('head_sha') != commit):
+                raise ValueError('malformed accepted check run or source identity')
+            if run['id'] in identifiers:
+                raise ValueError('duplicate accepted check population member')
+            identifiers.add(run['id'])
+            runs.append(run)
+        if len(runs) == total:
+            return runs
+        if len(runs) > total or len(rows) < CHECK_PAGE_SIZE:
+            raise ValueError('incomplete accepted check population')
+    raise ValueError('accepted check population exhausted its page budget')
 
 
 def latest_producers(commit: str, runs: list[dict]) -> dict[str, dict]:
