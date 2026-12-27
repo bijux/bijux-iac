@@ -6,9 +6,9 @@ from scripts.github.api import gh_api_json, list_rulesets
 from scripts.github.audit import RULESET_NAME
 
 
-def ruleset_snapshot(inventory: dict) -> dict:
+def ruleset_snapshot(inventory: dict, *, transition=None) -> dict:
     snapshots = {}
-    for repository in github_development_inventory(inventory)["repositories"]:
+    for repository in github_development_inventory(inventory, transition=transition)["repositories"]:
         name = repository["name"]
         matches = [rule for rule in list_rulesets(name) if rule["target"] == "branch"
                    and rule["name"] in {RULESET_NAME, "main-pr-only-admin-bypass"}]

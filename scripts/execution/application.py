@@ -40,7 +40,7 @@ def write_receipt(receipt: dict) -> None:
 
 
 def input_digests() -> dict[str, str]:
-    paths = [ROOT / "inventory/repositories.json", ROOT / "inventory/repository-authority.json", ROOT / "inventory/authority-governance.json", ROOT / "Makefile", ROOT / "makes/root.mk",
+    paths = [ROOT / "inventory/repositories.json", ROOT / "inventory/repository-authority.json", ROOT / "inventory/authority-governance.json", ROOT / "inventory/foundation-transition.json", ROOT / "Makefile", ROOT / "makes/root.mk",
              ROOT / ".github/standards/bijux-std.sha"]
     for directory in ("scripts", "infra/github/repository-rulesets", ".github/workflows"):
         paths.extend(p for p in (ROOT / directory).rglob("*") if p.is_file() and ".terraform" not in p.parts)
@@ -100,9 +100,9 @@ def repository_settings_snapshot(inventory: dict, repository: dict, *, require_c
     return snapshot
 
 
-def settings_plan(inventory: dict, *, require_complete: bool = True) -> dict:
+def settings_plan(inventory: dict, *, require_complete: bool = True, transition=None) -> dict:
     return {repository["name"]: repository_settings_snapshot(inventory, repository, require_complete=require_complete)
-            for repository in github_development_inventory(inventory)["repositories"]}
+            for repository in github_development_inventory(inventory, transition=transition)["repositories"]}
 
 
 def verify_credential() -> dict:

@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#70](https://github.com/bijux/bijux-iac/pull/70) — Staged foundation authority declarations
+
+- Bind prospective authority profiles, exact Std contract digests and generations independently of observed state and activation.
+- Derive complete twelve-, thirteen- and fourteen-repository scopes across rendering, discovery, readers and complete saved-plan custody while preserving current defaults and both hubs.
+- Prepare fresh staged workspaces and typed provider readback; refuse frozen mutations, stale contexts, hidden administrative fields and aliased policy identities.
+- Qualify 371 source contracts and exact accepted Std checks. Matching declarations and readback grant no writer; native producer qualification and protected live handover remain independently required.
+
 ### [#68](https://github.com/bijux/bijux-iac/pull/68) / [!10](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/10) — Publication request and destination identity
 
 - Require exact workflow inputs and canonical version spellings, bind immutable publisher files and distinguish unavailable discovery from an authoritative empty result.

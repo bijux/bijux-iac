@@ -74,9 +74,9 @@ def unowned_rules(values: dict | None) -> dict:
     return result
 
 
-def expected_ruleset_repositories(inventory: dict) -> dict[str, str]:
+def expected_ruleset_repositories(inventory: dict, *, transition=None) -> dict[str, str]:
     """Derive resource custody from the accepted authority projection."""
-    repositories = github_development_inventory(inventory)["repositories"]
+    repositories = github_development_inventory(inventory, transition=transition)["repositories"]
     result = {f'github_repository_ruleset.main[{json.dumps(row["name"])}]': row["name"]
               for row in repositories}
     if not result or len(result) != len(repositories):
@@ -117,14 +117,14 @@ def ruleset_census(values: dict, expected: dict[str, str], *, complete: bool) ->
     return result
 
 
-def validate_ruleset_plan(plan: dict, inventory: dict) -> None:
+def validate_ruleset_plan(plan: dict, inventory: dict, *, transition=None) -> None:
     """Reconcile the full plan census with inventory and explicit operations."""
     if not isinstance(plan, dict):
         raise ValueError("saved plan must be an object")
-    expected = expected_ruleset_repositories(inventory)
+    expected = expected_ruleset_repositories(inventory, transition=transition)
     census = ruleset_census(plan.get("planned_values"), expected, complete=True)
     changes = plan.get("resource_changes", [])
-    validate_ruleset_changes(changes, expected)
+    validate_ruleset_changes(changes, expected, transition=transition)
     managed = {change["address"]: change["change"] for change in changes if change["mode"] == "managed"}
     for address, change in managed.items():
         unknown_ids = {key for key in ("id", "node_id") if change.get("after_unknown", {}).get(key) is True}
@@ -142,7 +142,26 @@ def validate_ruleset_plan(plan: dict, inventory: dict) -> None:
             raise ValueError("omitted resource operation is missing or changed from prior state")
 
 
-def validate_ruleset_changes(changes: list, allowed: dict[str, str]) -> None:
+def contains_unknown_values(value) -> bool:
+    """Frozen custody cannot rely on fields whose eventual values are unknown."""
+    if isinstance(value, dict):
+        return any(contains_unknown_values(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_unknown_values(item) for item in value)
+    return value is not False and value is not None
+
+
+def validate_ruleset_changes(changes: list, allowed: dict[str, str], *, transition=None) -> None:
+    """Preserve explicit custody and the legacy writer boundary for every operation."""
+    excluded = GITLAB_DEVELOPMENT_REPOSITORIES
+    if transition is not None:
+        from scripts.inventory.foundation_transition import require_view
+        from scripts.inventory.repositories import load_inventory
+        selected = require_view(transition).repositories(load_inventory())
+        expected = {f'github_repository_ruleset.main[{json.dumps(name)}]': name for name in selected}
+        if allowed != expected:
+            raise ValueError("staged saved plan allowlist differs from the independent authority roster")
+        excluded = GITLAB_DEVELOPMENT_REPOSITORIES - selected
     if not isinstance(changes, list):
         raise ValueError("plan resource changes must be an array")
     seen = set()
@@ -152,12 +171,21 @@ def validate_ruleset_changes(changes: list, allowed: dict[str, str]) -> None:
         if resource["mode"] == "data":
             continue
         address = resource.get("address")
-        if isinstance(address, str) and any('["' + name + '"]' in address for name in GITLAB_DEVELOPMENT_REPOSITORIES):
+        if isinstance(address, str) and any('["' + name + '"]' in address for name in excluded):
             raise ValueError("GitLab-owned mirror cannot reenter a legacy Terraform plan")
         change = resource.get("change")
+        if transition is not None and isinstance(change, dict):
+            for name in GITLAB_DEVELOPMENT_REPOSITORIES:
+                if (address == f'github_repository_ruleset.main[{json.dumps(name)}]'
+                        and transition.profile(name)['integration_writer'] == 'none'
+                        and (change.get('actions') != ['no-op']
+                             or json.dumps(change.get('before'), sort_keys=True, allow_nan=False)
+                             != json.dumps(change.get('after'), sort_keys=True, allow_nan=False)
+                             or contains_unknown_values(change.get('after_unknown', {})))):
+                    raise ValueError('frozen foundation cannot plan a writer operation')
         if isinstance(change, dict) and any(
             isinstance(value, dict) and isinstance(value.get("repository"), str)
-            and value["repository"] in GITLAB_DEVELOPMENT_REPOSITORIES
+            and value["repository"] in excluded
             for value in (change.get("before"), change.get("after"))
         ):
             raise ValueError("GitLab-owned mirror cannot reenter a legacy Terraform plan")

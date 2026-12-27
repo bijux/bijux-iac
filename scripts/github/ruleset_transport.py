@@ -13,9 +13,9 @@ from scripts.github.audit import RULESET_NAME, STATUS_APP_ID, ruleset_mismatches
 API_VERSION = "2022-11-28"
 
 
-def api_plan(inventory: dict, snapshots: dict) -> list[dict]:
+def api_plan(inventory: dict, snapshots: dict, *, transition=None) -> list[dict]:
     """Refuse unrelated governance drift rather than repairing it in this transport."""
-    inventory = github_development_inventory(inventory)
+    inventory = github_development_inventory(inventory, transition=transition)
     names = {repository["name"] for repository in inventory["repositories"]}
     if not isinstance(snapshots, dict) or set(snapshots) != names:
         raise ValueError("API plan needs every complete ruleset before-image")
@@ -62,6 +62,10 @@ def api_plan(inventory: dict, snapshots: dict) -> list[dict]:
         errors = ruleset_mismatches(name, desired, after)
         if errors:
             raise ValueError("API plan does not match the inventory: " + "; ".join(errors))
+        if (transition is not None and name in {'bijux-std', 'bijux-iac'}
+                and transition.profile(name)['integration_writer'] == 'none'
+                and json.dumps(after, sort_keys=True, allow_nan=False) != json.dumps(before, sort_keys=True, allow_nan=False)):
+            raise ValueError('frozen foundation cannot plan an API writer operation')
         # PUT accepts partial top-level updates. Unowned rules and parameters are
         # serialized unchanged, while omitted name/enforcement/bypass stay owned
         # by GitHub's existing object rather than a reduced provider schema.

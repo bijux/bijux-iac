@@ -8,19 +8,29 @@ from scripts.inventory.authority import GITLAB_PROJECTS
 GITLAB_DEVELOPMENT_REPOSITORIES = frozenset(GITLAB_PROJECTS)
 
 
-def github_development_inventory(inventory: dict) -> dict:
+def github_development_inventory(inventory: dict, *, transition=None) -> dict:
     """Project legacy resources without mutating the complete capability family."""
+    if transition is not None:
+        from scripts.inventory.foundation_transition import require_view
+        selected = require_view(transition).repositories(inventory)
+    else:
+        selected = set(FAMILY_REPOSITORIES) - GITLAB_DEVELOPMENT_REPOSITORIES
     return {
         **inventory,
         "repositories": [
             row
             for row in inventory["repositories"]
-            if row["name"] not in GITLAB_DEVELOPMENT_REPOSITORIES
+            if row["name"] in selected
         ],
     }
 
 
-def require_github_development_repository(name: str) -> None:
+def require_github_development_repository(name: str, *, transition=None) -> None:
+    if transition is not None:
+        from scripts.inventory.foundation_transition import require_view
+        require_view(transition)
+        if name in GITLAB_DEVELOPMENT_REPOSITORIES:
+            raise ValueError("prospective foundation authority cannot grant a governance writer; qualify activation first")
     if name in GITLAB_DEVELOPMENT_REPOSITORIES:
         raise ValueError(
             f"{name}: GitLab-owned mirror cannot use legacy GitHub governance"

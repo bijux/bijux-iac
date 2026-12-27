@@ -177,9 +177,9 @@ def verify_remote_execution(repository: str, commit: str, expected: dict) -> dic
     return entries[0]
 
 
-def producer_evidence(inventory: dict) -> dict:
+def producer_evidence(inventory: dict, *, transition=None) -> dict:
     receipt = {"remote_writes": False, "repositories": [], "errors": []}
-    for repository in github_development_inventory(inventory)["repositories"]:
+    for repository in github_development_inventory(inventory, transition=transition)["repositories"]:
         name = repository["name"]
         observation = {"repository": name, "checks": [], "errors": []}
         receipt["repositories"].append(observation)

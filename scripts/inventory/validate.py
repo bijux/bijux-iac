@@ -220,6 +220,8 @@ def validate_inventory(inventory: object) -> None:
     from scripts.inventory.workflows import validate_workflow_execution
     try:
         validated_authority()
+        from scripts.inventory.foundation_transition import transition_view
+        transition_view()
         publisher_declarations(inventory)
         validate_governance(load_governance())
         validate_workflow_execution(inventory)

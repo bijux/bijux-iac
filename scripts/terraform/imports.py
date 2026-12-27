@@ -23,21 +23,22 @@ def discover_ruleset(repository: str) -> int | None:
     return matches[0]["id"] if matches else None
 
 
-def discover_all(inventory: dict) -> dict[str, int | None]:
+def discover_all(inventory: dict, *, transition=None) -> dict[str, int | None]:
     # Complete authoritative discovery before importing anything. A failed lookup
     # must never leave a partial discovery mistaken for permission to create.
     return {repository["name"]: discover_ruleset(repository["name"])
-            for repository in github_development_inventory(inventory)["repositories"]}
+            for repository in github_development_inventory(inventory, transition=transition)["repositories"]}
 
 
-def import_rulesets(inventory: dict, workspace: TerraformWorkspace) -> None:
+def import_rulesets(inventory: dict, workspace: TerraformWorkspace, *, transition=None) -> None:
     validate_owner(os.environ.get("TF_VAR_github_owner", "bijux"))
     workspace.verify()
     committed = ROOT / "infra/github/repository-rulesets/terraform.auto.tfvars.json"
-    expected = render_payload(inventory)
-    if json.loads(committed.read_text()) != expected or json.loads((workspace.directory / committed.name).read_text()) != expected:
+    expected = render_payload(inventory, transition=transition)
+    if (json.loads(committed.read_text()) != render_payload(inventory)
+            or json.loads((workspace.directory / committed.name).read_text()) != expected):
         raise SystemExit("import requires validated, identical governed and working Terraform inputs")
-    discovery = discover_all(inventory)
+    discovery = discover_all(inventory, transition=transition)
     log_dir = workspace.directory.parent / "imports"
     log_dir.mkdir(parents=True, exist_ok=True)
     (log_dir / "discovery.json").write_text(json.dumps(discovery, indent=2) + "\n")
@@ -59,6 +60,11 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, required=True, help="prepared context.json from Terraform initialization")
+    parser.add_argument("--transition", type=Path, help="import custody for an explicit prospective read-only projection")
     arguments = parser.parse_args()
+    transition = None
+    if arguments.transition:
+        from scripts.inventory.foundation_transition import load_transition, transition_view
+        transition = transition_view(load_transition(arguments.transition))
     context = json.loads(arguments.workspace.read_text(), object_pairs_hook=unique_keys)
-    import_rulesets(validated_inventory(), workspace_from_record(context))
+    import_rulesets(validated_inventory(), workspace_from_record(context), transition=transition)

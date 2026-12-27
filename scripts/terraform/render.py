@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 from scripts.inventory.roles import github_development_inventory
 from scripts.inventory.repositories import ROOT, validated_inventory
@@ -11,8 +12,8 @@ from scripts.inventory.repositories import ROOT, validated_inventory
 TFVARS_PATH = ROOT / "infra/github/repository-rulesets/terraform.auto.tfvars.json"
 
 
-def render_payload(inventory: dict | None = None) -> dict:
-    inventory = github_development_inventory(validated_inventory() if inventory is None else inventory)
+def render_payload(inventory: dict | None = None, *, transition=None) -> dict:
+    inventory = github_development_inventory(validated_inventory() if inventory is None else inventory, transition=transition)
     repositories = {repository["name"]: repository for repository in inventory["repositories"]}
     return {
         "ruleset_repositories": sorted(repositories),
@@ -32,9 +33,16 @@ def main() -> None:
         action="store_true",
         help="fail if the committed tfvars file does not match the rendered payload",
     )
+    parser.add_argument("--transition", type=Path, help="preview an explicit staged declaration")
     args = parser.parse_args()
+    transition = None
+    if args.transition:
+        from scripts.inventory.foundation_transition import load_transition, transition_view
+        transition = transition_view(load_transition(args.transition))
+        if args.write:
+            parser.error("prospective authority cannot replace current committed Terraform inputs")
 
-    payload = render_payload()
+    payload = render_payload(transition=transition)
     rendered = json.dumps(payload, indent=2, sort_keys=False) + "\n"
 
     if args.write:
