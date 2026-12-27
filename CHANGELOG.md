@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+
+### [#72](https://github.com/bijux/bijux-iac/pull/72) — Reviewed Terraform CLI installation identities
+
+- Pin Terraform 1.16.5 archive and executable identities for Linux x86_64/AArch64 and macOS Apple Silicon; verify bytes before ZIP parsing, extraction or execution.
+- Recheck cached archives, executables and exact installation receipts, refuse corrupt or mismatched identities, and reuse matching verified inputs without network approval.
+- Document release trust, supported targets and quarantine recovery independently of the offline profile validator; qualify 378 source contracts and actual supported-platform release installs.
+
 ### [#70](https://github.com/bijux/bijux-iac/pull/70) — Staged foundation authority declarations
 
 - Bind prospective authority profiles, exact Std contract digests and generations independently of observed state and activation.

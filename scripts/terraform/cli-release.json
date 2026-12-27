@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "version": "1.16.5",
+  "checksum_manifest_url": "https://releases.hashicorp.com/terraform/1.16.5/terraform_1.16.5_SHA256SUMS",
+  "checksum_manifest_sha256": "909485e738f17e345047a74c06644a5a5b5f1d6e5bf2a4d10e0d416342db8e77",
+  "platforms": {
+    "linux_amd64": {
+      "archive_sha256": "2bc2fcfff033265c9e02ca0351f01794eb122f62a9b2a49a3294b9e49eaab5e4",
+      "executable_sha256": "2807bc0c4edde23aabe665a82482398e0b67c537bcf556669a9b0e9580c4f510"
+    },
+    "linux_arm64": {
+      "archive_sha256": "61a50b00485ee4810cf20581ef080fc54d34d666e175c58d9a10501c65c1ccde",
+      "executable_sha256": "c9caf6b26aa487a470bd02d32ffe3e44fe5e95fa7e7f986cb9f2be61654f240c"
+    },
+    "darwin_arm64": {
+      "archive_sha256": "ecdef65e24193d627f27c39baeda31295f08c938d8a3d4764f442fb916d4b7dc",
+      "executable_sha256": "22df21d6313d216a8c43737fc8c07411dd744925059f946e86d60cbad1acea23"
+    }
+  }
+}
