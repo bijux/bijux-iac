@@ -42,7 +42,7 @@ class NpmPublicationTests(unittest.TestCase):
                         publication.npm_candidate('bijux-ro-crate-node','a'*40)
 
     def test_dispatch_carries_only_the_admitted_candidate_and_immutable_inputs(self):
-        receipt={'repository':'bijux-ro-crate-node','commit':'a'*40,'npm_candidate':{'run_id':123},
+        receipt={'repository':'bijux-ro-crate-node','commit':'a'*40,'workflow_file':'release-npm.yml','npm_candidate':{'run_id':123},
                  'destination':{'repository':'bijux-ro-crate-node','commit':'a'*40}}
         with patch.object(publication,'preflight',return_value=copy.deepcopy(receipt)), \
              patch.object(publication,'write_receipt'),patch.object(publication.subprocess,'run') as write:

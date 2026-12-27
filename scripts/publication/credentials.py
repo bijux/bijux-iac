@@ -244,9 +244,10 @@ class Client:
             current = parsed.path.lstrip("/") + "?" + parsed.query
         raise ValueError("Publisher pagination exceeds its bound")
 
-    def dispatch(self, workflow, inputs):
+    def dispatch(self, workflow, inputs, filename):
         require(
-            workflow in WORKFLOWS and isinstance(inputs, dict),
+            workflow in WORKFLOWS and isinstance(inputs, dict)
+            and filename in {workflow + ".yml", workflow + ".yaml"},
             "Canonical publisher workflow is required",
         )
         expected = (
@@ -262,7 +263,7 @@ class Client:
         )
         result, _ = self._api.request(
             "POST",
-            "/" + self._prefix + "/actions/workflows/" + workflow + ".yml/dispatches",
+            "/" + self._prefix + "/actions/workflows/" + filename + "/dispatches",
             {"ref": "main", "inputs": inputs},
             expected=200,
         )

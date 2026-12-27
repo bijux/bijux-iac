@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,7 @@ import subprocess
 
 from scripts.execution.application import require_accepted_main
 from scripts.github.api import gh_api_json
+from scripts.publication.workflows import read_publisher
 from scripts.inventory.repositories import ROOT, validated_inventory
 from scripts.inventory.publication import documentation_destination, validate_request, validate_publisher, workflow_policy
 
@@ -50,10 +50,9 @@ def admit_repository(repository: str, workflow: str, commit: str, tag: str, acto
     """Admit one accepted revision without substituting another repository's inputs."""
     admission = runpy.run_path(str(ROOT / ".bijux/shared/bijux-gh/scripts/publication_admission.py"))
     reader = admission["public_api"] if public_source else gh_api_json
-    live = reader(f"repos/bijux/{repository}/contents/.github/workflows/{workflow}.yml?ref={commit}")
-    document = base64.b64decode(live["content"], validate=False)
     policy = workflow_policy()
-    validate_publisher(policy, workflow, policy.parse_workflow(document, workflow + ".yml"))
+    filename, document = read_publisher(reader, repository, workflow, commit, policy=policy)
+    validate_publisher(policy, workflow, document)
     environment = {
         "PUBLICATION_REPOSITORY": "bijux/" + repository, "PUBLICATION_EVENT": "workflow_dispatch",
         "PUBLICATION_REF": "refs/heads/main", "PUBLICATION_ACTOR": actor,
@@ -62,7 +61,8 @@ def admit_repository(repository: str, workflow: str, commit: str, tag: str, acto
         "PUBLICATION_CONTROLLER_ACTOR_ID": trusted, "PUBLICATION_COMMIT": commit,
         "PUBLICATION_RUN_SHA": commit, "PUBLICATION_WORKFLOW": workflow, "PUBLICATION_TAG": tag,
     }
-    return admission["admit"](environment, public_source=True) if public_source else admission["admit"](environment)
+    receipt = admission["admit"](environment, public_source=True) if public_source else admission["admit"](environment)
+    return {**receipt, "workflow_file": filename}
 
 
 
@@ -171,9 +171,12 @@ def dispatch(repository: str, workflow: str, commit: str, tag: str) -> dict:
         inputs["release_tag"] = tag
     if workflow == "release-npm":
         inputs["candidate_run_id"] = str(receipt["npm_candidate"]["run_id"])
+    filename = receipt.get("workflow_file")
+    if filename not in {workflow + ".yml", workflow + ".yaml"}:
+        raise ValueError("dispatch requires the admitted publisher filename")
     try:
         receipt["remote_write_attempted"] = True
-        subprocess.run(["gh", "api", "--method", "POST", f"repos/bijux/{destination['repository']}/actions/workflows/{workflow}.yml/dispatches", "--input", "-"],
+        subprocess.run(["gh", "api", "--method", "POST", f"repos/bijux/{destination['repository']}/actions/workflows/{filename}/dispatches", "--input", "-"],
                        input=json.dumps({"ref": "main", "inputs": inputs}), text=True, check=True)
         receipt["status"] = "dispatched"
         receipt["remote_writes"] = True

@@ -38,7 +38,7 @@ class Client:
             return {"variables": []}
         raise AssertionError(path)
 
-    def dispatch(self, workflow, inputs):
+    def dispatch(self, workflow, inputs, filename):
         self.writes.append({"workflow": workflow, "inputs": inputs})
         return {"workflow_run_id": 84}
 
@@ -84,7 +84,7 @@ class Dependencies:
 
     def admit(self, root, client, name, workflow, commit, tag, trusted):
         self.legacy.append((name, workflow, commit, tag, trusted))
-        return {"repository": "bijux/" + name, "commit": commit, "workflow": workflow}
+        return {"repository": "bijux/" + name, "commit": commit, "workflow": workflow, "workflow_file": workflow + ".yml"}
 
     def retain(self, receipt):
         self.receipts.append(copy.deepcopy(receipt))
@@ -417,16 +417,17 @@ class NativeRequestTests(unittest.TestCase):
             "std / report",
         ]
 
+        from tests.publication.fixtures import workflow_fixture
+        tree, content = workflow_fixture(workflow, extension="yaml")
+
         class ExplicitClient(Client):
             failed = False
 
             def read(self, path):
+                if "/git/trees/" in path:
+                    return tree
                 if "/contents/.github/workflows/" in path:
-                    return {
-                        "content": base64.b64encode(
-                            json.dumps(workflow).encode()
-                        ).decode()
-                    }
+                    return content
                 if path.endswith("/commits/main"):
                     return {"sha": HUB, "parents": [{"sha": SOURCE}, {"sha": CONTROL}]}
                 if path.endswith("/rules/branches/main"):
@@ -473,6 +474,7 @@ class NativeRequestTests(unittest.TestCase):
             ROOT, client, "bijux.github.io", "deploy-docs", HUB, "", "340710222"
         )
         self.assertEqual(receipt["verification_commit"], CONTROL)
+        self.assertEqual(receipt["workflow_file"], "deploy-docs.yaml")
         client.failed = True
         with self.assertRaisesRegex(ValueError, "checks"):
             module.admit_legacy(

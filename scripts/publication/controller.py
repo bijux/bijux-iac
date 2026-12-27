@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 from contextlib import chdir
 from dataclasses import dataclass
 import json
@@ -17,6 +16,7 @@ from scripts.inventory.publication import (
     workflow_policy,
 )
 from scripts.inventory.repositories import validated_inventory
+from scripts.publication.workflows import read_publisher
 from scripts.publication.credentials import (
     ACTOR,
     ACTOR_ID,
@@ -104,12 +104,7 @@ class Request:
 def admit_legacy(root, client, repository, workflow, commit, tag, trusted):
     """Bind explicit readers to the unchanged accepted publisher policy helper."""
     policy = workflow_policy()
-    live = client.read(
-        f"repos/bijux/{repository}/contents/.github/workflows/{workflow}.yml?ref={commit}"
-    )
-    document = policy.parse_workflow(
-        base64.b64decode(live["content"]), workflow + ".yml"
-    )
+    filename, document = read_publisher(client.read, repository, workflow, commit, policy=policy)
     validate_publisher(policy, workflow, document)
     path = root / ".bijux/shared/bijux-gh/scripts/publication_admission.py"
     require(
@@ -157,7 +152,7 @@ def admit_legacy(root, client, repository, workflow, commit, tag, trusted):
     # This qualifies the downstream request contract. Native controller facts
     # remain separate; the eventual publisher rechecks its real event and actor.
     with chdir(root):
-        return module.admit(planned_dispatch)
+        return {**module.admit(planned_dispatch), "workflow_file": filename}
 
 
 def default_public_reader(root, path):
@@ -394,7 +389,7 @@ def execute(
             retain(receipt)
             stage = "dispatch"
             attempted = True
-            receipt["dispatch"] = client.dispatch(request.workflow, inputs)
+            receipt["dispatch"] = client.dispatch(request.workflow, inputs, receipt["destination_admission"]["workflow_file"])
             receipt.update(status="dispatched", remote_writes=True)
         stage = "receipt"
         retain(receipt)

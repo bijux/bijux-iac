@@ -212,7 +212,7 @@ class DispatchCredentialTests(unittest.TestCase):
         ):
             with self.subTest(endpoint=endpoint), self.assertRaises(ValueError):
                 client.read(endpoint)
-        result = client.dispatch("deploy-docs", {"accepted_commit": "a" * 40})
+        result = client.dispatch("deploy-docs", {"accepted_commit": "a" * 40}, "deploy-docs.yml")
         self.assertEqual(result, {"workflow_run_id": 42})
         self.assertEqual(
             wire.requests[-1][:3],
@@ -223,4 +223,19 @@ class DispatchCredentialTests(unittest.TestCase):
             ),
         )
         with self.assertRaises(ValueError):
-            client.dispatch("outside", {})
+            client.dispatch("outside", {}, "outside.yml")
+
+    def test_dispatch_uses_only_the_exact_admitted_workflow_filename(self):
+        module = self.module()
+        for filename in ['deploy-docs.yml', 'deploy-docs.yaml']:
+            wire = Wire([{'workflow_run_id': 42}], 'synthetic')
+            client = module.Client('bijux.github.io', wire)
+            self.assertEqual(client.dispatch('deploy-docs', {'accepted_commit': 'a' * 40}, filename),
+                             {'workflow_run_id': 42})
+            self.assertEqual(wire.requests[0][1],
+                '/repos/bijux/bijux.github.io/actions/workflows/' + filename + '/dispatches')
+        for filename in ['', '../deploy-docs.yml', 'release-ghcr.yml', 'DEPLOY-DOCS.yml']:
+            wire = Wire([], 'synthetic')
+            with self.subTest(filename=filename), self.assertRaises(ValueError):
+                module.Client('bijux.github.io', wire).dispatch('deploy-docs', {'accepted_commit': 'a' * 40}, filename)
+            self.assertEqual(wire.requests, [])

@@ -76,6 +76,12 @@ The read-only publication audit recognizes `.yml` and `.yaml` filenames and
 refuses duplicate publisher identities across extensions. An absent, truncated
 or malformed discovery response is unavailable; a complete empty tree is an
 authoritative observation, subject to the declared required publishers.
+Before dispatch, complete immutable tree discovery selects exactly one applicable
+publisher filename. Its ordinary file type, Git blob identity and decoded bytes
+must agree with the exact accepted source. Admission retains that filename and
+both controller routes dispatch it explicitly; there is no extension fallback
+or filename substitution after review.
+
 Documentation and package destinations retain independent numeric repository
 identity, full name, default branch and App trust observations. A matched Hub
 never supplies trust for a separate source-owned package publisher.

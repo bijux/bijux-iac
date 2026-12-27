@@ -1,14 +1,13 @@
 """Exercise the controller against the consumed exact-commit admission helper."""
 from __future__ import annotations
 
-import base64
-import json
 import os
 import runpy
 import unittest
 from unittest.mock import patch
 
 from scripts.execution import publication
+from tests.publication.fixtures import workflow_fixture
 from scripts.inventory.publication import workflow_policy
 from scripts.inventory.repositories import ROOT
 
@@ -28,7 +27,7 @@ class ControllerProductCheckTests(unittest.TestCase):
             }}},
             'jobs': {'publication_admission': policy.publication.controller_admission_job('release-npm')},
         }
-        content = {'content': base64.b64encode(json.dumps(publisher).encode()).decode()}
+        tree, content = workflow_fixture(publisher, workflow="release-npm")
         load = runpy.run_path
         admission_path = str(ROOT / '.bijux/shared/bijux-gh/scripts/publication_admission.py')
         scope = load(admission_path)
@@ -59,12 +58,13 @@ class ControllerProductCheckTests(unittest.TestCase):
                             'associated_pulls': lambda *_: [pull], 'check_runs': lambda *_: runs}), \
                     patch.object(publication.runpy, 'run_path',
                                  side_effect=lambda path: scope if path == admission_path else load(path)), \
-                    patch.object(publication, 'gh_api_json', return_value=content) as fetch, \
+                    patch.object(publication, 'gh_api_json', side_effect=[tree, content]) as fetch, \
                     patch.dict(os.environ, {'PUBLICATION_CONTROLLER_ACTOR_ID': '123'}):
                 result = publication.admit_repository('bijux-ro-crate-node', 'release-npm', commit,
                                                       'v0.1.0', 'bijux-publication[bot]', '123')
-                fetch.assert_called_once_with(
-                    f'repos/{repository}/contents/.github/workflows/release-npm.yml?ref={commit}')
+                self.assertEqual([call.args[0] for call in fetch.call_args_list], [
+                    f'repos/{repository}/git/trees/{commit}?recursive=1',
+                    f'repos/{repository}/contents/.github/workflows/release-npm.yml?ref={commit}'])
                 return result
 
         for removed in [product, *[{name} for name in sorted(product)]]:

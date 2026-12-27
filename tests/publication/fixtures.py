@@ -1,6 +1,7 @@
 """Real accepted provider helpers over small immutable native execution fixtures."""
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
 import importlib.util
@@ -165,3 +166,12 @@ class NativeFixture:
             'validation': {'status': 'passed', 'contract_coverage': coverage, 'jobs': {row['name']:
                 {'job_id': row['id'], 'raw_job': copy.deepcopy(row)} for row in self.jobs if row['name'] != self.report}}}
         return {'artifacts/gitlab/acceptance/acceptance.json': acceptance}
+
+
+def workflow_fixture(document, workflow='deploy-docs', extension='yml'):
+    body = json.dumps(document).encode()
+    digest = hashlib.sha1(b'blob ' + str(len(body)).encode() + b'\0' + body).hexdigest()
+    path = '.github/workflows/' + workflow + '.' + extension
+    return ({'truncated': False, 'tree': [{'path': path, 'type': 'blob', 'mode': '100644', 'sha': digest}]},
+            {'type': 'file', 'path': path, 'sha': digest, 'encoding': 'base64',
+             'content': base64.b64encode(body).decode()})
