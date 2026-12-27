@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from scripts.github.workflow_producers import WORKFLOW_PATH, positive_id
+from scripts.github.workflow_producers import WORKFLOW_PATH, positive_id, require_recorded_pull_request_source
 from scripts.inventory.authority import GITHUB_IDENTITIES
 
 
@@ -71,21 +71,4 @@ def require_accepted_producer_source(repository, check, scope, accepted_pr, *, m
           or producer.get('pull_requests') != [accepted_pr['number']]):
         raise ValueError('pull request evidence must identify its exact accepted event and source branch')
     if not main_source:
-        sources = producer.get('pull_request_sources')
-        expected = {'number': accepted_pr['number'], **{
-            side: {'sha': accepted_pr[side]['sha'], 'ref': accepted_pr[side]['ref'],
-                   'repo': {'id': accepted_pr[side]['repo']['id']}}
-            for side in ('head', 'base')}}
-        if not isinstance(sources, list) or len(sources) != 1:
-            raise ValueError('recorded pull request source is unavailable')
-        source = sources[0]
-        if (not isinstance(source, dict) or not positive_id(source.get('number'))
-                or source['number'] != expected['number']):
-            raise ValueError('recorded pull request association is unavailable')
-        for side in ('head', 'base'):
-            observed = source.get(side)
-            if (not isinstance(observed, dict) or not isinstance(observed.get('repo'), dict)
-                    or not positive_id(observed['repo'].get('id'))
-                    or any(observed.get(key) != expected[side][key] for key in ('sha', 'ref'))
-                    or observed['repo']['id'] != expected[side]['repo']['id']):
-                raise ValueError('recorded pull request source differs from the accepted merge')
+        require_recorded_pull_request_source(repository, producer.get('pull_request_sources'), accepted_pr)

@@ -1,3 +1,4 @@
+"""Select source roles after mocked qualification; REST admission is tested separately."""
 from __future__ import annotations
 
 import copy
@@ -34,9 +35,10 @@ class AcceptedProducerTests(unittest.TestCase):
         if prs is None:
             prs = [{"number": 1, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR, "ref": "feature", "repo": dict(REPOSITORY)}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": dict(REPOSITORY)}, "state": "closed", "user": {"login": "bijux"}}]
         policy = merged_workflow_execution(self.inventory, self.inventory['repositories'][0])
+        self.pr_fixture = next((pr for pr in prs if pr.get('merge_commit_sha') == MAIN), None)
         with patch.object(checks, "gh_api_json", side_effect=[dict(REPOSITORY), {"sha": MAIN, "parents": [{"sha": "d" * 40}, {"sha": PR}]}, prs,
                           manifest_response(policy), workflow_directory(), {"sha": MAIN}, dict(REPOSITORY)]), \
-                patch.object(checks, "check_runs", side_effect=[main_runs, list(pr_runs)]) as sources:
+                patch.object(checks, "check_runs", side_effect=[main_runs, pr_runs if isinstance(pr_runs, Exception) else list(pr_runs)]) as sources:
             result = checks.producer_evidence(self.inventory)
             self.source_calls = sources.call_args_list
             return result
@@ -78,7 +80,18 @@ class AcceptedProducerTests(unittest.TestCase):
         self.assertEqual(receipt['status'], 'producers-verified')
         self.assertEqual(self.source_calls, [
             call('bijux-canon', MAIN, required_contexts=set(self.contexts) - {'policy / pr approval'}),
-            call('bijux-canon', PR, required_contexts={'policy / pr approval'})])
+            call('bijux-canon', PR, required_contexts={'policy / pr approval'}, accepted_pr=self.pr_fixture)])
+
+    def test_unavailable_pr_source_preserves_both_populations_as_diagnostics(self):
+        main = [run(context) for context in self.contexts]
+        unavailable = checks.CheckObservationUnavailable('immutable executed pull request workflow revision is unavailable',
+                                                       [run('policy / pr approval', PR, identity=999)])
+        receipt = self.evidence(main, unavailable)
+        self.assertEqual(receipt['status'], 'producers-unverified')
+        self.assertEqual(receipt['repositories'][0]['checks'], [])
+        observed = receipt['repositories'][0]['observed_checks']
+        self.assertEqual(len(observed), len(self.contexts) + 1)
+        self.assertEqual({row['head_sha'] for row in observed}, {MAIN, PR})
 
     def test_wrong_event_ref_or_workflow_source_cannot_establish_main_evidence(self):
         for change in ({'event': 'pull_request'}, {'event': 'pull_request_target'},

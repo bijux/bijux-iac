@@ -1,4 +1,4 @@
-"""Keep PR-only producer evidence tied to current accepted source and real checks."""
+"""Select accepted PR heads at a mocked producer-qualification boundary."""
 import copy
 import unittest
 from unittest.mock import patch
@@ -45,7 +45,7 @@ class AcceptedVerificationTests(unittest.TestCase):
     def test_current_normal_merge_uses_only_its_verified_pr_head(self):
         receipt, observed = self.evidence()
         self.assertEqual(receipt['status'], 'producers-verified')
-        observed.assert_called_once_with('bijux-canon', HEAD, required_contexts=set(self.contexts))
+        observed.assert_called_once_with('bijux-canon', HEAD, required_contexts=set(self.contexts), accepted_pr=self.pr)
         row = receipt['repositories'][0]
         self.assertEqual(row['verification_source'], 'accepted-pull-request')
         self.assertEqual(row['accepted_pr']['merge_commit'], MAIN)

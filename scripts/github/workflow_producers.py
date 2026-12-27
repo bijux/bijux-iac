@@ -6,6 +6,19 @@ import re
 from scripts.inventory.authority import GITHUB_IDENTITIES
 
 WORKFLOW_PATH = re.compile(r'\.github/workflows/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml')
+STATUSES = {'queued', 'in_progress', 'completed', 'waiting', 'pending', 'requested'}
+CONCLUSIONS = {'success', 'failure', 'neutral', 'cancelled', 'skipped', 'timed_out',
+               'action_required', 'stale', 'startup_failure'}
+
+
+def outcome_identity(row):
+    outcome = {}
+    for key, allowed in (('status', STATUSES), ('conclusion', CONCLUSIONS)):
+        if key in row:
+            value = row[key]
+            outcome[key] = value if ((isinstance(value, str) and value in allowed)
+                                     or (key == 'conclusion' and value is None)) else 'unknown'
+    return outcome
 
 
 def positive_id(value):
@@ -16,6 +29,46 @@ def pull_request_sources(run):
     return [{'number': pr['number'], **{side: {'sha': pr[side]['sha'], 'ref': pr[side]['ref'],
                       'repo': {'id': pr[side]['repo']['id']}} for side in ('head', 'base')}}
             for pr in run['pull_requests']]
+
+
+def require_recorded_pull_request_source(repository, sources, accepted_pr):
+    if not isinstance(accepted_pr, dict) or not positive_id(accepted_pr.get('number')):
+        raise ValueError('accepted pull request source is unavailable')
+    for side in ('head', 'base'):
+        expected = accepted_pr.get(side)
+        if (not isinstance(expected, dict) or not isinstance(expected.get('sha'), str)
+                or not re.fullmatch(r'[0-9a-f]{40}', expected['sha'])
+                or not isinstance(expected.get('ref'), str) or not expected['ref']
+                or not isinstance(expected.get('repo'), dict)
+                or not positive_id(expected['repo'].get('id'))
+                or expected['repo']['id'] != GITHUB_IDENTITIES[repository]
+                or expected['repo'].get('full_name') != 'bijux/' + repository):
+            raise ValueError('accepted pull request source identity is unavailable')
+    if not isinstance(sources, list) or len(sources) != 1:
+        raise ValueError('recorded pull request source is unavailable')
+    source = sources[0]
+    if (not isinstance(source, dict) or not positive_id(source.get('number'))
+            or source['number'] != accepted_pr['number']):
+        raise ValueError('recorded pull request association is unavailable')
+    for side in ('head', 'base'):
+        observed = source.get(side)
+        if (not isinstance(observed, dict) or not isinstance(observed.get('repo'), dict)
+                or not positive_id(observed['repo'].get('id'))
+                or any(observed.get(key) != accepted_pr[side][key] for key in ('sha', 'ref'))
+                or observed['repo']['id'] != accepted_pr[side]['repo']['id']):
+            raise ValueError('recorded pull request source differs from the accepted merge')
+
+
+class WorkflowExecutionUnavailable(ValueError):
+    """Retain only validated source identity when executed revision is unavailable."""
+    def __init__(self, message, run):
+        super().__init__(message)
+        self.source_evidence = {**{key: run[key] for key in (
+            'workflow_id', 'check_suite_id', 'run_attempt', 'head_sha', 'head_branch', 'event')},
+            **outcome_identity(run),
+            'run_id': run['id'], 'workflow_path': run['path'],
+            'repository_id': run['repository']['id'], 'pull_request_sources': pull_request_sources(run),
+            'execution_status': 'unavailable', 'reusable_closure': 'unverified'}
 
 
 def run_signature(run):
@@ -58,7 +111,7 @@ def workflow_run_identity(repository, commit, suite, run):
         raise ValueError('ambiguous Actions workflow pull request identity')
 
 
-def qualify_workflow_producers(observation, runs, suites, required_contexts):
+def qualify_workflow_producers(observation, runs, suites, required_contexts, accepted_pr):
     """Keep every check diagnostic, qualifying only the latest context candidates."""
     latest = {}
     for check in runs:
@@ -95,6 +148,11 @@ def qualify_workflow_producers(observation, runs, suites, required_contexts):
         run, jobs, blob = resolved[suite]
         if run['run_number'] != catalogue[run['workflow_id'], run['event'], run['head_branch']]:
             raise ValueError('check belongs to a superseded Actions workflow run')
+        if run['event'] == 'pull_request':
+            try:
+                require_recorded_pull_request_source(observation.repository, pull_request_sources(run), accepted_pr)
+            except ValueError as error:
+                raise WorkflowExecutionUnavailable(str(error), run) from error
         if run.get('status') != 'completed' or run.get('conclusion') != 'success':
             raise ValueError('current Actions workflow attempt is not successful')
         if jobs is None:
@@ -103,11 +161,6 @@ def qualify_workflow_producers(observation, runs, suites, required_contexts):
                     or workflow['id'] != run['workflow_id'] or workflow.get('path') != run['path']
                     or workflow.get('name') != run['name'] or workflow.get('state') != 'active'):
                 raise ValueError('Actions workflow identity is unavailable or conflicting')
-            source = observation.read(f"{base}/contents/{run['path']}?ref={observation.commit}")
-            if (not isinstance(source, dict) or source.get('type') != 'file'
-                    or source.get('path') != run['path'] or not isinstance(source.get('sha'), str)
-                    or not re.fullmatch(r'[0-9a-f]{40}', source['sha'])):
-                raise ValueError('Actions workflow source blob identity is unavailable')
             jobs = observation.collection(
                 f"{base}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", 'jobs')
             job_checks = {}
@@ -122,13 +175,26 @@ def qualify_workflow_producers(observation, runs, suites, required_contexts):
                 if not match or int(match[1]) in job_checks:
                     raise ValueError('ambiguous or foreign Actions job check identity')
                 job_checks[int(match[1])] = job
-            resolved[suite] = run, job_checks, source['sha']
+            resolved[suite] = run, job_checks, None
         run, jobs, blob = resolved[suite]
         job = jobs.get(check['id'])
         if (job is None or job['name'] != check['name'] or job.get('status') != check.get('status')
                 or job.get('conclusion') != check.get('conclusion')):
             raise ValueError('check does not match a current Actions attempt job')
+        if run['event'] == 'pull_request':
+            raise WorkflowExecutionUnavailable('immutable executed pull request workflow revision is unavailable', run)
+        if run['event'] not in {'push', 'schedule', 'workflow_dispatch'}:
+            raise WorkflowExecutionUnavailable('immutable executed workflow revision is unavailable for this event', run)
+        if blob is None:
+            source = observation.read(f"{base}/contents/{run['path']}?ref={observation.commit}")
+            if (not isinstance(source, dict) or source.get('type') != 'file'
+                    or source.get('path') != run['path'] or not isinstance(source.get('sha'), str)
+                    or not re.fullmatch(r'[0-9a-f]{40}', source['sha'])):
+                raise ValueError('Actions workflow source blob identity is unavailable')
+            blob = source['sha']
+            resolved[suite] = run, jobs, blob
         check['producer'] = {'workflow_id': run['workflow_id'], 'workflow_path': run['path'],
+                             'execution_revision': observation.commit, 'reusable_closure': 'unverified',
                              'workflow_blob_sha': blob,
                              'workflow_name': run['name'], 'run_id': run['id'], 'run_attempt': run['run_attempt'],
                              'job_id': job['id'], 'event': run['event'], 'head_branch': run['head_branch'],

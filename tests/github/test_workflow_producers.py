@@ -20,9 +20,9 @@ class WorkflowProducerTests(unittest.TestCase):
                       'app': {'id': 15368}, 'check_suite': {'id': 11},
                       'status': 'completed', 'conclusion': 'success'}
         self.run = {'id': 21, 'workflow_id': 31, 'check_suite_id': 11, 'run_attempt': 2, 'run_number': 2,
-                    'name': 'bijux standards', 'path': PATH, 'head_sha': SHA, 'head_branch': 'feature',
-                    'event': 'pull_request', 'repository': dict(REPOSITORY),
-                    'head_repository': dict(REPOSITORY), 'pull_requests': [pr_association(7, SHA, 'd' * 40)],
+                    'name': 'bijux standards', 'path': PATH, 'head_sha': SHA, 'head_branch': 'main',
+                    'event': 'push', 'repository': dict(REPOSITORY),
+                    'head_repository': dict(REPOSITORY), 'pull_requests': [],
                     'status': 'completed', 'conclusion': 'success'}
         self.workflow = {'id': 31, 'name': 'bijux standards', 'path': PATH, 'state': 'active'}
         self.job = {'id': 41, 'run_id': 21, 'run_attempt': 2, 'head_sha': SHA,
@@ -88,7 +88,7 @@ class WorkflowProducerTests(unittest.TestCase):
         self.assertNotIn('producer', result[1])
         self.assertEqual(result[1]['conclusion'], 'failure')
 
-    def test_main_required_context_failure_on_pr_does_not_block_pr_only_approval(self):
+    def test_approval_context_scope_ignores_failed_main_duty(self):
         self.check['name'] = self.job['name'] = 'policy / pr approval'
         result = self.observe_with_unrelated_failure({'policy / pr approval'}, 'std / report')
         self.assertIn('producer', result[0])
@@ -227,6 +227,100 @@ class WorkflowProducerTests(unittest.TestCase):
         self.assertEqual(receipt['repositories'][0]['observed_checks'][0], {
             'id': 101, 'name': 'std / report', 'head_sha': SHA, 'status': 'completed',
             'conclusion': 'success', 'app': {'id': 15368}, 'check_suite': {'id': 11}})
+
+    def healthy_pr_receipt(self, *, references=(), recorded_base='d' * 40):
+        inventory = load_inventory()
+        inventory['repositories'] = [row for row in inventory['repositories'] if row['name'] == 'bijux-canon']
+        contexts = inventory['repositories'][0]['governance']['branch_protection']['required_status_checks']
+        policy = merged_workflow_execution(inventory, inventory['repositories'][0])
+        main = {'sha': 'c' * 40, 'parents': [{'sha': 'd' * 40}, {'sha': SHA}]}
+        pr = {'number': 7, 'state': 'closed', 'merged_at': '2026-12-27T00:00:00Z',
+              'merge_commit_sha': main['sha'], 'head': {'sha': SHA, 'ref': 'feature', 'repo': dict(REPOSITORY)},
+              'base': {'sha': 'd' * 40, 'ref': 'main', 'repo': {**REPOSITORY, 'default_branch': 'main'}},
+              'user': {'login': 'bijux'}}
+        self.run.update(event='pull_request', head_branch='feature', path='.github/workflows/verify.yml',
+                        name='repo / verify', pull_requests=[pr_association(7, SHA, recorded_base)],
+                        referenced_workflows=list(references))
+        self.workflow.update(path=self.run['path'], name=self.run['name'])
+        self.source['path'] = self.run['path']
+        rows = [{**self.check, 'id': number, 'name': context} for number, context in enumerate(contexts, 101)]
+        jobs = [{**self.job, 'id': number + 100, 'name': row['name'],
+                 'check_run_url': f"https://api.github.com/repos/bijux/bijux-canon/check-runs/{row['id']}"}
+                for number, row in enumerate(rows, 101)]
+        def read(path):
+            self.requests.append(path)
+            if path == 'repos/bijux/bijux-canon':
+                return {**REPOSITORY, 'default_branch': 'main'}
+            if path.endswith('/commits/main'):
+                return main
+            if '/pulls?' in path:
+                return [pr]
+            if '/contents/.github/standards/' in path:
+                return manifest_response(policy)
+            if '/contents/.github/workflows?' in path:
+                return workflow_directory()
+            if '/check-suites/11/check-runs?' in path:
+                return {'total_count': len(rows), 'check_runs': rows}
+            if '/attempts/2/jobs?' in path:
+                return {'total_count': len(jobs), 'jobs': jobs}
+            return self.read(path)
+        with patch.object(checks, 'gh_api_json', side_effect=read):
+            return checks.producer_evidence(inventory)
+
+    def test_healthy_pr_jobs_cannot_pass_without_immutable_root_execution_proof(self):
+        self.check['output'] = {'summary': 'pr-private-output-marker'}
+        self.run['private_context'] = 'pr-private-run-marker'
+        receipt = self.healthy_pr_receipt()
+        self.assertEqual(receipt['status'], 'producers-unverified')
+        self.assertEqual(receipt['repositories'][0]['checks'], [])
+        self.assertIn('immutable executed pull request workflow revision', receipt['errors'][0])
+        self.assertEqual(len(receipt['repositories'][0]['observed_checks']), 5)
+        source = receipt['repositories'][0]['source_evidence']
+        self.assertEqual(source['pull_request_sources'][0]['base']['sha'], 'd' * 40)
+        self.assertEqual(source['pull_request_sources'][0]['head']['sha'], SHA)
+        self.assertEqual(source['execution_status'], 'unavailable')
+        self.assertNotIn('pr-private-output-marker', json.dumps(receipt))
+        self.assertNotIn('pr-private-run-marker', json.dumps(receipt))
+        self.assertFalse(any('/contents/.github/workflows/verify.yml?' in path for path in self.requests))
+
+    def test_local_or_external_callee_sha_cannot_substitute_for_root_revision(self):
+        for path in ('bijux/bijux-canon/.github/workflows/ci.yml', 'bijux/bijux-std/.github/workflows/runtime.yml'):
+            references = [{'path': path + '@' + 'f' * 40, 'sha': 'f' * 40, 'ref': 'refs/pull/7/merge'}]
+            with self.subTest(path=path):
+                receipt = self.healthy_pr_receipt(references=references)
+                self.assertEqual(receipt['status'], 'producers-unverified')
+                self.assertEqual(receipt['repositories'][0]['checks'], [])
+
+    def test_recorded_ancestry_is_checked_before_missing_root_proof_and_retained_safely(self):
+        receipt = self.healthy_pr_receipt(recorded_base='f' * 40)
+        self.assertEqual(receipt['status'], 'producers-unverified')
+        self.assertIn('recorded pull request source differs from the accepted merge', receipt['errors'][0])
+        self.assertIn('source_evidence', receipt['repositories'][0])
+        source = receipt['repositories'][0]['source_evidence']
+        self.assertEqual(source['pull_request_sources'][0]['base']['sha'], 'f' * 40)
+        self.assertEqual(source['pull_request_sources'][0]['head']['sha'], SHA)
+        self.assertNotIn('output', source)
+
+    def test_malformed_outcomes_cannot_carry_private_payloads_into_receipts(self):
+        for owner, field in ((self.check, 'status'), (self.check, 'conclusion'),
+                             (self.run, 'status'), (self.run, 'conclusion')):
+            with self.subTest(owner='check' if owner is self.check else 'run', field=field):
+                original = owner[field]
+                owner[field] = {'private_payload': 'malformed-outcome-private-marker'}
+                try:
+                    receipt = self.healthy_pr_receipt(recorded_base='f' * 40)
+                    self.assertEqual(receipt['status'], 'producers-unverified')
+                    self.assertNotIn('malformed-outcome-private-marker', json.dumps(receipt))
+                finally:
+                    owner[field] = original
+
+    def test_push_root_revision_does_not_assert_reusable_closure(self):
+        self.run.update(event='push', head_branch='main', pull_requests=[], referenced_workflows=[{
+            'path': 'bijux/bijux-std/.github/workflows/runtime.yml@' + 'f' * 40, 'sha': 'f' * 40}])
+        source = self.observe()[0]['producer']
+        self.assertIn('execution_revision', source)
+        self.assertEqual(source['execution_revision'], SHA)
+        self.assertEqual(source['reusable_closure'], 'unverified')
 
     def test_complete_two_page_jobs_match_the_exact_check_url(self):
         other = [{**self.job, 'id': number, 'name': 'other',

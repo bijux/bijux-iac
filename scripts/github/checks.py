@@ -15,7 +15,7 @@ from scripts.inventory.workflows import merged_workflow_execution
 from scripts.io.json import strict_json
 from scripts.inventory.authority import GITHUB_IDENTITIES
 from scripts.github.identity import require_repository_identity
-from scripts.github.workflow_producers import qualify_workflow_producers, recheck_workflow_runs
+from scripts.github.workflow_producers import outcome_identity, qualify_workflow_producers, recheck_workflow_runs
 from scripts.github.workflow_sources import accepted_workflow_scope, require_accepted_producer_source
 
 PR_ONLY_CHECKS = {"policy / pr approval"}
@@ -24,7 +24,7 @@ CHECK_PAGE_SIZE = 100
 
 
 def check_identities(rows):
-    return [{**{key: row[key] for key in ('id', 'name', 'head_sha', 'status', 'conclusion') if key in row},
+    return [{**{key: row[key] for key in ('id', 'name', 'head_sha') if key in row}, **outcome_identity(row),
              **{key: {'id': row[key]['id']} for key in ('app', 'check_suite')
                 if isinstance(row.get(key), dict) and 'id' in row[key]}}
             for row in rows]
@@ -32,9 +32,10 @@ def check_identities(rows):
 
 class CheckObservationUnavailable(ValueError):
     """Retain the complete observed population without admitting its producers."""
-    def __init__(self, message, checks):
+    def __init__(self, message, checks, *, source_evidence=None):
         super().__init__(message)
         self.checks = check_identities(checks)
+        self.source_evidence = source_evidence
 
 
 class CheckObservation:
@@ -102,20 +103,22 @@ class CheckObservation:
                 'runs': sorted(runs, key=lambda row: row['id'])}
 
 
-def check_runs(repository: str, commit: str, *, required_contexts: set[str] | None = None) -> list[dict]:
+def check_runs(repository: str, commit: str, *, required_contexts: set[str] | None = None,
+               accepted_pr: dict | None = None) -> list[dict]:
     if not isinstance(repository, str) or repository not in GITHUB_IDENTITIES or not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('check observation requires an exact declared repository and commit')
     observation = CheckObservation(repository, commit)
     before = observation.snapshot()
     qualified = copy.deepcopy(before['runs'])
     try:
-        details = qualify_workflow_producers(observation, qualified, before['suites'], required_contexts)
+        details = qualify_workflow_producers(observation, qualified, before['suites'], required_contexts, accepted_pr)
         after = observation.snapshot()
         if before != after:
             raise ValueError('accepted suite or run population changed during observation')
         recheck_workflow_runs(observation, details)
     except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
-        raise CheckObservationUnavailable(str(error), before['runs']) from error
+        raise CheckObservationUnavailable(str(error), before['runs'],
+                                          source_evidence=getattr(error, 'source_evidence', None)) from error
     return qualified
 
 
@@ -207,7 +210,7 @@ def producer_evidence(inventory: dict) -> dict:
             observation["verification_source"] = "accepted-pull-request" if accepted_only else "existing-events"
             observation["accepted_pr"] = {"number": merged["number"], "commit": pr_sha, "merge_commit": commit}
             pr_contexts = set(contexts) if accepted_only else set(contexts) & PR_ONLY_CHECKS
-            pr_runs = check_runs(name, pr_sha, required_contexts=pr_contexts)
+            pr_runs = check_runs(name, pr_sha, required_contexts=pr_contexts, accepted_pr=merged)
             accepted_pr = latest_producers(pr_sha, pr_runs)
             observation['observed_checks'].extend(check_identities(pr_runs))
             for context in contexts:
@@ -233,7 +236,9 @@ def producer_evidence(inventory: dict) -> dict:
             require_repository_identity(name, gh_api_json(f'repos/bijux/{name}'))
         except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
             if isinstance(error, CheckObservationUnavailable):
-                observation['observed_checks'] = error.checks
+                observation.setdefault('observed_checks', []).extend(error.checks)
+                if error.source_evidence is not None:
+                    observation['source_evidence'] = error.source_evidence
             observation["errors"].append(f"producer discovery unavailable: {error}")
         receipt["errors"].extend(f"{name}: {error}" for error in observation["errors"])
     receipt["status"] = "producers-unverified" if receipt["errors"] else "producers-verified"
