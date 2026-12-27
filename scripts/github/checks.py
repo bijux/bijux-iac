@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import re
 import subprocess
@@ -11,24 +12,114 @@ from scripts.github.audit import STATUS_APP_ID
 from scripts.inventory.repositories import ROOT, validated_inventory
 from scripts.inventory.roles import github_development_inventory
 from scripts.inventory.workflows import merged_workflow_execution
+from scripts.io.json import strict_json
+from scripts.inventory.authority import GITHUB_IDENTITIES
+from scripts.github.identity import require_repository_identity
+from scripts.github.workflow_producers import outcome_identity, qualify_workflow_producers, recheck_workflow_runs
+from scripts.github.workflow_sources import accepted_workflow_scope, require_accepted_producer_source
 
 PR_ONLY_CHECKS = {"policy / pr approval"}
+MAX_CHECK_PAGES = 10
+CHECK_PAGE_SIZE = 100
 
 
-def check_runs(repository: str, commit: str) -> list[dict]:
-    pages = json.loads(subprocess.check_output([
-        "gh", "api", "--paginate", "--slurp",
-        f"repos/bijux/{repository}/commits/{commit}/check-runs?per_page=100&filter=all",
-    ], text=True))
-    if not isinstance(pages, list) or not all(isinstance(page, dict) and isinstance(page.get("check_runs"), list) for page in pages):
-        raise ValueError("malformed accepted-commit check response")
-    runs = [run for page in pages for run in page["check_runs"]]
-    if not all(isinstance(run, dict) and type(run.get("id")) is int
-               and isinstance(run.get("name"), str) and isinstance(run.get("app"), dict)
-               and type(run["app"].get("id")) is int and isinstance(run.get("head_sha"), str)
-               for run in runs):
-        raise ValueError("malformed accepted check run")
-    return runs
+def check_identities(rows):
+    return [{**{key: row[key] for key in ('id', 'name', 'head_sha') if key in row}, **outcome_identity(row),
+             **{key: {'id': row[key]['id']} for key in ('app', 'check_suite')
+                if isinstance(row.get(key), dict) and 'id' in row[key]}}
+            for row in rows]
+
+
+class CheckObservationUnavailable(ValueError):
+    """Retain the complete observed population without admitting its producers."""
+    def __init__(self, message, checks, *, source_evidence=None):
+        super().__init__(message)
+        self.checks = check_identities(checks)
+        self.source_evidence = source_evidence
+
+
+class CheckObservation:
+    """Enumerate suites and their runs under one shared request budget."""
+    def __init__(self, repository: str, commit: str):
+        self.repository, self.commit, self.requests = repository, commit, 0
+
+    def read(self, path):
+        if self.requests >= 40:
+            raise ValueError('accepted check observation exhausted its request budget')
+        self.requests += 1
+        return gh_api_json(path)
+
+    def collection(self, path, member):
+        result, identifiers, total = [], set(), None
+        for number in range(1, MAX_CHECK_PAGES + 1):
+            separator = '&' if '?' in path else '?'
+            response = self.read(f'{path}{separator}per_page={CHECK_PAGE_SIZE}&page={number}')
+            if (not isinstance(response, dict) or type(response.get('total_count')) is not int
+                    or not isinstance(response.get(member), list)):
+                raise ValueError('malformed accepted check population response')
+            observed_total, rows = response['total_count'], response[member]
+            if observed_total < 0 or observed_total > MAX_CHECK_PAGES * CHECK_PAGE_SIZE:
+                raise ValueError('accepted check population exceeds its page budget')
+            if total is None:
+                total = observed_total
+            if observed_total != total or len(rows) > CHECK_PAGE_SIZE:
+                raise ValueError('accepted check population changed during pagination')
+            for row in rows:
+                if not isinstance(row, dict) or type(row.get('id')) is not int or row['id'] <= 0:
+                    raise ValueError('malformed accepted check population member')
+                if row['id'] in identifiers:
+                    raise ValueError('duplicate accepted check population member')
+                identifiers.add(row['id'])
+                result.append(row)
+            if len(result) == total:
+                return result
+            if len(result) > total or len(rows) < CHECK_PAGE_SIZE:
+                raise ValueError('incomplete accepted check population')
+        raise ValueError('accepted check population exhausted its page budget')
+
+    def source(self, row):
+        if (row.get('head_sha') != self.commit or not isinstance(row.get('app'), dict)
+                or type(row['app'].get('id')) is not int or row['app']['id'] != STATUS_APP_ID):
+            raise ValueError('malformed accepted check source identity')
+
+    def snapshot(self):
+        base = f'repos/bijux/{self.repository}'
+        suites = self.collection(f'{base}/commits/{self.commit}/check-suites?app_id={STATUS_APP_ID}', 'check_suites')
+        runs, identifiers = [], set()
+        for suite in suites:
+            self.source(suite)
+            for run in self.collection(f"{base}/check-suites/{suite['id']}/check-runs?filter=all", 'check_runs'):
+                self.source(run)
+                if (not isinstance(run.get('name'), str) or not run['name']
+                        or not isinstance(run.get('check_suite'), dict)
+                        or type(run['check_suite'].get('id')) is not int
+                        or run['check_suite']['id'] != suite['id']):
+                    raise ValueError('malformed accepted check run or suite identity')
+                if run['id'] in identifiers:
+                    raise ValueError('duplicate check run across suites')
+                identifiers.add(run['id'])
+                runs.append(run)
+        return {'suites': sorted(suites, key=lambda row: row['id']),
+                'runs': sorted(runs, key=lambda row: row['id'])}
+
+
+def check_runs(repository: str, commit: str, *, required_contexts: set[str] | None = None,
+               accepted_pr: dict | None = None) -> list[dict]:
+    if not isinstance(repository, str) or repository not in GITHUB_IDENTITIES or not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ValueError('check observation requires an exact declared repository and commit')
+    observation = CheckObservation(repository, commit)
+    before = observation.snapshot()
+    qualified = copy.deepcopy(before['runs'])
+    try:
+        details = qualify_workflow_producers(observation, qualified, before['suites'], required_contexts, accepted_pr)
+        after = observation.snapshot()
+        if before != after:
+            raise ValueError('accepted suite or run population changed during observation')
+        recheck_workflow_runs(observation, details)
+    except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+        raise CheckObservationUnavailable(str(error), before['runs'],
+                                          source_evidence=getattr(error, 'source_evidence', None)) from error
+    return qualified
 
 
 def latest_producers(commit: str, runs: list[dict]) -> dict[str, dict]:
@@ -62,6 +153,7 @@ def accepted_merge(repository: str, main: dict, prs: list[dict]) -> dict:
         raise ValueError("accepted verification requires an exact ancestry-preserving main merge")
     if not isinstance(pr.get("user"), dict) or not isinstance(pr["user"].get("login"), str):
         raise ValueError("accepted pull request must identify its original author")
+    require_repository_identity(repository, pr['base']['repo'])
     if (pr["user"]["login"] == "dependabot[bot]"
             or (pr["user"]["login"] == "github-actions[bot]"
                 and pr["head"].get("ref") == "automation/dependency-lock-refresh")):
@@ -69,11 +161,11 @@ def accepted_merge(repository: str, main: dict, prs: list[dict]) -> dict:
     return pr
 
 
-def verify_remote_execution(repository: str, commit: str, expected: dict) -> None:
+def verify_remote_execution(repository: str, commit: str, expected: dict) -> dict:
     response = gh_api_json(f"repos/bijux/{repository}/contents/.github/standards/repo-config.manifest.json?ref={commit}")
     if not isinstance(response, dict) or response.get("encoding") != "base64":
         raise ValueError("accepted consumer workflow declaration is unavailable")
-    manifest = json.loads(base64.b64decode(response["content"]).decode("utf-8"))
+    manifest = strict_json(base64.b64decode(response["content"]))
     if (not isinstance(manifest, dict) or not isinstance(manifest.get("repositories"), list)
             or not all(isinstance(entry, dict) for entry in manifest["repositories"])):
         raise ValueError("accepted consumer workflow declaration is malformed")
@@ -82,6 +174,7 @@ def verify_remote_execution(repository: str, commit: str, expected: dict) -> Non
         raise ValueError("accepted consumer workflow declaration is malformed")
     if any(entries[0]["workflow_execution_policy"].get(key) != value for key, value in expected.items()):
         raise ValueError("accepted consumer has not adopted the declared workflow execution policy")
+    return entries[0]
 
 
 def producer_evidence(inventory: dict) -> dict:
@@ -91,6 +184,8 @@ def producer_evidence(inventory: dict) -> dict:
         observation = {"repository": name, "checks": [], "errors": []}
         receipt["repositories"].append(observation)
         try:
+            identity = require_repository_identity(name, gh_api_json(f'repos/bijux/{name}'))
+            observation['repository_identity'] = identity
             main_commit = gh_api_json(f"repos/bijux/{name}/commits/main")
             commit = main_commit["sha"]
             if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
@@ -100,33 +195,50 @@ def producer_evidence(inventory: dict) -> dict:
             if execution["main_verification"] not in {"accepted-pull-request", "existing-events"}:
                 raise ValueError("unknown main verification policy")
             accepted_only = execution["main_verification"] == "accepted-pull-request"
-            main = {} if accepted_only else latest_producers(commit, check_runs(name, commit))
+            contexts = repository['governance']['branch_protection']['required_status_checks']
+            main_runs = [] if accepted_only else check_runs(name, commit, required_contexts=set(contexts) - PR_ONLY_CHECKS)
+            main = latest_producers(commit, main_runs)
+            observation['observed_checks'] = check_identities(main_runs)
             prs = gh_api_json(f"repos/bijux/{name}/commits/{commit}/pulls?per_page=100")
             if not isinstance(prs, list) or not all(isinstance(pr, dict) for pr in prs):
                 raise ValueError("malformed accepted PR response")
             merged = accepted_merge(name, main_commit, prs)
-            if accepted_only:
-                verify_remote_execution(name, commit, execution)
+            declaration = verify_remote_execution(name, commit, execution)
+            directory = gh_api_json(f'repos/bijux/{name}/contents/.github/workflows?ref={commit}')
+            scope = accepted_workflow_scope(declaration, directory, existing_events=not accepted_only)
             pr_sha = merged["head"]["sha"]
             observation["verification_source"] = "accepted-pull-request" if accepted_only else "existing-events"
             observation["accepted_pr"] = {"number": merged["number"], "commit": pr_sha, "merge_commit": commit}
-            accepted_pr = latest_producers(pr_sha, check_runs(name, pr_sha))
-            for context in repository["governance"]["branch_protection"]["required_status_checks"]:
+            pr_contexts = set(contexts) if accepted_only else set(contexts) & PR_ONLY_CHECKS
+            pr_runs = check_runs(name, pr_sha, required_contexts=pr_contexts, accepted_pr=merged)
+            accepted_pr = latest_producers(pr_sha, pr_runs)
+            observation['observed_checks'].extend(check_identities(pr_runs))
+            for context in contexts:
                 # PR-only verification requires exact accepted merge ancestry and
                 # adoption of that execution policy. Existing-event repositories
                 # retain their current-main result, including failed retries.
                 run = accepted_pr.get(context) if accepted_only or context in PR_ONLY_CHECKS else main.get(context)
-                if run is None and context not in PR_ONLY_CHECKS:
-                    run = accepted_pr.get(context)
                 if run is None or run.get("status") != "completed" or run.get("conclusion") != "success":
                     observation["errors"].append(f"no healthy accepted GitHub Actions producer for {context!r}")
                     continue
+                try:
+                    require_accepted_producer_source(name, run, scope, merged,
+                                                    main_source=not accepted_only and context not in PR_ONLY_CHECKS)
+                except ValueError as error:
+                    observation['errors'].append(f'no healthy accepted GitHub Actions producer for {context!r}: {error}')
+                    continue
                 observation["checks"].append({"context": context, "commit": run["head_sha"],
-                                              "check_run_id": run["id"], "app_id": run["app"]["id"]})
+                                              "check_run_id": run["id"], "app_id": run["app"]["id"],
+                                              "producer": run['producer']})
             current = gh_api_json(f"repos/bijux/{name}/commits/main")
             if not isinstance(current, dict) or current.get("sha") != commit:
                 raise ValueError("main changed while accepted verification evidence was collected")
+            require_repository_identity(name, gh_api_json(f'repos/bijux/{name}'))
         except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+            if isinstance(error, CheckObservationUnavailable):
+                observation.setdefault('observed_checks', []).extend(error.checks)
+                if error.source_evidence is not None:
+                    observation['source_evidence'] = error.source_evidence
             observation["errors"].append(f"producer discovery unavailable: {error}")
         receipt["errors"].extend(f"{name}: {error}" for error in observation["errors"])
     receipt["status"] = "producers-unverified" if receipt["errors"] else "producers-verified"

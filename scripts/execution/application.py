@@ -21,6 +21,7 @@ from scripts.terraform.workspace import (
 )
 from scripts.terraform.plans import require_representable_rulesets, validate_ruleset_plan
 from scripts.inventory.repositories import ROOT, validated_inventory, merged_repository_settings, validate_owner
+from scripts.github.identity import require_repository_identity
 from scripts.inventory.authority import validated_authority
 from scripts.inventory.roles import github_development_inventory, GITLAB_DEVELOPMENT_REPOSITORIES
 
@@ -86,13 +87,13 @@ def settings_plan(inventory: dict, *, require_complete: bool = True) -> dict:
     for repository in github_development_inventory(inventory)["repositories"]:
         name = repository["name"]
         live = gh_api_json(f"repos/bijux/{name}")
-        if not isinstance(live, dict) or live.get("full_name") != f"bijux/{name}" or live.get("default_branch") != "main":
-            raise ValueError(f"{name}: repository identity/default branch could not be verified")
+        identity = require_repository_identity(name, live)
         expected = merged_repository_settings(inventory, repository)
         unavailable = [key for key in expected if key not in live]
         if (require_complete and unavailable) or any(type(live[key]) is not type(value) for key, value in expected.items() if key in live):
             raise ValueError(f"{name}: incomplete or malformed live settings")
-        changes[name] = {"before": {key: live[key] for key in expected if key in live}, "after": expected}
+        changes[name] = {"repository_identity": identity,
+                         "before": {key: live[key] for key in expected if key in live}, "after": expected}
         if unavailable:
             changes[name]["unavailable_to_reader"] = unavailable
     return changes

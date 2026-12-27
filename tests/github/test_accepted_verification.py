@@ -1,16 +1,16 @@
-"""Keep PR-only producer evidence tied to current accepted source and real checks."""
-import base64
+"""Select accepted PR heads at a mocked producer-qualification boundary."""
 import copy
-import json
 import unittest
 from unittest.mock import patch
 
 from scripts.github import checks
 from scripts.inventory.repositories import load_inventory
 from scripts.inventory.workflows import merged_workflow_execution
+from tests.github.workflow_fixtures import manifest_response, producer_source, workflow_directory
 
 MAIN = 'a' * 40
 HEAD = 'b' * 40
+REPOSITORY = {'id': 1200062971, 'full_name': 'bijux/bijux-canon', 'default_branch': 'main'}
 
 
 class AcceptedVerificationTests(unittest.TestCase):
@@ -21,27 +21,31 @@ class AcceptedVerificationTests(unittest.TestCase):
         self.contexts = self.repository['governance']['branch_protection']['required_status_checks']
         self.main = {'sha': MAIN, 'parents': [{'sha': 'c' * 40}, {'sha': HEAD}]}
         self.pr = {'number': 31, 'state': 'closed', 'merged_at': '2026-10-11T12:00:00Z',
-                   'merge_commit_sha': MAIN, 'head': {'sha': HEAD}, 'base': {'ref': 'main', 'sha': 'c' * 40, 'repo': {'full_name': 'bijux/bijux-canon'}},
+                   'merge_commit_sha': MAIN, 'head': {'sha': HEAD, 'ref': 'feature', 'repo': dict(REPOSITORY)}, 'base': {'ref': 'main', 'sha': 'c' * 40, 'repo': dict(REPOSITORY)},
                    'user': {'login': 'bijux'}}
         self.policy = merged_workflow_execution(self.inventory, self.repository)
         self.runs = [{'id': number, 'head_sha': HEAD, 'name': context,
-                      'app': {'id': 15368}, 'status': 'completed', 'conclusion': 'success'}
+                      'app': {'id': 15368}, 'status': 'completed', 'conclusion': 'success',
+                      'producer': producer_source(context, HEAD, main=MAIN, number=31, base='c' * 40)}
                      for number, context in enumerate(self.contexts, 1)]
 
     def evidence(self, *, main=None, prs=None, policy=None, runs=None, current=None):
-        manifest = {'repositories': [{'name': 'bijux-canon', 'workflow_execution_policy':
-                                      self.policy if policy is None else policy}]}
-        encoded = base64.b64encode(json.dumps(manifest).encode()).decode()
-        with patch.object(checks, 'gh_api_json', side_effect=[self.main if main is None else main,
-                           [self.pr] if prs is None else prs, {'encoding': 'base64', 'content': encoded}, {'sha': MAIN} if current is None else current]), \
-                patch.object(checks, 'check_runs', return_value=self.runs if runs is None else runs) as observed:
+        responses = manifest_response(self.policy if policy is None else policy)
+        observed_runs = copy.deepcopy(self.runs if runs is None else runs)
+        if runs is None and prs and len(prs) == 1 and isinstance(prs[0].get('head'), dict):
+            for row in observed_runs:
+                row['producer']['head_branch'] = prs[0]['head'].get('ref', 'feature')
+                row['producer']['pull_request_sources'][0]['head']['ref'] = row['producer']['head_branch']
+        with patch.object(checks, 'gh_api_json', side_effect=[dict(REPOSITORY), self.main if main is None else main,
+                           [self.pr] if prs is None else prs, responses, workflow_directory(), {'sha': MAIN} if current is None else current, dict(REPOSITORY)]), \
+                patch.object(checks, 'check_runs', return_value=observed_runs) as observed:
             receipt = checks.producer_evidence(self.inventory)
         return receipt, observed
 
     def test_current_normal_merge_uses_only_its_verified_pr_head(self):
         receipt, observed = self.evidence()
         self.assertEqual(receipt['status'], 'producers-verified')
-        observed.assert_called_once_with('bijux-canon', HEAD)
+        observed.assert_called_once_with('bijux-canon', HEAD, required_contexts=set(self.contexts), accepted_pr=self.pr)
         row = receipt['repositories'][0]
         self.assertEqual(row['verification_source'], 'accepted-pull-request')
         self.assertEqual(row['accepted_pr']['merge_commit'], MAIN)
@@ -112,7 +116,7 @@ class AcceptedVerificationTests(unittest.TestCase):
                 self.assertEqual(len(receipt['errors']), 1)
 
     def test_wrong_repository_and_changed_base_cannot_establish_accepted_source(self):
-        for change in ({'sha': 'd' * 40}, {'repo': {'full_name': 'foreign/repository'}},
+        for change in ({'sha': 'd' * 40}, {'repo': {**REPOSITORY, 'full_name': 'foreign/repository'}},
                        {'repo': None}, {'ref': 'other'}):
             pr = copy.deepcopy(self.pr)
             pr['base'].update(change)
@@ -129,3 +133,56 @@ class AcceptedVerificationTests(unittest.TestCase):
                 receipt, _ = self.evidence(current=current)
                 self.assertEqual(receipt['status'], 'producers-unverified')
                 self.assertIn('main changed', receipt['errors'][0])
+
+    def test_wrong_pr_event_branch_or_association_cannot_supply_accepted_checks(self):
+        for change in ({'event': 'push'}, {'event': 'pull_request_target'}, {'event': 'workflow_dispatch'},
+                       {'head_branch': 'other'}, {'pull_requests': []}, {'pull_requests': [32]},
+                       {'workflow_path': '.github/workflows/untrusted.yml'},
+                       {'workflow_blob_sha': 'f' * 40}, {'repository_id': 99}, {'run_attempt': True}):
+            with self.subTest(change=change):
+                runs = copy.deepcopy(self.runs)
+                runs[0]['producer'].update(change)
+                receipt, _ = self.evidence(runs=runs)
+                self.assertEqual(len(receipt['errors']), 1)
+                self.assertNotIn(runs[0]['name'], [row['context'] for row in receipt['repositories'][0]['checks']])
+
+    def test_missing_qualified_provenance_is_nonaccepting(self):
+        runs = copy.deepcopy(self.runs)
+        del runs[0]['producer']
+        receipt, _ = self.evidence(runs=runs)
+        self.assertEqual(len(receipt['errors']), 1)
+
+    def test_unrelated_optional_outcomes_remain_diagnostics(self):
+        optional = dict(self.runs[0], id=999, name='publish / optional', conclusion='failure',
+                        output={'text': 'optional-private-output-marker'})
+        receipt, _ = self.evidence(runs=self.runs + [optional])
+        self.assertEqual(receipt['status'], 'producers-verified')
+        self.assertNotIn('publish / optional', [row['context'] for row in receipt['repositories'][0]['checks']])
+        observed = receipt['repositories'][0]['observed_checks']
+        self.assertEqual(next(row for row in observed if row['id'] == 999)['conclusion'], 'failure')
+        self.assertNotIn('output', next(row for row in observed if row['id'] == 999))
+
+    def test_accepted_pr_head_repository_must_match_the_observed_workflow_source(self):
+        for repository in (None, {'id': 99, 'full_name': 'bijux/bijux-canon'},
+                           {'id': REPOSITORY['id'], 'full_name': 'foreign/repository'},
+                           {'id': True, 'full_name': 'bijux/bijux-canon'}):
+            pr = copy.deepcopy(self.pr)
+            pr['head']['repo'] = repository
+            with self.subTest(repository=repository):
+                receipt, _ = self.evidence(prs=[pr])
+                self.assertEqual(receipt['status'], 'producers-unverified')
+                self.assertEqual(receipt['repositories'][0]['checks'], [])
+
+    def test_recorded_pr_base_and_head_must_match_the_accepted_merge_source(self):
+        for side, change in (('base', {'sha': 'f' * 40}), ('head', {'sha': 'f' * 40}),
+                             ('base', {'ref': 'other'}), ('head', {'ref': 'other'}),
+                             ('base', {'repo': {'id': 99}}), ('head', {'repo': {'id': 99}})):
+            runs = copy.deepcopy(self.runs)
+            association = {'number': 31,
+                'head': {'sha': HEAD, 'ref': 'feature', 'repo': {'id': REPOSITORY['id']}},
+                'base': {'sha': 'c' * 40, 'ref': 'main', 'repo': {'id': REPOSITORY['id']}}}
+            association[side].update(change)
+            runs[0]['producer']['pull_request_sources'] = [association]
+            with self.subTest(side=side, change=change):
+                receipt, _ = self.evidence(runs=runs)
+                self.assertEqual(len(receipt['errors']), 1)

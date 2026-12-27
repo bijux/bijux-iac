@@ -49,10 +49,77 @@ and dependency notifications cannot borrow earlier successful verification.
 Before using pull request evidence, IaC reads the consumer's canonical workflow
 policy at the immutable main commit and requires its adopted policy to match the
 inventory. Required check runs must belong to GitHub Actions, match the exact
-head, and have a latest completed successful result. Failed, pending, skipped,
-foreign-head, and foreign-application results do not establish verification.
-Masterclass and Ontology retain their existing main verification selection; a failed main
-check cannot borrow a successful pull request result.
+head, and have a latest completed successful result. The reader enumerates the
+complete Actions check-suite population and each suite's checks twice. Each suite
+must resolve to one typed workflow run in the declared repository. Fresh run
+detail binds the workflow ID, source SHA, source repository, branch, event,
+run number and current attempt. A newer run of the same workflow on that event
+and branch supersedes an older run even before it emits check results.
+
+Only the contexts assigned to a source role are qualified. Existing-event main
+collects its main duties, excluding PR-only approval; its accepted PR collects
+only that approval duty. Unrelated optional, manual and publication outcomes
+remain diagnostic and do not require a healthy attempt. All suites are still
+resolved to detect a newer run of a required workflow before it emits checks.
+
+The selected check must match the exact check URL, name and outcome of one job
+in the current attempt's complete jobs collection. The workflow ID, name and
+path must agree with the active workflow. For push, schedule and manual dispatch,
+the workflow file at the immutable event revision must match accepted main.
+This establishes root workflow scope; `reusable_closure: unverified` explicitly
+retains the separate reusable workflow qualification obligation. After collecting jobs and
+repeating the check census, the reader rereads current run details. A changed,
+failed, pending, cancelled, skipped, foreign or incomplete observation cannot
+establish verification. A complete initial check population can remain in
+`observed_checks` as diagnostics after qualification fails; those records do not
+admit any producer. Diagnostic receipts allow only check IDs, names, source SHAs,
+status, conclusion, App ID and suite ID. They exclude output text, URLs and
+unknown response fields. Known workflow source evidence is retained separately
+with only selected source and identity fields.
+
+Accepted-PR verification scopes paths to the adopted manifest's workflow
+allowlist and wrappers, including the implicit `bijux-std` and `automerge-pr`
+workflows. Existing-event verification also retains repository-authored workflow
+files present at exact accepted main. Additional required-check declarations
+bind their declared workflow name. These checks establish actual workflow and
+job identity within accepted source scope; they do not replace Std's workflow
+conformance validation or independently verify the reusable workflow closure.
+
+Pull request evidence requires the exact accepted PR association, head branch,
+canonical head repository and `pull_request` event. The run's recorded PR base
+and head SHAs, refs and repository IDs must match the accepted merge. However,
+the REST run's `head_sha` is not proof of the workflow revision executed on a
+PR's synthetic merge. `referenced_workflows` identifies callees; a local callee
+uses the caller commit, while an explicit repository/ref call selects its own
+revision. A callee record alone cannot prove the root workflow revision or the
+complete local and external reusable closure. The reader does not infer that
+proof, read the head's workflow file as a substitute, or accept an optional
+compatibility path. Native PR qualification remains unavailable pending the
+qualified execution-source proof interface owned by
+[Std issue 368](https://github.com/bijux/bijux-std/issues/368) and
+[IaC issue 48](https://github.com/bijux/bijux-iac/issues/48).
+
+That interface must bind repository and run/attempt/job identities, recorded PR
+base/head, event and immutable executed root workflow revision, and distinguish
+tested source from workflow source. It must also make local same-commit and
+external immutable reusable identities and complete closure explicit. No such
+unaccepted attestation input is consumed by this reader. Local source-selection
+fixtures at a mocked qualification boundary do not establish that native proof.
+
+Fork or unavailable source identity remains unverified. Masterclass and Ontology retain current-main
+verification on `push`, `schedule` or `workflow_dispatch`, with `main` as the
+source branch. Missing or failed main results cannot borrow green PR results.
+Only `policy / pr approval` retains its explicit PR-only source in those
+profiles.
+
+Suite, check, Actions run, attempt jobs and workflow-blob reads share a limit of
+40 requests per repository and source SHA. Each paginated collection is limited
+to ten pages of 100 members; totals, IDs and page completeness must agree. The
+accepted workflow directory is read at an immutable commit and rejected at its
+1,000-entry API visibility limit. Exhausting a bound leaves qualification
+unavailable rather than accepting a partial population. Manifest and repository
+identity reads remain separate bounded requests. Local fixture contracts test
+these controls; actual hosted producer qualification still requires live evidence.
 
 GitHub updates its native dependency graph when supported dependency manifests
 change on the default branch. This does not require repeating the product test

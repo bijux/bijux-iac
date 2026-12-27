@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#62](https://github.com/bijux/bijux-iac/pull/62) / [!8](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/8) — Governance observation identity
+
+- Bind complete bounded check populations to exact repository, workflow, run, attempt, job and accepted source identities.
+- Keep required main and PR duties distinct, retain only sanitized diagnostic identities and refuse ambiguous JSON or incomplete API visibility.
+- Require proof of the executed PR root workflow revision; preserve unavailable evidence as non-accepting pending the qualified producer interface.
+- Qualify all 291 source contracts and a captured paginated population independently reconciled with attempt-job check identities; native producer activation remains a separate gate.
+
 ### [#60](https://github.com/bijux/bijux-iac/pull/60) / [!7](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/7) — Saved-plan repository membership
 
 - Reconcile planned resource membership against the accepted repository projection and require exact repository identities.
