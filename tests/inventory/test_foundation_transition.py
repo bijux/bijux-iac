@@ -168,6 +168,49 @@ class FoundationTransitionTests(unittest.TestCase):
                 with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                     workspace_from_record(changed, root)
 
+    def test_frozen_complete_plan_refuses_disguised_noop_mutation_or_unknown(self):
+        from scripts.terraform.plans import expected_ruleset_repositories, validate_ruleset_plan
+        document = copy.deepcopy(self.document)
+        row = document['repositories'][0]; row['desired'] = 'frozen'
+        row['activated'] = {'profile': 'github-owned', 'generation': 1}
+        view = transition_view(document)
+        expected = expected_ruleset_repositories(self.inventory, transition=view)
+        resources = [{'address': a, 'mode': 'managed', 'type': 'github_repository_ruleset', 'name': 'main',
+                      'values': {'repository': n, 'rules': [{'deletion': True}]}} for a, n in expected.items()]
+        for mutation in ('changed-value', 'unknown-value'):
+            planned = copy.deepcopy(resources)
+            item = next(r for r in planned if r['values']['repository'] == 'bijux-std')
+            before = copy.deepcopy(item['values'])
+            if mutation == 'changed-value': item['values']['rules'][0]['deletion'] = False
+            change = {k: item[k] for k in ('address', 'mode', 'type', 'name')}
+            change['change'] = {'actions': ['no-op'], 'before': before, 'after': copy.deepcopy(item['values']),
+                                'after_unknown': {'rules': [{'deletion': True}]} if mutation == 'unknown-value' else {}}
+            plan = {'planned_values': {'root_module': {'resources': planned}},
+                    'prior_state': {'values': {'root_module': {'resources': copy.deepcopy(resources)}}},
+                    'resource_changes': [change]}
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, 'frozen'):
+                validate_ruleset_plan(plan, self.inventory, transition=view)
+
+    def test_frozen_api_plan_cannot_add_a_missing_check(self):
+        from scripts.github.ruleset_transport import api_plan
+        from tests.github.test_ruleset_transport import before_image
+        document = copy.deepcopy(self.document)
+        row = document['repositories'][0]; row['desired'] = 'frozen'
+        row['activated'] = {'profile': 'github-owned', 'generation': 1}
+        view = transition_view(document)
+        images = {}
+        for repository in github_development_inventory(self.inventory, transition=view)['repositories']:
+            name = repository['name']; image = before_image(name)
+            status = next(r for r in image['rules'] if r['type'] == 'required_status_checks')
+            status['parameters']['required_status_checks'] = [
+                {'context': context, 'integration_id': 15368}
+                for context in repository['governance']['branch_protection']['required_status_checks']]
+            images[name] = image
+        self.assertTrue(all(op['actions'] == ['no-op'] for op in api_plan(self.inventory, images, transition=view)))
+        next(r for r in images['bijux-std']['rules'] if r['type'] == 'required_status_checks')['parameters']['required_status_checks'].pop()
+        with self.assertRaisesRegex(ValueError, 'frozen'):
+            api_plan(self.inventory, images, transition=view)
+
     def test_legacy_foundation_refusal_remains_independent(self):
         for name in ('bijux-std', 'bijux-iac'):
             with self.assertRaisesRegex(ValueError, 'legacy'):

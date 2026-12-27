@@ -72,6 +72,21 @@ class StagedReadbackTests(unittest.TestCase):
             with self.subTest(mutation=mutation):
                 self.assertNotEqual(reconcile('bijux-std', observed, transition=self.source('github-owned'))['status'], 'matched')
 
+    def test_native_policy_requires_positive_distinct_integer_custody(self):
+        for mutation in ('boolean-id', 'shared-history-id', 'zero-id', 'string-id'):
+            observed = self.observed('github-owned')
+            if mutation == 'boolean-id':
+                observed['github']['main_policy']['id'] = True
+                observed['github']['ruleset_pages'][0][1]['id'] = 1
+            elif mutation == 'shared-history-id':
+                observed['github']['main_policy']['id'] = observed['github']['history_guard']['id']
+                observed['github']['ruleset_pages'][0].pop()
+            elif mutation == 'zero-id':
+                observed['github']['main_policy']['id'] = 0
+            else: observed['github']['main_policy']['id'] = '12345'
+            with self.subTest(mutation=mutation):
+                self.assertNotEqual(reconcile('bijux-std', observed, transition=self.source('github-owned'))['status'], 'matched')
+
     def test_freeze_denies_old_app_bypass_and_direct_update_grants(self):
         observed = self.observed('frozen')
         observed['github']['freeze_guard']['bypass_actors'] = [{'actor_id': 5768636, 'actor_type': 'Integration', 'bypass_mode': 'always'}]

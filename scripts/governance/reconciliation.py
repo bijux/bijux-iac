@@ -296,6 +296,12 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
         elif any(key not in main for key in ('id', 'source', 'source_type', 'rules', 'bypass_actors', 'conditions', 'enforcement', 'name', 'target')):
             unavailable.extend('github.main_policy.' + key for key in ('id', 'source', 'source_type', 'rules', 'bypass_actors', 'conditions', 'enforcement', 'name', 'target') if key not in main)
         else:
+            identifier = main['id']
+            if (type(identifier) is not int or identifier <= 0
+                    or identifier == legacy['github_mirror']['history_ruleset_id']):
+                differences.append({'field': 'github.main_policy.id',
+                                    'expected': 'positive integer distinct from the retained history guard',
+                                    'actual': identifier})
             check('github.main_policy.source', 'bijux/' + name)
             check('github.main_policy.source_type', 'Repository')
             differences.extend({'field': 'github.main_policy', 'expected': 'exact native policy', 'actual': message}

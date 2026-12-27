@@ -142,6 +142,15 @@ def validate_ruleset_plan(plan: dict, inventory: dict, *, transition=None) -> No
             raise ValueError("omitted resource operation is missing or changed from prior state")
 
 
+def contains_unknown_values(value) -> bool:
+    """Frozen custody cannot rely on fields whose eventual values are unknown."""
+    if isinstance(value, dict):
+        return any(contains_unknown_values(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_unknown_values(item) for item in value)
+    return value is not False and value is not None
+
+
 def validate_ruleset_changes(changes: list, allowed: dict[str, str], *, transition=None) -> None:
     """Preserve explicit custody and the legacy writer boundary for every operation."""
     excluded = GITLAB_DEVELOPMENT_REPOSITORIES
@@ -169,7 +178,10 @@ def validate_ruleset_changes(changes: list, allowed: dict[str, str], *, transiti
             for name in GITLAB_DEVELOPMENT_REPOSITORIES:
                 if (address == f'github_repository_ruleset.main[{json.dumps(name)}]'
                         and transition.profile(name)['integration_writer'] == 'none'
-                        and change.get('actions') != ['no-op']):
+                        and (change.get('actions') != ['no-op']
+                             or json.dumps(change.get('before'), sort_keys=True, allow_nan=False)
+                             != json.dumps(change.get('after'), sort_keys=True, allow_nan=False)
+                             or contains_unknown_values(change.get('after_unknown', {})))):
                     raise ValueError('frozen foundation cannot plan a writer operation')
         if isinstance(change, dict) and any(
             isinstance(value, dict) and isinstance(value.get("repository"), str)
