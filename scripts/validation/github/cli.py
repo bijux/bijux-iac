@@ -12,7 +12,7 @@ from scripts.validation.github.contracts import DUTIES
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation',choices=['setup','duty'])
+    parser.add_argument('operation',choices=['setup','duty','governance'])
     parser.add_argument('--duty',choices=sorted(DUTIES))
     arguments=parser.parse_args()
     try:
@@ -23,6 +23,9 @@ def main():
             values=runtime.prepare(ROOT);values['HOME']=result['home']
             with ordinary(os.environ['GITHUB_ENV']).open('a') as stream:
                 stream.write(''.join(key+'='+value+'\n' for key,value in values.items()))
+        elif arguments.operation=='governance':
+            from scripts.validation.github import governance
+            governance.run(dict(os.environ))
         else:
             if not arguments.duty:raise ValueError('Explicit owned duty is required')
             duties.run(arguments.duty,dict(os.environ))

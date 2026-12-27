@@ -65,7 +65,7 @@ def execution(environment,api,declared,event):
         'source':relation,'standard':declared['standard'],'application_ready':False,'remote_writes':False},native
 
 
-def observe(root,environment,job_name,*,api=None,declared=None,event=None,modules=None):
+def observe(root,environment,job_name,*,api=None,declared=None,event=None,modules=None,with_frame=False):
     from scripts.standards.ci import load_ci
     callers={**DUTIES,'governance':GOVERNANCE}
     require(environment.get('GITHUB_JOB') in callers and callers[environment['GITHUB_JOB']]==job_name,
@@ -82,5 +82,6 @@ def observe(root,environment,job_name,*,api=None,declared=None,event=None,module
     population=modules[2].population({job_name:{'frontend':False,'timeout_seconds':1200}},
         {**native,'jobs':{'total_count':1,'jobs':jobs}},active_report=job_name)
     require(population[0]['status']=='pending','Native caller is not its actual running execution')
-    return {**result,'tested_source':{**SOURCE,'revision':tested},'job_name':job_name,
+    observed={**result,'tested_source':{**SOURCE,'revision':tested},'job_name':job_name,
             'job_id':jobs[0]['id'],'check_run_url':jobs[0]['check_run_url']}
+    return (observed,native) if with_frame else observed
