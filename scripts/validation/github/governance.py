@@ -10,6 +10,14 @@ from scripts.validation.github.configuration import current
 from scripts.validation.github.contracts import DUTIES,GOVERNANCE,OWNERS,SIGNER
 
 
+def prerequisites(environment):
+    needs=strict_json(environment.get('BIJUX_VALIDATION_NEEDS','').encode())
+    require(isinstance(needs,dict) and set(needs)==set(DUTIES)
+        and all(isinstance(row,dict) and row.get('result')=='success' for row in needs.values()),
+        'Every infrastructure prerequisite must succeed, including cancelled and failed duties')
+    return needs
+
+
 def population(frame,family):
     jobs=frame['jobs']['jobs'];future=[row for row in jobs if row.get('name')==SIGNER]
     require(len(future)<=1,'Future signer is duplicated')
@@ -27,10 +35,7 @@ def run(environment,*,root=ROOT,modules=None,api=None,observe=identity.observe,c
     folder=root/'artifacts/validation/governance';folder.mkdir(parents=True,exist_ok=True)
     path=folder/'governance.json'
     try:
-        needs=strict_json(environment.get('BIJUX_VALIDATION_NEEDS','').encode())
-        require(isinstance(needs,dict) and set(needs)==set(DUTIES)
-            and all(isinstance(row,dict) and row.get('result')=='success' for row in needs.values()),
-            'Every infrastructure prerequisite must succeed, including cancelled and failed duties')
+        prerequisites(environment)
         observed,before=observe(root,environment,GOVERNANCE,api=api,modules=modules,with_frame=True)
         owners=population(before,modules[2])
         originals=evidence.collect(api,before,observed,config,archive_members=modules[3].archive_members)

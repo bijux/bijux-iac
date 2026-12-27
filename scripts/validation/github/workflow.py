@@ -47,7 +47,11 @@ def render(callee_revision,*,callee_repository=SOURCE['repository'],tested_revis
         'permissions':{'contents':'read','actions':'read','pull-requests':'read','id-token':'write','attestations':'write'},
         'uses':callee_repository+'/.github/workflows/infrastructure-origin.yml@'+callee_revision,
         'with':{'tested-source-revision':tested}}
-    return root
+    from scripts.inventory.repositories import ROOT
+    from scripts.inventory.publication import workflow_policy
+    manifest=json.loads((ROOT/'.github/standards/repo-config.manifest.json').read_bytes())
+    policy=next(row['workflow_execution_policy'] for row in manifest['repositories'] if row['name']=='bijux-iac')
+    return workflow_policy().project_dependency_pull_requests('github-governance-plan',root,policy)
 
 
 def main():

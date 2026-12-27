@@ -20,10 +20,11 @@ class GovernanceWorkflowAdmissionTests(unittest.TestCase):
         self.document = self.policy.parse_workflow((ROOT / self.path).read_bytes(), self.path)
 
     def test_governance_plan_has_no_duplicate_main_event_or_unverified_required_context(self):
-        self.assertEqual(set(self.document["on"]), {"pull_request"})
+        from scripts.validation.github.contracts import DUTIES,GOVERNANCE
+        self.assertEqual(set(self.document["on"]), {"pull_request","workflow_dispatch"})
         self.policy.validate_owned_execution({self.path: self.document}, self.execution)
-        self.assertEqual(self.document["jobs"]["plan"]["needs"], "contracts")
-        self.assertEqual(self.document["jobs"]["governance"]["needs"], ["contracts", "plan"])
+        self.assertEqual(set(self.document["jobs"]["plan"]["needs"]),set(DUTIES)-{'plan'})
+        self.assertEqual(set(self.document["jobs"]["governance"]["needs"]),set(DUTIES))
         for author, branch, dependency in (("bijux", "governance/dependency-review-policy", False),
                                           ("contributor", "automation/dependency-lock-refresh", False),
                                           ("dependabot[bot]", "dependency/proposal", True),
@@ -43,7 +44,7 @@ class GovernanceWorkflowAdmissionTests(unittest.TestCase):
                             .replace("github.event.pull_request.head.ref", repr(branch))
                             .replace("&&", " and ").replace("||", " or "),
                             {"__builtins__": {}}, {})), job["name"])
-                        expected = "iac / " + identity
+                        expected = {**DUTIES,'governance':GOVERNANCE,'origin':'iac / origin'}[identity]
                         self.assertEqual(name, ("unverified dependency / " if dependency else "") + expected)
 
     def test_missing_bot_guard_false_required_name_or_main_event_fails_conformance(self):

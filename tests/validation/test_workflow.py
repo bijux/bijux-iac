@@ -8,8 +8,8 @@ class WorkflowTests(unittest.TestCase):
     def test_complete_population_and_failed_prerequisites_reach_final_governance(self):
         value=workflow.render('a'*40)
         self.assertEqual(set(value['jobs']),set(DUTIES)|{'governance','origin'})
-        self.assertEqual(value['jobs']['governance']['name'],GOVERNANCE)
-        self.assertEqual(value['jobs']['governance']['if'],'${{ always() }}')
+        self.assertTrue(value['jobs']['governance']['name'].endswith(GOVERNANCE))
+        self.assertIn('(always())',value['jobs']['governance']['if'])
         self.assertEqual(set(value['jobs']['governance']['needs']),set(DUTIES))
         self.assertEqual(set(value['jobs']['plan']['needs']),set(DUTIES)-{'plan'})
         self.assertEqual(value['defaults']['run'],{'shell':'bash','working-directory':'tested-source'})
@@ -26,6 +26,12 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(artifact['if'],'${{ always() }}');self.assertTrue(artifact['with']['path'].endswith('/'+key+'.json'))
         self.assertEqual(value['jobs']['origin']['needs'],'governance')
         self.assertNotIn('steps',value['jobs']['origin'])
+
+    def test_owned_dependency_proposal_exceptions_remain_explicit(self):
+        value=workflow.render('a'*40)
+        for job in value['jobs'].values():
+            self.assertIn("dependabot[bot]",job['if']);self.assertIn('automation/dependency-lock-refresh',job['if'])
+            self.assertIn('unverified dependency /',job['name'])
 
     def test_isolated_tested_source_is_distinct_from_native_execution(self):
         value=workflow.render('a'*40,callee_repository='bijux/bijux-iac-qualification',tested_revision='b'*40)
