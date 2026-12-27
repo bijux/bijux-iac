@@ -1,5 +1,6 @@
 """Bind check results to the current Actions workflow run and attempt."""
 import copy
+import json
 import unittest
 from unittest.mock import patch
 
@@ -168,6 +169,11 @@ class WorkflowProducerTests(unittest.TestCase):
             if '/contents/.github/workflows?' in path:
                 return workflow_directory()
             return self.read(path)
+        self.check.update(output={'summary': 'private-output-marker', 'text': 'private-output-marker'},
+                          private_payload={'secret': 'private-field-marker'},
+                          details_url='https://private.example/private-url-marker')
+        self.check['app']['private_payload'] = 'private-app-marker'
+        self.check['check_suite']['private_payload'] = 'private-suite-marker'
         self.run.update(status='in_progress', conclusion=None)
         with patch.object(checks, 'gh_api_json', side_effect=read):
             receipt = checks.producer_evidence(inventory)
@@ -175,6 +181,13 @@ class WorkflowProducerTests(unittest.TestCase):
         self.assertEqual(receipt['repositories'][0]['checks'], [])
         self.assertIn('observed_checks', receipt['repositories'][0])
         self.assertEqual(receipt['repositories'][0]['observed_checks'][0]['id'], 101)
+        serialized = json.dumps(receipt)
+        for marker in ('private-output-marker', 'private-field-marker', 'private-url-marker',
+                       'private-app-marker', 'private-suite-marker'):
+            self.assertNotIn(marker, serialized)
+        self.assertEqual(receipt['repositories'][0]['observed_checks'][0], {
+            'id': 101, 'name': 'std / report', 'head_sha': SHA, 'status': 'completed',
+            'conclusion': 'success', 'app': {'id': 15368}, 'check_suite': {'id': 11}})
 
     def test_complete_two_page_jobs_match_the_exact_check_url(self):
         other = [{**self.job, 'id': number, 'name': 'other',

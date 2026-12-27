@@ -27,7 +27,10 @@ class CheckObservationUnavailable(ValueError):
     """Retain the complete observed population without admitting its producers."""
     def __init__(self, message, checks):
         super().__init__(message)
-        self.checks = checks
+        self.checks = [{**{key: row[key] for key in ('id', 'name', 'head_sha', 'status', 'conclusion') if key in row},
+                        **{key: {'id': row[key]['id']} for key in ('app', 'check_suite')
+                           if isinstance(row.get(key), dict) and 'id' in row[key]}}
+                       for row in checks]
 
 
 class CheckObservation:
