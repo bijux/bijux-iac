@@ -16,6 +16,11 @@ RELEASE_TAG = re.compile(
     rf"(?:-{PRERELEASE_IDENTIFIER}(?:\.{PRERELEASE_IDENTIFIER})*)?"
 )
 
+PYPI_RELEASE_TAG = re.compile(
+    rf"v{VERSION_COMPONENT}\.{VERSION_COMPONENT}\.{VERSION_COMPONENT}"
+    rf"(?:-(?:a|b|rc|post|dev)\.{VERSION_COMPONENT})?"
+)
+
 
 def publisher_inputs(workflow: str) -> set[str]:
     if workflow not in WORKFLOWS:
@@ -77,7 +82,7 @@ def validate_request(inventory: dict, repository: str, workflow: str, commit: st
     if workflow == "deploy-docs":
         if tag:
             raise ValueError("documentation publication does not accept a release tag")
-    elif len(tag) > 128 or not RELEASE_TAG.fullmatch(tag):
+    elif len(tag) > 128 or not (PYPI_RELEASE_TAG if workflow == "release-pypi" else RELEASE_TAG).fullmatch(tag):
         raise ValueError("release publication requires an explicit version tag")
 
 

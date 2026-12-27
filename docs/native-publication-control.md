@@ -62,7 +62,11 @@ Release tags use `vMAJOR.MINOR.PATCH` with an optional SemVer prerelease suffix.
 Numeric components and numeric prerelease identifiers have no leading zeros;
 identifiers use ASCII letters, digits and hyphens separated by single dots.
 The tag is at most 128 characters. Build metadata is refused because different
-registry version/tag normalizations can collapse distinct requests. The exact
+registry version/tag normalizations can collapse distinct requests. For `release-pypi`, prerelease/post/dev suffixes are limited to the single
+lowercase spellings `-a.N`, `-b.N`, `-rc.N`, `-post.N` and `-dev.N`. These map to
+PEP 440's `aN`, `bN`, `rcN`, `.postN` and `.devN` respectively. Synonyms, compact
+forms, uppercase labels, numeric-only suffixes and other SemVer labels refuse
+instead of borrowing a colliding PyPI identity. The exact
 tag must still resolve to the accepted source; backend package metadata and
 publisher-specific compatibility checks remain mandatory. This grammar does not
 assert that every prerelease spelling is accepted by every package registry.

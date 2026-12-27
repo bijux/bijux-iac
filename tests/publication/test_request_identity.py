@@ -27,7 +27,7 @@ class RequestIdentityTests(unittest.TestCase):
                     'v1.2.3-alpha..1', 'v1.2.3-', 'v١.2.3', 'v1.2.3\n']:
             with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, 'version tag'):
                 validate_request(load_inventory(), 'bijux-core', 'release-pypi', 'a' * 40, tag)
-        for tag in ['v0.1.0', 'v1.2.3-rc.1', 'v12.345.6-alpha-1']:
+        for tag in ['v0.1.0', 'v1.2.3-rc.1', 'v12.345.6-a.1']:
             with self.subTest(tag=tag):
                 validate_request(load_inventory(), 'bijux-core', 'release-pypi', 'a' * 40, tag)
 
@@ -50,3 +50,14 @@ class RequestIdentityTests(unittest.TestCase):
                         'jobs': {'publication_admission': policy.publication.controller_admission_job('deploy-docs')}}
             with self.subTest(declaration=declaration), self.assertRaisesRegex(ValueError, 'input|commit'):
                 validate_publisher(policy, 'deploy-docs', document)
+
+    def test_pypi_tag_grammar_refuses_normalization_collisions(self):
+        for tag in ['v1.2.3-alpha.1', 'v1.2.3-alpha1', 'v1.2.3-RC.1',
+                    'v1.2.3-rc1', 'v1.2.3-beta.2', 'v1.2.3-1',
+                    'v1.2.3-post1', 'v1.2.3-dev1']:
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, 'version tag'):
+                validate_request(load_inventory(), 'bijux-core', 'release-pypi', 'a' * 40, tag)
+        for tag in ['v1.2.3', 'v1.2.3-a.1', 'v1.2.3-b.2', 'v1.2.3-rc.0',
+                    'v1.2.3-post.1', 'v1.2.3-dev.1']:
+            with self.subTest(tag=tag):
+                validate_request(load_inventory(), 'bijux-core', 'release-pypi', 'a' * 40, tag)
