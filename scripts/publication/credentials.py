@@ -63,6 +63,15 @@ def installation_client(
         destination in GITHUB_IDENTITIES,
         "Publisher destination must be a governed repository",
     )
+    return selected_installation_client(destination, GITHUB_IDENTITIES[destination], key_path,
+        installation_id=installation_id, api_factory=api_factory, client_type=Client)
+
+
+def selected_installation_client(destination, repository_id, key_path, *, installation_id=None,
+                                 api_factory=None, client_type):
+    """Share the existing App mint mechanics after the caller's target admission."""
+    require(isinstance(destination, str) and re.fullmatch(r'[A-Za-z0-9_.-]+', destination)
+            and positive(repository_id), 'Selected dispatch destination identity is malformed')
     require(
         isinstance(key_path, str) and bool(key_path),
         "Explicit dispatch App key file is required",
@@ -137,7 +146,7 @@ def installation_client(
         "POST",
         "/app/installations/" + str(installation["id"]) + "/access_tokens",
         {
-            "repository_ids": [GITHUB_IDENTITIES[destination]],
+            "repository_ids": [repository_id],
             "permissions": APP_PERMISSIONS,
         },
     )
@@ -179,12 +188,12 @@ def installation_client(
     require(
         isinstance(row, dict)
         and type(row.get("id")) is int
-        and row["id"] == GITHUB_IDENTITIES[destination]
+        and row["id"] == repository_id
         and row.get("full_name") == "bijux/" + destination
         and row.get("owner", {}).get("login") == "bijux",
         "Dispatch token destination readback differs",
     )
-    return Client(destination, scoped)
+    return client_type(destination, scoped)
 
 
 class Client:

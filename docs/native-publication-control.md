@@ -202,8 +202,41 @@ The child owns one `publication / control` job, protected `publication-control`
 environment, non-cancelling publication concurrency and only
 `artifacts/publication/control/` receipts. It consumes current native identity;
 it does not synthesize any GitHub execution context. Its script invokes the
-package entrypoint `python3 -B -m scripts.publication`, using Python 3.13 with git,
-OpenSSL and Ruby available for signing and the existing structural policy parser.
+package entrypoint `python3 -B -m scripts.publication`, using the locked Python
+3.14.4, GitHub CLI and Ruby parser runtime described above.
+
+## Inert controller qualification
+
+`inventory/publication-qualification.json` admits only the public isolated
+Std qualification repository, immutable numeric owner/repository IDs, accepted
+receiver commit and exact reviewed `configs/publication/inert-receiver.yml`
+bytes. This is separate from the production roster, source proof policy and
+controller ownership policy. Requests cannot supply or override these identities.
+
+The default-off string input `BIJUX_PUBLICATION_INERT_REQUEST` selects its own
+`publish / inert` bridge and `publication / inert control` child. It excludes
+both normal requests and mirror publication, inherits no caller variables, and
+passes only the typed operation plus actual parent ID. The existing protected
+environment, five parent gates, accepted owner review and `publication-control`
+serialization remain mandatory. API validation requires exactly one selector.
+
+Run `verify-credential` first, then default `preflight`, then one explicitly
+reviewed `dispatch`. All three select the installed descriptor, never a target
+input. Existing App identity/permissions, selected installation, one-repository
+token, exact public repository/owner, current main, complete tree and receiver
+blob must qualify. An unavailable installation blocks qualification; no new grant
+is implied. Dispatch uses the documented named `main` ref with immutable input;
+fresh before/after main and actual run head/actor checks detect drift. The receiver
+has no checkout, secrets, deployment, packages or external writes.
+
+Inert receipts use maintainer-only artifacts and the same complete history
+reader. The actual canonical job's `CI_JOB_TOKEN` is sent only to the same
+project's exact job-artifact endpoint, never metadata, other projects or storage
+redirects. A later no-POST preflight must recover the prior restricted receipt
+and observe the same acknowledgement before replay qualification is complete.
+Missing/expired/inaccessible history and uncertain writes continue to refuse.
+The dedicated CLI is `python3 -B -m scripts.publication.inert`; a local CLI cannot
+replace native admission. This route grants no production publication authority.
 
 ## Shared destinations and scheduling
 

@@ -45,6 +45,20 @@ class NativePublicationTests(unittest.TestCase):
         self.assertNotIn('created_at', json.dumps(proof))
         self.assertEqual(set(self.fixture.requested_archives), {self.fixture.report_job})
 
+    def test_inert_role_requires_its_own_physical_job_and_exclusive_bridge(self):
+        fixture = self.fixture
+        fixture.environment['CI_JOB_NAME'] = 'publication / inert control'
+        fixture.rows[fixture.prefix + '/pipelines/300/jobs?include_retried=true&per_page=100&page=1'][0]['name'] = 'publication / inert control'
+        bridges = fixture.rows[fixture.prefix + '/pipelines/200/bridges?include_retried=true&per_page=100&page=1']
+        bridges[0]['name'] = 'publish / inert'
+        def admit():
+            return self.native.admit_controller(fixture.root, fixture.environment, role='inert',
+                provider=fixture.provider, read=fixture.read, artifact=fixture.artifact)
+        self.assertEqual(admit()['job_id'], 900)
+        with self.assertRaises(ValueError):self.controller()
+        bridges.append(fixture.job(801, 'publish / request', status='running'))
+        with self.assertRaisesRegex(ValueError, 'automatic mirror bridge'):admit()
+
     def test_api_manual_controller_is_supported_but_push_schedule_and_mr_are_refused(self):
         for source in ('web', 'api', 'push', 'schedule', 'merge_request_event'):
             self.fixture.rows[self.fixture.prefix + '/pipelines/200']['source'] = source

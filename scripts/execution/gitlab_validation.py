@@ -36,7 +36,7 @@ def context(environment: dict[str, str]) -> dict:
         raise ValueError('validation requires an explicit source ref and protection state')
     if source == 'api':
         if (environment.get('GITLAB_CI') != 'true'
-                or environment.get('BIJUX_PUBLICATION_REQUEST') != '1'
+                or (environment.get('BIJUX_PUBLICATION_REQUEST') == '1') == (environment.get('BIJUX_PUBLICATION_INERT_REQUEST') == '1')
                 or environment.get('PUBLICATION_OPERATION') not in {'verify-credential', 'preflight', 'dispatch'}
                 or any(environment.get(key) != 'main' for key in
                        ('CI_DEFAULT_BRANCH', 'CI_COMMIT_BRANCH', 'CI_COMMIT_REF_NAME'))

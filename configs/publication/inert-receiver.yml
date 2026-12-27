@@ -1,0 +1,47 @@
+name: publication-inert
+
+on:
+  workflow_dispatch:
+    inputs:
+      accepted_commit:
+        description: Exact immutable receiver source
+        type: string
+        required: true
+      expected_repository_id:
+        description: Independently admitted isolated repository identity
+        type: string
+        required: true
+      expected_owner_id:
+        description: Independently admitted isolated owner identity
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  receiver:
+    name: publication / inert receipt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Validate the native dispatch without external effects
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())
+          inputs = event['inputs']
+          assert set(inputs) == {'accepted_commit', 'expected_repository_id', 'expected_owner_id'}
+          assert all(isinstance(value, str) for value in inputs.values())
+          assert re.fullmatch(r'[a-f0-9]{40}', inputs['accepted_commit'])
+          assert all(re.fullmatch(r'[1-9][0-9]{0,19}', inputs[key]) for key in ('expected_repository_id', 'expected_owner_id'))
+          assert os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+          assert os.environ['GITHUB_SHA'] == inputs['accepted_commit']
+          assert event['sender']['id'] == int(os.environ['GITHUB_ACTOR_ID']) == 340710222
+          assert event['sender']['login'] == os.environ['GITHUB_ACTOR'] == 'bijux-publication[bot]'
+          assert event['repository']['id'] == int(os.environ['GITHUB_REPOSITORY_ID']) == int(inputs['expected_repository_id'])
+          assert event['repository']['owner']['id'] == int(os.environ['GITHUB_REPOSITORY_OWNER_ID']) == int(inputs['expected_owner_id']) == 222414480
+          print('Inert dispatch accepted; no external write or deployment performed')
+          PY

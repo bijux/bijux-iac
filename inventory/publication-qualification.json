@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "admission": "isolated-inert-qualification",
+  "repository": "bijux/bijux-std-qualification",
+  "repository_id": 1513781568,
+  "owner_id": 222414480,
+  "commit": "8aeb2641b8e63d7d9ef3cb1d3364b1522caeeda0",
+  "workflow_sha256": "257f380e5a0ee265113a2962af1f01d2808fe832f3a70b82e42e3aa8fb3c32b6"
+}

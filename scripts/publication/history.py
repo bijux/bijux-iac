@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
 from scripts.io.json import strict_json
@@ -60,7 +62,11 @@ class GitLabHistory:
     def __init__(self, provider):
         self.provider = provider
         self.started = time.monotonic();self.requests = 0;self.bytes = 0
-        self.opener = HistoryTransport(self, build_opener(ProxyHandler({}), provider.API.NoRedirect()))
+        token = os.environ.get('CI_JOB_TOKEN', '')
+        require(not token or os.environ.get('GITLAB_CI') == 'true' and os.environ.get('CI_PROJECT_ID') == '88949971'
+                and len(token) <= 16384 and all(32 < ord(char) < 127 for char in token),
+                'Restricted receipt authentication requires the actual canonical job')
+        self.opener = HistoryTransport(self, build_opener(ProxyHandler({}), provider.API.NoRedirect()), job_token=token)
         self.api = provider.API.GitLabAPI(88949971, project_path='bijux-oss/bijux-iac', opener=self.opener)
 
     def reserve(self, count=1, size=0):
@@ -135,11 +141,14 @@ class GitLabHistory:
 
 class HistoryTransport:
     """Account every nested page, storage hop and consumed byte in one budget."""
-    def __init__(self, history, opener):
-        self.history, self.opener = history, opener
+    def __init__(self, history, opener, *, job_token=''):
+        self.history, self.opener, self.job_token = history, opener, job_token
 
     def open(self, request, timeout=20):
         self.history.reserve()
+        parsed = urlsplit(request.full_url)
+        if self.job_token and request.get_method() == 'GET' and parsed.netloc == 'gitlab.com' and parsed.scheme == 'https' and not parsed.query and not parsed.fragment and re.fullmatch(r'/api/v4/projects/88949971/jobs/[1-9][0-9]*/artifacts', parsed.path):
+            request.add_header('JOB-TOKEN', self.job_token)
         remaining = 180 - (time.monotonic() - self.history.started)
         response = self.opener.open(request, timeout=min(timeout, remaining))
         return HistoryResponse(self.history, response)
@@ -186,7 +195,7 @@ def gitlab_history(root, controller, *, provider=None, reader=None, drain=False)
         git(root, 'merge-base', '--is-ancestor', commit, controller['commit_sha'])
         jobs = reader.jobs(pipeline['id'])
         for job in jobs:
-            if job.get('name') != 'publication / control':
+            if job.get('name') not in {'publication / control', 'publication / inert control'}:
                 continue
             provider.JOBS.validate_identity(job, project_id=88949971, pipeline_id=pipeline['id'], commit_sha=commit)
             if pipeline['id'] == controller.get('pipeline_id') and job['id'] == controller.get('job_id'):
@@ -203,6 +212,8 @@ def gitlab_history(root, controller, *, provider=None, reader=None, drain=False)
                 refusals.append({'execution': 'gitlab:' + str(pipeline['id']) + ':' + str(job['id']), **refused})
                 continue
             receipt = strict_json(archive['files'][path])
+            require((job['name'] == 'publication / inert control') == (receipt.get('authority') == 'isolated-inert-qualification'),
+                    'Historical receipt borrows another controller role')
             owner = receipt.get('controller', {})
             require(owner.get('commit_sha') == commit and owner.get('pipeline_id') == pipeline['id']
                     and owner.get('job_id') == job['id'], 'Historical receipt borrows another physical controller owner')

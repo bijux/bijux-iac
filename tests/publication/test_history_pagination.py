@@ -81,3 +81,20 @@ class HistoryPaginationTests(unittest.TestCase):
         with transport.open(Request('https://storage.googleapis.com/final')) as response:
             self.assertEqual(response.read1(7), b'payload')
         self.assertEqual(reader.requests, 2);self.assertEqual(reader.bytes, 7)
+
+    def test_native_job_token_only_reaches_exact_same_project_artifact_origin(self):
+        from urllib.request import Request
+        reader, _ = self.reader();headers = []
+        class Opener:
+            def open(self, request, timeout):
+                headers.append(dict(request.header_items()))
+                return io.BytesIO(b'ordinary response')
+        transport = HistoryTransport(reader, Opener(), job_token='controlled-job-token')
+        for url in ('https://gitlab.com/api/v4/projects/88949971/jobs/1/artifacts',
+                    'https://storage.googleapis.com/archive',
+                    'https://gitlab.com/api/v4/projects/88949972/jobs/1/artifacts',
+                    'https://gitlab.com/api/v4/projects/88949971/pipelines',
+                    'https://gitlab.com/api/v4/projects/88949971/jobs/1/artifacts?other=1'):
+            transport.open(Request(url)).close()
+        self.assertEqual(headers[0].get('Job-token'), 'controlled-job-token')
+        self.assertTrue(all('Job-token' not in row for row in headers[1:]))
