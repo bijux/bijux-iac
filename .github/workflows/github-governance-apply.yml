@@ -95,5 +95,6 @@ jobs:
           name: governance-application-receipt
           path: |
             artifacts/governance/receipt.json
+            artifacts/governance/receipt-history/
             artifacts/governance/producers.json
           if-no-files-found: error

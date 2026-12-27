@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 
+from scripts.execution.receipts import persist_receipt
 from scripts.github.audit import audit, compare_settings
 from scripts.github.api import gh_api_json, list_rulesets
 from scripts.github.checks import require_producers
@@ -32,8 +33,7 @@ TERRAFORM_VERSION = "1.16.5"
 
 
 def write_receipt(receipt: dict) -> None:
-    ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    RECEIPT.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+    persist_receipt(RECEIPT, receipt)
 
 
 def input_digests() -> dict[str, str]:

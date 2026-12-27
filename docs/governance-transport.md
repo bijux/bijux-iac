@@ -36,3 +36,16 @@ main. A preflight is never an application receipt. GitHub operations are not
 atomic: a failure retains completed and outstanding operations and the final
 audit. Retrying requires rereading live state and creating a new plan; there
 is no automatic rollback or transactional success claim.
+
+Every complete receipt state is retained in `artifacts/governance/receipt-history/`
+under the SHA256 of its exact bytes. Publishing `receipt.json` uses a flushed
+file and atomic replacement after the previous and proposed states are retained;
+new directory entries and file contents pass durability barriers before return.
+The protected workflow retains that history even when execution fails.
+
+Receipt persistence refuses duplicate or non-finite JSON, corrupt history,
+symlink and hardlink aliases, and non-directory parents. A failure before atomic
+replacement leaves the previous complete pointer intact; an interruption after replacement
+can leave the newer complete state visible. The verified history preserves both
+states for reconciliation. This storage guarantee does not establish that an
+attempted remote operation converged or that a later dispatch was reviewed.
