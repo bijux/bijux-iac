@@ -19,8 +19,10 @@ records its project, pipeline, job, event, ref and protection state in
 `artifacts/gitlab/context.json`. This is source identification for validation,
 not acceptance evidence or permission to publish or apply infrastructure.
 Validation jobs receive no repository administration or publisher credentials.
-The Terraform installer downloads exactly 1.16.5 into `artifacts/tools` and
-checks the archive against the vendor's HTTPS SHA256 manifest.
+The Terraform installer selects exactly 1.16.5 under `artifacts/tools`, verifies
+archive and executable bytes against the repository-reviewed platform identities
+before extraction or execution, and refuses mismatched caches. See
+[CLI installation trust and recovery](terraform-installation.md).
 
 ## Anonymous live governance planning
 
