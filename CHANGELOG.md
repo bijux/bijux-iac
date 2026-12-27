@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#68](https://github.com/bijux/bijux-iac/pull/68) / [!10](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/10) — Publication request and destination identity
+
+- Require exact workflow inputs and canonical version spellings, bind immutable publisher files and distinguish unavailable discovery from an authoritative empty result.
+- Verify each destination independently and serialize controller requests sharing a destination; retain explicit pending-run supersession and separate controller handover qualification.
+- Consume accepted Std `0b6ccde80d91634f46a0ce2b75921868bae41f75` through its owners, preserving the documentation pin and both checksum contracts; qualify a complete `.yaml` publisher and all 353 source contracts.
+
 ### [#64](https://github.com/bijux/bijux-iac/pull/64) / [!9](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/9) — Reviewed governance decisions and durable outcomes
 
 - Bind explicit protected preflight run, attempt and canonical decision digest to fresh accepted source, inputs, settings and complete ruleset semantics; refuse drift, expiry and unavailable or tampered artifact custody.
