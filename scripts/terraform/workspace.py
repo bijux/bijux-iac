@@ -145,8 +145,13 @@ def run_terraform(workspace: TerraformWorkspace, *arguments: str, capture: bool 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=["prepare", "init", "validate"])
+    parser.add_argument("--transition", type=Path, help="prepare an explicit read-only staged projection")
     args = parser.parse_args()
-    workspace = prepare_workspace(validated_inventory())
+    transition = None
+    if args.transition:
+        from scripts.inventory.foundation_transition import load_transition, transition_view
+        transition = transition_view(load_transition(args.transition))
+    workspace = prepare_workspace(validated_inventory(), transition=transition)
     if args.operation in {"init", "validate"}:
         run_terraform(workspace, "init", "-backend=false", "-input=false", "-lockfile=readonly")
     if args.operation == "validate":

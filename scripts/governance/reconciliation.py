@@ -312,12 +312,17 @@ def main() -> None:
         "--repository", required=True, choices=["bijux-std", "bijux-iac"]
     )
     parser.add_argument("--snapshot", required=True, type=Path)
+    parser.add_argument("--transition", type=Path, help="compare an explicit prospective foundation profile")
     args = parser.parse_args()
     policy = load_governance()
     validate_governance(policy)
     with args.snapshot.open('rb') as stream:
         snapshot = strict_json(stream.read(1024 * 1024 + 1))
-    result = reconcile(args.repository, snapshot, policy=policy)
+    transition = None
+    if args.transition:
+        from scripts.inventory.foundation_transition import load_transition, transition_view
+        transition = transition_view(load_transition(args.transition))
+    result = reconcile(args.repository, snapshot, policy=policy, transition=transition)
     output = ROOT / "artifacts/authority-governance"
     output.mkdir(parents=True, exist_ok=True)
     (output / (args.repository + "-reconciliation.json")).write_text(

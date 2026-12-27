@@ -60,6 +60,11 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, required=True, help="prepared context.json from Terraform initialization")
+    parser.add_argument("--transition", type=Path, help="import custody for an explicit prospective read-only projection")
     arguments = parser.parse_args()
+    transition = None
+    if arguments.transition:
+        from scripts.inventory.foundation_transition import load_transition, transition_view
+        transition = transition_view(load_transition(arguments.transition))
     context = json.loads(arguments.workspace.read_text(), object_pairs_hook=unique_keys)
-    import_rulesets(validated_inventory(), workspace_from_record(context))
+    import_rulesets(validated_inventory(), workspace_from_record(context), transition=transition)

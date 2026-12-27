@@ -11,6 +11,7 @@ import re
 
 from scripts.inventory.authority import GITLAB_PROJECTS, PERSONAL_MIRRORS, require_keys
 from scripts.inventory.repositories import ROOT, FAMILY_REPOSITORIES, unique_keys
+from scripts.io.json import MAX_JSON_BYTES, strict_json
 
 PATH = ROOT / 'inventory/foundation-transition.json'
 FOUNDATIONS = tuple(GITLAB_PROJECTS)
@@ -23,7 +24,8 @@ def canonical(value) -> bytes:
 def load_transition(path: Path = PATH) -> dict:
     if path.is_symlink() or not path.is_file():
         raise ValueError('foundation transition requires an ordinary owned inventory')
-    return json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
+    with path.open('rb') as stream:
+        return strict_json(stream.read(MAX_JSON_BYTES + 1))
 
 
 def contracts() -> tuple[str, dict]:
@@ -145,6 +147,7 @@ def main():
     choices = ['gitlab-owned', 'github-qualification', 'frozen', 'github-owned']
     parser.add_argument('--std-profile', choices=choices)
     parser.add_argument('--iac-profile', choices=choices)
+    parser.add_argument('--output', type=Path, help='write a new prospective declaration under repository artifacts')
     parser.add_argument('--refresh-source', action='store_true', help='refresh exact source bindings without changing profile declarations')
     arguments = parser.parse_args()
     document = load_transition()
@@ -162,6 +165,13 @@ def main():
             if profile:
                 next(row for row in document['repositories'] if row['name'] == name)['desired'] = profile
         view = transition_view(document)
+    if arguments.output:
+        output = arguments.output.absolute()
+        if (output.resolve() != output or not output.is_relative_to(ROOT / 'artifacts')
+                or arguments.refresh_source):
+            parser.error('prospective output must be a new ordinary artifact, separate from source refresh')
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open('xb') as stream: stream.write(view.document)
     print(canonical(view.receipt()).decode(), end='')
 
 
