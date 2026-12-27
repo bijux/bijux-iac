@@ -4,22 +4,30 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import re
 import subprocess
 
 from scripts.github.api import gh_api_json
 from scripts.inventory.repositories import ROOT, validated_inventory
+from scripts.inventory.authority import GITHUB_IDENTITIES
 from scripts.inventory.publication import WORKFLOWS, documentation_destination, publisher_declarations, validate_publisher, workflow_policy
 
 
 def publication_mismatches(policy, declarations: dict, documents: dict) -> list[str]:
     failures = []
+    identities = {}
+    for path, document in documents.items():
+        identity = path.rsplit(".", 1)[0] if path.endswith((".yml", ".yaml")) else path
+        if identity in WORKFLOWS and identity in identities:
+            failures.append(f"{identity}: ambiguous publisher workflow filenames")
+        identities.setdefault(identity, document)
     for workflow in sorted(declarations):
         try:
-            validate_publisher(policy, workflow, documents[workflow + ".yml"])
+            validate_publisher(policy, workflow, identities[workflow])
         except (KeyError, TypeError, ValueError) as error:
             failures.append(f"{workflow}: {error}")
     for path, document in documents.items():
-        identity = path.removesuffix(".yml")
+        identity = path.rsplit(".", 1)[0] if path.endswith((".yml", ".yaml")) else path
         if identity in WORKFLOWS and identity not in declarations:
             failures.append(f"{path}: publisher is not an applicable capability")
         try:
@@ -40,17 +48,27 @@ def audit(inventory: dict, actor_id: str) -> dict:
     receipt = {"remote_writes": False, "controller_actor_id": actor_id, "repositories": [], "mismatches": []}
     for repository in inventory["repositories"]:
         name = repository["name"]
-        observation = {"repository": name, "publishers": sorted(declarations[name]), "mismatches": []}
+        observation = {"repository": name, "publishers": sorted(declarations[name]), "mismatches": [],
+                       "workflow_discovery": {"status": "unavailable"}}
         receipt["repositories"].append(observation)
         try:
-            commit = gh_api_json(f"repos/bijux/{name}/commits/main")["sha"]
+            source = gh_api_json(f"repos/bijux/{name}/commits/main")
+            if (not isinstance(source, dict) or not isinstance(source.get("sha"), str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", source["sha"])):
+                raise ValueError("immutable workflow source is unavailable")
+            commit = source["sha"]
             observation["commit"] = commit
             tree = gh_api_json(f"repos/bijux/{name}/git/trees/{commit}?recursive=1")
-            if tree.get("truncated") is not False or not isinstance(tree.get("tree"), list):
+            if not isinstance(tree, dict) or tree.get("truncated") is not False or not isinstance(tree.get("tree"), list):
                 raise ValueError("complete workflow discovery is unavailable")
             documents = {}
+            seen = set()
             for entry in tree["tree"]:
+                if (not isinstance(entry, dict) or not isinstance(entry.get("path"), str)
+                        or entry["path"] in seen):
+                    raise ValueError("workflow discovery contains missing or duplicate paths")
                 path = entry["path"]
+                seen.add(path)
                 if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")):
                     continue
                 try:
@@ -60,21 +78,37 @@ def audit(inventory: dict, actor_id: str) -> dict:
                     documents[path.rsplit("/", 1)[-1]] = policy.parse_workflow(base64.b64decode(blob["content"]), path)
                 except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
                     observation["mismatches"].append(f"{path}: workflow audit unavailable: {error}")
+            observation["workflow_discovery"] = {"status": "complete", "count": len(documents)}
             observation["mismatches"].extend(publication_mismatches(policy, declarations[name], documents))
         except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
             observation["mismatches"].append(f"workflow audit unavailable: {error}")
-        if declarations[name]:
+        destinations = {}
+        observation["destinations"] = destinations
+        for workflow in sorted(declarations[name]):
             try:
-                trust_repository = name
-                if "deploy-docs" in declarations[name]:
+                target = name
+                if workflow == "deploy-docs":
                     destination = documentation_destination(inventory, name)
                     observation["documentation_destination"] = destination
-                    trust_repository = destination['repository']
-                variable = gh_api_json(f"repos/bijux/{trust_repository}/actions/variables/BIJUX_PUBLICATION_ACTOR_ID")
-                if variable.get("value") != actor_id:
-                    observation["mismatches"].append("publisher trust does not identify the configured App bot")
-            except (ValueError, subprocess.CalledProcessError) as error:
-                observation["mismatches"].append(f"publisher trust audit unavailable: {error}")
+                    target = destination['repository']
+                if target not in destinations:
+                    destinations[target] = {"workflows": [], "identity": "unavailable", "trust": "unavailable"}
+                    identity = gh_api_json(f"repos/bijux/{target}")
+                    if (not isinstance(identity, dict) or type(identity.get("id")) is not int
+                            or identity["id"] != GITHUB_IDENTITIES[target]
+                            or identity.get("full_name") != "bijux/" + target
+                            or identity.get("default_branch") != "main"):
+                        raise ValueError(f"{target}: publisher destination identity differs")
+                    destinations[target]["identity"] = "matched"
+                    variable = gh_api_json(f"repos/bijux/{target}/actions/variables/BIJUX_PUBLICATION_ACTOR_ID")
+                    if not isinstance(variable, dict) or variable.get("value") != actor_id:
+                        destinations[target]["trust"] = "mismatched"
+                        observation["mismatches"].append(f"{target}: publisher trust does not identify the configured App bot")
+                    else:
+                        destinations[target]["trust"] = "matched"
+                destinations[target]["workflows"].append(workflow)
+            except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+                observation["mismatches"].append(f"{workflow}: publisher trust audit unavailable: {error}")
         receipt["mismatches"].extend(f"{name}: {error}" for error in observation["mismatches"])
     receipt["status"] = "converged" if not receipt["mismatches"] else "drift"
     return receipt

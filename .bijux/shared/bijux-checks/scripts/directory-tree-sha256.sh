@@ -1,8 +1,44 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "$#" == 2 && "$1" == --structure ]]; then
+  # The historical content digest remains unchanged. Structural admission is
+  # explicit so existing manifests do not silently acquire a different format.
+  python3 - "$2" <<'PY_STRUCTURE'
+import hashlib, json, os, stat, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+if root.is_symlink() or not root.is_dir():
+    raise SystemExit('ERROR: structural input requires a regular directory')
+records = []
+ignored = {'__pycache__', '.mypy_cache', '.pytest_cache', '.ruff_cache'}
+def refuse_unreadable(error):
+    raise error
+for directory, folders, files in os.walk(root, followlinks=False, onerror=refuse_unreadable):
+    for name in folders + files:
+        path = Path(directory) / name
+        info = path.lstat()
+        if (path.is_symlink() or not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode))
+                or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)):
+            raise SystemExit('ERROR: structural input requires regular source paths (unaliased files and directories): ' + str(path))
+    folders[:] = [name for name in folders if name not in ignored]
+    for name in folders + files:
+        path = Path(directory) / name
+        relative = path.relative_to(root).as_posix()
+        if '\n' in relative:
+            raise SystemExit('ERROR: newline filenames are outside the historical digest contract')
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            records.append((relative, 'directory'))
+        elif name != '.DS_Store' and not name.endswith(('.pyc', '.pyo')):
+            records.append((relative, 'regular', bool(info.st_mode & 0o111), hashlib.sha256(path.read_bytes()).hexdigest()))
+payload = json.dumps(sorted(records), ensure_ascii=True, separators=(',', ':')).encode()
+print(hashlib.sha256(payload).hexdigest())
+PY_STRUCTURE
+  exit
+fi
 if [[ "$#" -ne 1 ]]; then
-  echo "usage: directory-tree-sha256.sh <directory>" >&2
+  echo "usage: directory-tree-sha256.sh [--structure] <directory>" >&2
   exit 2
 fi
 

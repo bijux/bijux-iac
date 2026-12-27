@@ -306,9 +306,11 @@ def find_repo_config(manifest: dict, repo_name: str) -> dict:
 
 def write_if_needed(path: Path, content: str) -> None:
     if path.exists() and path.read_text(encoding="utf-8") == content:
+        path.chmod(0o644)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+    path.chmod(0o644)
 
 
 def remove_if_generated(path: Path) -> None:
@@ -453,6 +455,31 @@ def prepare_repo_files(repo_name: str, manifest: dict) -> dict[str, bytes | None
     return prepared
 
 
+def prepare_foundation_candidate(repo_name: str, manifest: dict, profile: str, source_sha: str) -> dict:
+    """Describe one proposed foundation state; default render behavior remains unchanged."""
+    WORKFLOW_EXECUTION.validate_manifest(manifest, [repo_name])
+    return WORKFLOW_EXECUTION.foundation_authority.candidate(find_repo_config(manifest, repo_name), profile, source_sha)
+
+
+def write_foundation_preview(output: Path, manifest: dict, repo_name: str, profile: str, source_sha: str) -> None:
+    """Write only a fresh artifact projection, never a repository checkout."""
+    owner = SCRIPT_REPO_ROOT / 'artifacts'
+    output = Path(output)
+    if output.is_symlink() or not output.resolve().is_relative_to(owner.resolve()) or output.exists():
+        raise ValueError('foundation preview requires a fresh output directory under the owning artifacts root')
+    prepared = WORKFLOW_EXECUTION.foundation_authority.preview_files(
+        SCRIPT_REPO_ROOT, manifest, repo_name, profile, source_sha)
+    modes = json.loads(prepared['candidate.json'])['file_modes']
+    output.mkdir(parents=True)
+    for relative, body in prepared.items():
+        path = output / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+        path.chmod(0o755 if modes[relative] else 0o644)
+    WORKFLOW_EXECUTION.foundation_authority.verify_preview(
+        SCRIPT_REPO_ROOT, output, manifest, repo_name, profile, source_sha)
+
+
 def render_repo(repo_name: str, manifest: dict) -> None:
     prepared = prepare_repo_files(repo_name, manifest)
     repo_root = resolve_repository_checkout(repo_name)
@@ -467,11 +494,27 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Render release.env, dependabot.yml, labeler.yml, codecov.yml, and workflow wrappers from manifest")
     parser.add_argument("--manifest", default=str(MANIFEST_PATH), help="Path to manifest JSON")
     parser.add_argument("--repo", action="append", default=[], help="Repository name (repeatable)")
+    parser.add_argument('--foundation-candidate', choices=WORKFLOW_EXECUTION.foundation_authority.PROFILES)
+    parser.add_argument('--candidate-source-sha')
+    parser.add_argument('--candidate-output', type=Path)
     args = parser.parse_args()
 
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
     repos = args.repo or [repo["name"] for repo in manifest["repositories"]]
 
+    if args.foundation_candidate:
+        if len(args.repo) != 1 or not args.candidate_source_sha or not args.candidate_output:
+            parser.error('foundation candidate requires exactly one --repo, --candidate-source-sha and --candidate-output')
+        source = WORKFLOW_EXECUTION.admit_source(SCRIPT_REPO_ROOT, SCRIPT_REPO_ROOT, 'bijux-std',
+                                               args.candidate_source_sha, candidate=True)
+        write_foundation_preview(args.candidate_output, manifest, args.repo[0],
+                                 args.foundation_candidate, args.candidate_source_sha)
+        if WORKFLOW_EXECUTION.admit_source(SCRIPT_REPO_ROOT, SCRIPT_REPO_ROOT, 'bijux-std',
+                                          args.candidate_source_sha, candidate=True) != source:
+            raise ValueError('candidate source changed during preview')
+        return
+    if args.candidate_source_sha or args.candidate_output:
+        parser.error('candidate source/output require --foundation-candidate')
     policies = WORKFLOW_EXECUTION.validate_manifest(manifest, repos)
     for repo_name in repos:
         prepare_workflow_wrappers(find_repo_config(manifest, repo_name), policies[repo_name])

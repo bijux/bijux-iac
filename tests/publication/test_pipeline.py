@@ -175,3 +175,11 @@ class ApiValidationContextTests(unittest.TestCase):
                 self.fail('The native main verification must actually run: ' + str(error))
             else:
                 self.fail('Unavailable native current-main proof must refuse admission')
+
+    def test_shared_hub_requests_share_one_non_cancelling_controller_group(self):
+        github = documents(ROOT / '.github/workflows/publication-control.yml')[0]
+        native = documents(ROOT / '.gitlab/publication-control.yml')[1]['publication / control']
+        self.assertEqual(github['concurrency']['group'], 'publication-control')
+        self.assertIs(github['concurrency']['cancel-in-progress'], False)
+        self.assertEqual(native['resource_group'], 'publication-control')
+        self.assertIs(native['interruptible'], False)

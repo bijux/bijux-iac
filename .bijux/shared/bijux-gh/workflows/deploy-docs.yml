@@ -232,7 +232,7 @@ jobs:
 
       - name: Setup uv
         if: ${{ steps.config.outputs.setup_uv == 'true' }}
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.11.17'
           enable-cache: true
@@ -240,13 +240,13 @@ jobs:
 
       - name: Setup Node.js
         if: ${{ steps.config.outputs.setup_node == 'true' }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.config.outputs.node_version }}
 
       - name: Install Rust toolchain
         if: ${{ steps.config.outputs.setup_rust == 'true' }}
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ steps.config.outputs.rust_toolchain }}
 
@@ -315,7 +315,7 @@ jobs:
 
       - name: Upload Pages artifact
         if: ${{ steps.artifact.outputs.site_available == 'true' }}
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ steps.artifact.outputs.site_dir }}
 

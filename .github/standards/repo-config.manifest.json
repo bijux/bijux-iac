@@ -352,7 +352,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}",
                     "components": "rustfmt"
@@ -382,7 +382,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}",
                     "components": "clippy"
@@ -412,7 +412,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -445,7 +445,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -964,7 +964,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -1022,14 +1022,14 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
                   }
                 },
                 {
-                  "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+                  "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
                   "if": "${{ contains(fromJson(inputs.api_toolchain_targets), matrix.target) }}",
                   "with": {
                     "node-version": "24.21.0"
@@ -1081,7 +1081,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -1159,7 +1159,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -1269,7 +1269,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -1325,7 +1325,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -1443,7 +1443,7 @@
         {
           "key": "BIJUX_RELEASE_RUST_TOOLCHAIN",
           "type": "string",
-          "value": "1.86.0"
+          "value": "1.88.0"
         },
         {
           "key": "BIJUX_RELEASE_BUILD_MATRIX_JSON",
@@ -1490,7 +1490,7 @@
         {
           "key": "BIJUX_CRATES_RELEASE_RUST_TOOLCHAIN",
           "type": "string",
-          "value": "1.86.0"
+          "value": "1.88.0"
         },
         {
           "key": "BIJUX_CRATES_RELEASE_VERIFY_TOKEN_COMMAND",
@@ -1570,7 +1570,7 @@
         {
           "key": "BIJUX_PYPI_RUST_TOOLCHAIN",
           "type": "string",
-          "value": "1.86.0"
+          "value": "1.88.0"
         },
         {
           "key": "BIJUX_PYPI_WAIT_FOR_CI_COMMAND",
@@ -1662,7 +1662,7 @@
             "PIP_DISABLE_PIP_VERSION_CHECK": 1,
             "PYTHONUNBUFFERED": 1,
             "BIJUXCLI_API_GUARD": 1,
-            "RUST_TOOLCHAIN_VERSION": "1.86.0"
+            "RUST_TOOLCHAIN_VERSION": "1.88.0"
           },
           "jobs": {
             "fmt": {
@@ -1685,7 +1685,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}",
                     "components": "rustfmt"
@@ -1721,7 +1721,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}",
                     "components": "clippy"
@@ -1757,7 +1757,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -1803,7 +1803,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -1861,7 +1861,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -1935,7 +1935,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -2007,7 +2007,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -2085,14 +2085,14 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
                 },
                 {
                   "name": "Install the pinned test executor",
-                  "uses": "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39",
+                  "uses": "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a",
                   "with": {
                     "tool": "cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}",
                     "checksum": "true",
@@ -2184,7 +2184,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -2280,7 +2280,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -2458,7 +2458,7 @@
           },
           "env": {
             "RUST_TOOLCHAIN_VERSION": "1.95.0",
-            "CARGO_DENY_VERSION": "0.18.3",
+            "CARGO_DENY_VERSION": "0.18.9",
             "CARGO_AUDIT_VERSION": "0.22.0",
             "SCCACHE_GHA_ENABLED": "true",
             "RUSTC_WRAPPER": "sccache",
@@ -2476,7 +2476,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}",
                     "components": "rustfmt"
@@ -2521,7 +2521,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}",
                     "components": "clippy"
@@ -2562,7 +2562,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -2582,7 +2582,7 @@
                 },
                 {
                   "name": "Install Rust audit tools",
-                  "uses": "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39",
+                  "uses": "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a",
                   "with": {
                     "tool": "cargo-deny@${{ env.CARGO_DENY_VERSION }},cargo-audit@${{ env.CARGO_AUDIT_VERSION }}",
                     "checksum": "true",
@@ -2627,14 +2627,14 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
                 },
                 {
                   "name": "Install the pinned test executor",
-                  "uses": "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39",
+                  "uses": "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a",
                   "with": {
                     "tool": "cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}",
                     "checksum": "true",
@@ -2733,14 +2733,14 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
                 },
                 {
                   "name": "Install the pinned test executor",
-                  "uses": "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39",
+                  "uses": "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a",
                   "with": {
                     "tool": "cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}",
                     "checksum": "true",
@@ -2802,7 +2802,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -3269,7 +3269,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -3327,14 +3327,14 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
                   }
                 },
                 {
-                  "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+                  "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
                   "if": "${{ contains(fromJson(inputs.api_toolchain_targets), matrix.target) }}",
                   "with": {
                     "node-version": "24.21.0"
@@ -3386,7 +3386,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -3488,7 +3488,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -3830,14 +3830,14 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
                   }
                 },
                 {
-                  "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+                  "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
                   "if": "${{ contains(fromJson(inputs.api_toolchain_targets), matrix.target) }}",
                   "with": {
                     "node-version": "24.21.0"
@@ -3851,6 +3851,15 @@
                     "java-version": 17,
                     "problem-matcher": true
                   }
+                },
+                {
+                  "name": "Capture scientific changed paths",
+                  "if": "${{ inputs.package_slug == 'bijux-pollenomics-dev' && matrix.target == 'lint' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}",
+                  "shell": "bash",
+                  "env": {
+                    "GITHUB_TOKEN": "${{ github.token }}"
+                  },
+                  "run": "python3 -B .github/scripts/scientific_change_receipt.py"
                 },
                 {
                   "name": "Install package toolchain",
@@ -3920,7 +3929,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -4516,7 +4525,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -4574,14 +4583,14 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
                   }
                 },
                 {
-                  "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+                  "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
                   "if": "${{ contains(fromJson(inputs.api_toolchain_targets), matrix.target) }}",
                   "with": {
                     "node-version": "24.21.0"
@@ -4633,7 +4642,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -4707,7 +4716,7 @@
                   }
                 },
                 {
-                  "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d",
+                  "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
                   "with": {
                     "enable-cache": true,
                     "cache-dependency-glob": "uv.lock"
@@ -4978,6 +4987,172 @@
         "dependency_pull_requests": "notification-only",
         "dependency_merge": "owner-consolidation",
         "main_verification": "accepted-pull-request"
+      },
+      "foundation_authority": {
+        "schema": 1,
+        "default_profile": "gitlab-owned",
+        "identities": {
+          "github": {
+            "host": "github.com",
+            "path": "bijux/bijux-std",
+            "id": 1212849789,
+            "execution_provider": "github-actions",
+            "role": "publication-mirror-until-qualified-handover"
+          },
+          "gitlab": {
+            "host": "gitlab.com",
+            "path": "bijux-oss/bijux-std",
+            "id": 88948041,
+            "execution_provider": "gitlab-ci",
+            "role": "development-owner-until-qualified-handover"
+          },
+          "personal_gitlab": {
+            "host": "gitlab.com",
+            "path": "bijux/bijux-std",
+            "id": 88949531,
+            "execution_provider": "none",
+            "role": "nonexecuting-historical-mirror"
+          }
+        },
+        "profiles": {
+          "gitlab-owned": {
+            "development_owner": "gitlab",
+            "integration_writer": "gitlab",
+            "publication_writer": "gitlab",
+            "github_execution": "disabled",
+            "required_contexts": [
+              "gitlab / validation"
+            ],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "owner",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-qualification": {
+            "development_owner": "gitlab",
+            "integration_writer": "gitlab",
+            "publication_writer": "gitlab",
+            "github_execution": "projection-only",
+            "required_contexts": [
+              "gitlab / validation"
+            ],
+            "candidate_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report"
+            ],
+            "canonical_gitlab_execution": "owner",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "frozen": {
+            "development_owner": "none",
+            "integration_writer": "none",
+            "publication_writer": "none",
+            "github_execution": "disabled",
+            "required_contexts": [],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-owned": {
+            "development_owner": "github",
+            "integration_writer": "github",
+            "publication_writer": "github",
+            "github_execution": "prospective",
+            "required_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report"
+            ],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          }
+        },
+        "workflows": {
+          "policy": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/github-policy.yml",
+            "events": [
+              "pull_request",
+              "merge_group"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/workflows/github-policy.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / github"
+            ],
+            "qualification": "unverified"
+          },
+          "approval": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/pr-approval-policy.yml",
+            "events": [
+              "pull_request_target",
+              "pull_request_review"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/workflows/pr-approval-policy.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / pr approval"
+            ],
+            "qualification": "unverified"
+          },
+          "standard": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/bijux-std.yml",
+            "events": [
+              "workflow_dispatch",
+              "pull_request",
+              "merge_group"
+            ],
+            "app_id": 15368,
+            "source_path": ".github/standards/workflow-sources/bijux-std.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "std / standard",
+              "std / report"
+            ],
+            "qualification": "unverified"
+          }
+        },
+        "current_publication_app": {
+          "id": 5768636,
+          "context": "gitlab / validation"
+        },
+        "source_requirements": {
+          "repository": "bijux/bijux-std",
+          "host": "github.com",
+          "revision": "full-lowercase-commit-sha",
+          "acceptance": "independently-fetched-clean-accepted-merge",
+          "contract_digest": "sha256-canonical-json",
+          "accepted_merge_evidence": [
+            "accepted-main-head",
+            "normal-merge-parents",
+            "qualified-owner-review",
+            "latest-required-checks-at-exact-head"
+          ],
+          "transport_is_authority": false,
+          "published_snapshot_is_development_authority": false
+        },
+        "handover_requirements": {
+          "frozen_interval": "zero-integration-and-publication-writers",
+          "evidence": [
+            "qualified-review",
+            "qualified-producers",
+            "provider-before-images",
+            "provider-readback",
+            "protected-cutover-and-rollback",
+            "controller-continuity"
+          ],
+          "foundation_predecessor": null,
+          "gitlab_publisher_requires_actions_disabled": true,
+          "rollback": "fresh-qualified-evidence-through-frozen-interval",
+          "historical_identities": "retain-projects-refs-tags-protections-and-review-evidence"
+        }
       }
     },
     {
@@ -5205,7 +5380,7 @@
           },
           "env": {
             "RUST_TOOLCHAIN_VERSION": "1.88.0",
-            "CARGO_DENY_VERSION": "0.18.3",
+            "CARGO_DENY_VERSION": "0.18.9",
             "CARGO_AUDIT_VERSION": "0.22.0",
             "CARGO_NEXTEST_VERSION": "0.9.100"
           },
@@ -5221,7 +5396,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}",
                     "components": "rustfmt"
@@ -5252,7 +5427,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}",
                     "components": "clippy"
@@ -5279,7 +5454,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -5313,7 +5488,7 @@
                 },
                 {
                   "name": "Set up Rust",
-                  "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8",
+                  "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
                   "with": {
                     "toolchain": "${{ env.RUST_TOOLCHAIN_VERSION }}"
                   }
@@ -5602,7 +5777,195 @@
       "standard_capabilities": [
         "common",
         "gitlab"
-      ]
+      ],
+      "foundation_authority": {
+        "schema": 1,
+        "default_profile": "gitlab-owned",
+        "identities": {
+          "github": {
+            "host": "github.com",
+            "path": "bijux/bijux-iac",
+            "id": 1223469411,
+            "execution_provider": "github-actions",
+            "role": "publication-mirror-until-qualified-handover"
+          },
+          "gitlab": {
+            "host": "gitlab.com",
+            "path": "bijux-oss/bijux-iac",
+            "id": 88949971,
+            "execution_provider": "gitlab-ci",
+            "role": "development-owner-until-qualified-handover"
+          },
+          "personal_gitlab": {
+            "host": "gitlab.com",
+            "path": "bijux/bijux-iac",
+            "id": 88950131,
+            "execution_provider": "none",
+            "role": "nonexecuting-historical-mirror"
+          }
+        },
+        "profiles": {
+          "gitlab-owned": {
+            "development_owner": "gitlab",
+            "integration_writer": "gitlab",
+            "publication_writer": "gitlab",
+            "github_execution": "disabled",
+            "required_contexts": [
+              "gitlab / validation"
+            ],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "owner",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-qualification": {
+            "development_owner": "gitlab",
+            "integration_writer": "gitlab",
+            "publication_writer": "gitlab",
+            "github_execution": "projection-only",
+            "required_contexts": [
+              "gitlab / validation"
+            ],
+            "candidate_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report",
+              "iac / contracts",
+              "iac / plan",
+              "iac / governance"
+            ],
+            "canonical_gitlab_execution": "owner",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "frozen": {
+            "development_owner": "none",
+            "integration_writer": "none",
+            "publication_writer": "none",
+            "github_execution": "disabled",
+            "required_contexts": [],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-owned": {
+            "development_owner": "github",
+            "integration_writer": "github",
+            "publication_writer": "github",
+            "github_execution": "prospective",
+            "required_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report",
+              "iac / contracts",
+              "iac / plan",
+              "iac / governance"
+            ],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          }
+        },
+        "workflows": {
+          "policy": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/github-policy.yml",
+            "events": [
+              "pull_request",
+              "merge_group"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/workflows/github-policy.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / github"
+            ],
+            "qualification": "unverified"
+          },
+          "approval": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/pr-approval-policy.yml",
+            "events": [
+              "pull_request_target",
+              "pull_request_review"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/workflows/pr-approval-policy.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / pr approval"
+            ],
+            "qualification": "unverified"
+          },
+          "standard": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/bijux-std.yml",
+            "events": [
+              "workflow_dispatch",
+              "pull_request",
+              "merge_group"
+            ],
+            "app_id": 15368,
+            "source_path": ".github/standards/workflow-sources/bijux-std.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "std / standard",
+              "std / report"
+            ],
+            "qualification": "unverified"
+          },
+          "infrastructure": {
+            "owner": "bijux/bijux-iac",
+            "path": ".github/workflows/github-governance-plan.yml",
+            "events": [
+              "pull_request"
+            ],
+            "app_id": 15368,
+            "source_path": ".github/workflows/github-governance-plan.yml",
+            "source_ref": "qualified-accepted-repository-sha",
+            "contexts": [
+              "iac / contracts",
+              "iac / plan",
+              "iac / governance"
+            ],
+            "qualification": "unverified"
+          }
+        },
+        "current_publication_app": {
+          "id": 5768636,
+          "context": "gitlab / validation"
+        },
+        "source_requirements": {
+          "repository": "bijux/bijux-std",
+          "host": "github.com",
+          "revision": "full-lowercase-commit-sha",
+          "acceptance": "independently-fetched-clean-accepted-merge",
+          "contract_digest": "sha256-canonical-json",
+          "accepted_merge_evidence": [
+            "accepted-main-head",
+            "normal-merge-parents",
+            "qualified-owner-review",
+            "latest-required-checks-at-exact-head"
+          ],
+          "transport_is_authority": false,
+          "published_snapshot_is_development_authority": false
+        },
+        "handover_requirements": {
+          "frozen_interval": "zero-integration-and-publication-writers",
+          "evidence": [
+            "qualified-review",
+            "qualified-producers",
+            "provider-before-images",
+            "provider-readback",
+            "protected-cutover-and-rollback",
+            "controller-continuity"
+          ],
+          "foundation_predecessor": "bijux-std",
+          "gitlab_publisher_requires_actions_disabled": true,
+          "rollback": "fresh-qualified-evidence-through-frozen-interval",
+          "historical_identities": "retain-projects-refs-tags-protections-and-review-evidence"
+        }
+      }
     }
   ]
 }

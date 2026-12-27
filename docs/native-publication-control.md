@@ -52,10 +52,43 @@ same environment-variable names for the controller.
 | `PUBLICATION_TARGET_CANDIDATE_RUN` | Existing npm candidate run identity when that capability is enabled; otherwise empty |
 | `PUBLICATION_TARGET_PIPELINE_ID` | Required positive native source pipeline ID for Std/IaC; empty for legacy sources |
 
+Each publisher exposes exactly its applicable required string inputs:
+`accepted_commit` for documentation; `accepted_commit` and `release_tag` for
+releases; npm additionally requires `candidate_run_id`. Extra fields and
+case-ambiguous aliases refuse. Candidate run IDs are positive ASCII integers of
+at most twenty digits and are irrelevant to every other publisher.
+
+Release tags use `vMAJOR.MINOR.PATCH` with an optional SemVer prerelease suffix.
+Numeric components and numeric prerelease identifiers have no leading zeros;
+identifiers use ASCII letters, digits and hyphens separated by single dots.
+The tag is at most 128 characters. Build metadata is refused because different
+registry version/tag normalizations can collapse distinct requests. For `release-pypi`, prerelease/post/dev suffixes are limited to the single
+lowercase spellings `-a.N`, `-b.N`, `-rc.N`, `-post.N` and `-dev.N`. These map to
+PEP 440's `aN`, `bN`, `rcN`, `.postN` and `.devN` respectively. Synonyms, compact
+forms, uppercase labels, numeric-only suffixes and other SemVer labels refuse
+instead of borrowing a colliding PyPI identity. The exact
+tag must still resolve to the accepted source; backend package metadata and
+publisher-specific compatibility checks remain mandatory. This grammar does not
+assert that every prerelease spelling is accepted by every package registry.
+
 Planned npm capability remains disabled until its existing accepted enablement
 contract permits it. Credential verification retains existing delivery-state
 exceptions but does not prove dispatch write permission. Preflight qualifies the
 request and performs no workflow dispatch.
+
+The read-only publication audit recognizes `.yml` and `.yaml` filenames and
+refuses duplicate publisher identities across extensions. An absent, truncated
+or malformed discovery response is unavailable; a complete empty tree is an
+authoritative observation, subject to the declared required publishers.
+Before dispatch, complete immutable tree discovery selects exactly one applicable
+publisher filename. Its ordinary file type, Git blob identity and decoded bytes
+must agree with the exact accepted source. Admission retains that filename and
+both controller routes dispatch it explicitly; there is no extension fallback
+or filename substitution after review.
+
+Documentation and package destinations retain independent numeric repository
+identity, full name, default branch and App trust observations. A matched Hub
+never supplies trust for a separate source-owned package publisher.
 
 ## Credential contract
 
@@ -101,6 +134,24 @@ environment, non-cancelling publication concurrency and only
 it does not synthesize any GitHub execution context. Its script invokes the
 package entrypoint `python3 -B -m scripts.publication`, using Python 3.13 with git,
 OpenSSL and Ruby available for signing and the existing structural policy parser.
+
+## Shared destinations and scheduling
+
+Requests for Std and IaC documentation independently target the same Hub. The
+native resource group and the retained GitHub controller concurrency group are
+both `publication-control`, independent of the requested repository or workflow.
+Only the currently admitted authority may execute; the two providers do not
+establish a cross-provider lock. Their handover remains a separate freeze gate.
+
+Within one provider, requests execute one at a time without cancelling a running
+publication. Queue order is not guaranteed. GitHub can supersede an older pending
+run when another request enters the group; an operator must inspect its actual
+run status and re-request deliberately rather than infer delivery or retry an
+uncertain dispatch. Every executing request rechecks current source and controller
+ownership after credential work. Two requests sharing a Hub retain distinct
+requested sources, controller identities and dispatch acknowledgements. Source
+fixtures verify that independence and explicit sequential outcomes; hosted queue
+ordering and cutover qualification remain separate evidence.
 
 ## Receipts and outcomes
 

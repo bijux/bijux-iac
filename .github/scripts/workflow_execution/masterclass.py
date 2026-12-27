@@ -398,6 +398,17 @@ def verify_masterclass(source_root: Path, target: Path) -> dict:
     verify_documentation_tree(target, expected)
     failures, verified = [], {}
     checksum_rows = [line.split() for line in read_owned(target, '.github/bijux-std-shared.sha256').decode().splitlines()]
+    checksum_expected = {relative: hashlib.sha256(body).hexdigest()
+                         for relative, body in expected.items()
+                         if body is not None and relative != DIRECTORY_MANIFEST_PATH}
+    # Historical compositions may additionally attest the separately owned
+    # directory manifest. Its presence never substitutes for any required row.
+    if any(len(row) == 2 and row[1] == DIRECTORY_MANIFEST_PATH for row in checksum_rows):
+        checksum_expected[DIRECTORY_MANIFEST_PATH] = hashlib.sha256(expected[DIRECTORY_MANIFEST_PATH]).hexdigest()
+    if (any(len(row) != 2 for row in checksum_rows)
+            or len(checksum_rows) != len(checksum_expected)
+            or {row[1]: row[0] for row in checksum_rows if len(row) == 2} != checksum_expected):
+        failures.append('Masterclass exact prior checksum membership or content differs from its source-owned composition')
     for relative in [AUTHORITY_PATH, '.github/scripts/workflow_execution/masterclass.py', '.github/workflows/dependency-notice.yml']:
         bindings = [row[0] for row in checksum_rows if len(row) == 2 and row[1] == relative]
         if bindings != [hashlib.sha256(expected[relative]).hexdigest()]:
@@ -543,14 +554,10 @@ def promote_masterclass(source_root: Path, target: Path, policy_sha: str, *, kee
         raise ValueError('Masterclass promotion checksum changed during replacement')
     checksum.write_bytes(''.join(line for line in checksum_lines
                                  if not (len(parts := line.split()) == 2 and parts[1] in obsolete_docs)).encode())
-    sync, _ = owning_scripts(source_root)
-    sync.refresh_shared_checksums(target)
-    rows = [line.split() for line in checksum.read_text().splitlines()]
-    covered = {row[1] for row in rows if len(row) == 2}
-    with checksum.open('a') as output:
-        for relative, body in sorted(expected.items()):
-            if body is not None and relative not in covered and relative != DIRECTORY_MANIFEST_PATH:
-                output.write(hashlib.sha256(body).hexdigest() + '  ' + relative + '\n')
-    sync.verify_shared_checksums(target)
+    # This exceptional composition owns its membership independently from the
+    # normal runtime profile and preserves its separate authority pins.
+    checksum.write_text(''.join(hashlib.sha256(body).hexdigest() + '  ' + relative + '\n'
+                                for relative, body in sorted(expected.items())
+                                if body is not None and relative != DIRECTORY_MANIFEST_PATH))
     proof = verify_masterclass(source_root, target)
     return {'repository': REPOSITORY, 'changed_paths': sorted(changed), 'authorities': proof['execution_authorities']}

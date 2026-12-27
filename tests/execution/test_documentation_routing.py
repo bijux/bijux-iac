@@ -95,7 +95,7 @@ class DocumentationRoutingTests(unittest.TestCase):
         (ROOT / "artifacts").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "artifacts") as directory, \
                 patch.object(publication, "ROOT", Path(directory)), \
-                patch.object(publication, "request", return_value={"destination": {
+                patch.object(publication, "request", return_value={"workflow_file": "deploy-docs.yml", "destination": {
                     "repository": "bijux.github.io", "commit": "b" * 40, "path": "/standards/"}}), \
                 patch.dict(os.environ, {"GITHUB_SHA": "c" * 40, "GITHUB_RUN_ID": "12"}), \
                 patch.object(publication.subprocess, "run") as write:

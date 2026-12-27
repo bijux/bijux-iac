@@ -81,11 +81,11 @@ def job_contracts(root: Path = ROOT) -> dict:
                           image="ruby:3.3.12-bookworm" if operation in {"standard", "contracts"} else PLAYWRIGHT_IMAGE)
 
     add("std / input plan", "plan", stage="planning", paths=["artifacts/bijux-docs/input-plan"])
-    add("std / standard", "standard")
-    add("std / contracts", "contracts", args=[0])
+    add("std / standard", "standard", needs=[])
+    add("std / contracts", "contracts", args=[0], needs=[])
     for index in range(1, CONTRACT_PARTITION_COUNT):
-        add(f"std / contracts / partition {index + 1}", "contracts", args=[index])
-    add("policy / canonical review", "policy")
+        add(f"std / contracts / partition {index + 1}", "contracts", args=[index], needs=[])
+    add("policy / canonical review", "policy", needs=[])
     plan = ["std / input plan"]
     for group in catalogue:
         add("std / catalogue " + group, "catalogue", frontend=True, args=[group], needs=plan,
@@ -114,6 +114,9 @@ def job_contracts(root: Path = ROOT) -> dict:
             paths=["artifacts/bijux-docs/frontend-faults/" + engine])
     add("std / frontend public artifact fault controls", "public-faults", frontend=True,
         needs=plan, paths=["artifacts/bijux-docs/frontend-faults/public"])
+    add("std / diagram dependency qualification", "diagram-dependency", frontend=True,
+        needs=plan, paths=["artifacts/website-security/dependencies/renderer",
+                           "artifacts/website-security/dependencies/browser-corpus.json"])
     add("std / navigation", "navigation", stage="qualification", frontend=True,
         paths=["artifacts/bijux-docs/navigation-qualification.json",
                "artifacts/bijux-docs/frontend-faults/qualification.json"])

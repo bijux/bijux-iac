@@ -23,9 +23,11 @@ pipeline. The standard gate independently admits Ruby/Psych before its checksum,
 action-reference, shared-standard and generated-pipeline checks. Frontend jobs,
 including fixture production, run in the same pinned Playwright image.
 
-Jobs requiring Node download exactly 24.21.0 from its fixed `nodejs.org` release
-URL, verify the archive against that release's official HTTPS `SHASUMS256.txt`,
-extract into `artifacts/gitlab/tools/node` and verify the executable's version.
+Frontend jobs use Node 24.21.0 from the source-owned, digest-pinned runtime
+image. The image build verifies the official release archive against its pinned
+SHA-256; each job verifies the image identity, executable fingerprint and version
+and exposes it under `artifacts/gitlab/tools/node`. Contract jobs retain the
+official release download and checksum verification in their Ruby image.
 Catalogue and contract jobs install exactly uv 0.11.17 into their artifact-owned
 virtual environment, using an artifact-owned pip cache. No global pip
 installation or unverified installer script is used. A shared bootstrap helper
@@ -40,7 +42,23 @@ catalogue dependency target. Its `bin` directory leads the contract child's
 PyYAML imported from that owned environment. The runtime receipt records its
 actual path, resolved executable hash and lock hash separately from the system
 Python that launches the harness and from the standalone recipe. Safe archive
-extraction filters remain enabled. All six contract jobs have a 30-minute
+extraction filters remain enabled.
+
+Real OpenAPI validators have a separate environment under
+`artifacts/gitlab/contracts/openapi`, created from the same owned CPython 3.14.4
+recipe. Its complete dependency graph is locked in
+`runtime/openapi-requirements.lock`; installation requires matching SHA256 hashes
+and binary distributions. This leaves the catalogue dependency graph unchanged.
+Bootstrap admits the exact installed distribution set and versions, checks that
+all imported validator modules and package locations belong to that environment,
+and requires both executable entrypoints before exposing them on `PATH` after
+the contract Python directory. The receipt retains the lock hash, package
+versions and locations, resolved interpreter hash, and each validator executable
+path and hash. Missing validators and wrong runtime identities fail bootstrap;
+the real valid/invalid schema Make control remains mandatory under complete
+contract coverage.
+
+All six contract jobs have a 30-minute
 budget; frontend jobs retain the strict 180-second whole-job limit.
 
 The tracked-entrypoint owner also installs the unchanged default renderer lock
@@ -62,6 +80,11 @@ archive digest/URLs and installed tool executable digests are retained there.
 These declarations supplement native job/trace evidence; they do not replace
 provider admission or confer publication permission.
 
+The navigation qualification job checks the existing producer and browser
+evidence with Python and does not bootstrap Node. Its browser, fixture and
+renderer producers still execute with the verified Node runtime. The final
+report retains its own runtime and full acceptance checks.
+
 The contract-test subprocess receives its artifact paths and runtime tools, but
 does not inherit `GITLAB_CI`, `CI_*`, `GITHUB_*` or provider read tokens. Contract
 fixtures establish their own explicit provider identities. The containing job's
@@ -75,8 +98,18 @@ shared shell/Python/JSON validation and theme checks. The five additional
 `std / contracts / partition` jobs run `contract-unit-tests` for their declared
 indices. Every partition discovers the full unittest inventory from the clean
 checkout, assigns cases deterministically through `contracts.py`, and preserves
-discovery order for module and class fixtures. Failed, errored, skipped or
-unexecuted cases prevent coverage qualification.
+discovery order for module and class fixtures. The source-owned six-partition
+layout uses the case timings captured by MR pipeline 3188287324; unknown case
+identifiers and other partition counts use the stable identifier hash. Timing
+hints choose execution owners only: every partition still executes fresh tests,
+and acceptance independently checks the exact disjoint discovered universe.
+Failed, errored, skipped or unexecuted cases prevent coverage qualification.
+
+Each started case also records monotonic elapsed nanoseconds in its existing
+`case_results` entry, including failed and skipped cases. This diagnostic is
+not part of the pass decision or a substitute for fresh execution. Per-case
+time excludes module and class fixture overhead, job setup and runner queueing;
+those costs must be measured separately when balancing partitions.
 
 The source-owned Make command selects `CONTRACT_UNIT_PARTITION` and
 `CONTRACT_UNIT_PARTITION_COUNT=6`. Its `CONTRACT_ARTIFACT_ROOT` is

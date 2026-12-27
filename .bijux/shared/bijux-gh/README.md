@@ -68,10 +68,64 @@ Repositories should not maintain ad hoc variants unless there is a repository-sp
 
 Canonical reusable release helper scripts are provided under `.github/scripts`.
 
-- `wait_for_ci.py`: observes the configured CI workflow once for the release SHA, succeeds for admitted terminal evidence, fails for a terminal rejection, and returns exit code `75` while the run is external and unfinished.
+- `wait_for_ci.py`: observes the configured CI workflow once for an exact release SHA and branch. Its bounded observation and caller contract is described below.
 - `check_workflow_prerequisites.py`: observes required policy and standards workflows once, identifies governed workflows by stable path across display-name changes, ignores malformed or wrong-event runs for the same SHA, fails fast on terminal rejection, and returns exit code `75` while evidence is external and unfinished.
 
 Repository-specific release prepare scripts may still exist in `.github/scripts`, but shared helpers should come from this canonical source.
+
+### CI observation contract
+
+The canonical source is `.github/scripts/wait_for_ci.py`; the shared script is a
+byte-identical distribution copy. The observer requires `GITHUB_TOKEN`,
+`GITHUB_REPOSITORY`, a full lowercase 40-character `TARGET_SHA`, and
+`TARGET_REF_NAME`. A short branch name also requires `GITHUB_REF_TYPE=branch` or
+an exactly matching `GITHUB_REF=refs/heads/<name>`. A fully qualified
+`TARGET_REF_NAME=refs/heads/<name>` establishes branch intent directly. Any
+provided GitHub ref or ref type must agree. Tags and unspecified or ambiguous
+ref identities are non-accepting: the workflow-run API's `head_branch` field
+does not establish exact tag identity, even when a tag and branch share a name
+or commit.
+
+`GH_RELEASE_CI_WORKFLOW_FILE` defaults to `ci.yml` and accepts a workflow
+filename or `.github/workflows/<filename>` path. Workflow identity comes from
+the returned path and workflow ID, independently of the display name; the API's
+optional `@ref` path suffix is supported. Each returned run must independently
+match the requested repository, head repository, SHA, workflow path and push
+event. A different branch cannot substitute for the requested branch.
+
+One observation reads a single page of at most 20 runs. The reported total must
+equal the number of returned rows and fit that bound; larger, incomplete,
+malformed, duplicate or conflicting observations fail closed with exit `1`.
+There is no pagination, polling or sleep. Runs on the requested branch are
+ordered by creation time, then run number, then run ID, all descending. Input
+order and update time cannot select an older run. Run numbers and IDs break
+timestamp ties deterministically.
+
+Before evaluating a completed run, the observer reads its current run detail
+once, allowing at most two API requests. The run identity must agree, and the
+attempt and update time cannot regress. A newer attempt supersedes an older
+success; a conflicting state for the same completed attempt is rejected. Only
+the current completed success returns `0`. Terminal rejection or unavailable
+API evidence returns `1`; a missing matching run or recognized pending state
+returns `75` (`waiting_external`). A later workflow event must invoke the
+observer again. Legacy timeout, polling, lookback, grace and start-time values
+do not create a polling session in this helper.
+
+The observation is not an atomic GitHub snapshot: a run or attempt can start
+after a read. It neither replaces required-check admission nor authorizes
+publication, and it does not alter the independent native or manual publication
+controller. Successful local fixtures do not establish consumer adoption or
+hosted producer success.
+
+The recorded Atlas and Core `makes/gh.mk` callers and GNSS `makes/release.mk`
+caller require `CI_WAIT_STARTED_AT` before invoking this script. The shared
+release workflows do not supply that value; without an external value those
+recipes stop before observation. Make translates helper exit `75` and `1` to
+its own exit `2`, retaining `Error 75` or `Error 1` in stderr. The optional
+observer remains behind the release workflows' existing push-event conditional;
+this contract does not remove that gate or assert that every publication uses
+it. Tests retain exact caller recipe slices with their source revisions and
+blob identities under `tests/ci_observer/fixtures/make-callers/`.
 
 ## `release-pypi.yml` configuration contract
 

@@ -40,7 +40,17 @@ def validate_publication_calls(documents: dict[str, dict], policy: WorkflowExecu
     if not manual and not no_publishers:
         return
     forbidden_entrypoints = PUBLICATION_ENTRYPOINTS if no_publishers else manual
-    forbidden = {f"./.github/workflows/{identity}.yml" for identity in forbidden_entrypoints}
+    # Filename extensions are transport spelling, never a second publisher identity.
+    canonical_names = {f"{identity}.{extension}": identity
+                       for identity in forbidden_entrypoints for extension in ("yml", "yaml")}
+    publisher_names = {f"{identity}.{extension}" for identity in manual for extension in ("yml", "yaml")}
+    declared = set()
+    for path in documents:
+        identity = canonical_names.get(path.rsplit("/", 1)[-1])
+        if identity is not None:
+            if identity in declared:
+                raise ValueError(f"duplicate canonical publication workflow identity: {identity}")
+            declared.add(identity)
     for path, document in documents.items():
         jobs = document.get("jobs")
         if not isinstance(jobs, dict):
@@ -53,11 +63,11 @@ def validate_publication_calls(documents: dict[str, dict], policy: WorkflowExecu
                 raise ValueError(f"{path} caller job {identity} uses must be a workflow reference")
             if isinstance(target, str):
                 reference = target.strip().split("@", 1)[0]
-                if reference in forbidden or reference.rsplit("/", 1)[-1] in {name + ".yml" for name in forbidden_entrypoints}:
+                if reference.rsplit("/", 1)[-1] in canonical_names:
                     raise ValueError(f"{path} job {identity} calls manual-only publication entrypoint {target}")
             controlled = no_publishers or any(entry.get("controller") == "iac" for entry in (policy or {}).get("publication_entrypoints", {}).values())
             basename = path.rsplit("/", 1)[-1]
-            if controlled and external_publisher(job) and basename not in {name + ".yml" for name in manual}:
+            if controlled and external_publisher(job) and basename not in publisher_names:
                 raise ValueError(f"{path} contains a renamed publisher outside canonical manual entrypoints")
 
 

@@ -1,6 +1,7 @@
 """Real accepted provider helpers over small immutable native execution fixtures."""
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
 import importlib.util
@@ -71,6 +72,9 @@ class NativeFixture:
             package = root / 'shared/bijux-gitlab'
             package.mkdir(parents=True)
             (package / 'contracts.py').write_bytes((self.provider_root / 'shared/bijux-gitlab/contracts.py').read_bytes())
+            layout = self.provider_root / 'shared/bijux-gitlab/contract-partition-layout.json'
+            if layout.is_file():
+                (package / layout.name).write_bytes(layout.read_bytes())
             (package / 'pipeline.py').write_text('CONTRACT_PARTITION_COUNT=6\ndef job_contracts(root):\n    return ' + repr(self.contracts) + '\n')
         self.git('add', '--', '.gitignore', '.gitlab-ci.yml', *(['shared'] if self.name == 'bijux-std' else []))
         self.git('commit', '--quiet', '-m', 'test(publication): bind native evidence fixtures')
@@ -165,3 +169,12 @@ class NativeFixture:
             'validation': {'status': 'passed', 'contract_coverage': coverage, 'jobs': {row['name']:
                 {'job_id': row['id'], 'raw_job': copy.deepcopy(row)} for row in self.jobs if row['name'] != self.report}}}
         return {'artifacts/gitlab/acceptance/acceptance.json': acceptance}
+
+
+def workflow_fixture(document, workflow='deploy-docs', extension='yml'):
+    body = json.dumps(document).encode()
+    digest = hashlib.sha1(b'blob ' + str(len(body)).encode() + b'\0' + body).hexdigest()
+    path = '.github/workflows/' + workflow + '.' + extension
+    return ({'truncated': False, 'tree': [{'path': path, 'type': 'blob', 'mode': '100644', 'sha': digest}]},
+            {'type': 'file', 'path': path, 'sha': digest, 'encoding': 'base64',
+             'content': base64.b64encode(body).decode()})

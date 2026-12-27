@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import copy
 import json
 import os
@@ -11,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.execution import publication
+from tests.publication.fixtures import workflow_fixture
 from scripts.github import publication as live_publication
 from scripts.inventory.publication import publisher_declarations, validate_request, validate_publisher, workflow_policy
 from scripts.inventory.repositories import ROOT, load_inventory
@@ -96,7 +96,7 @@ class PublicationBoundaryTests(unittest.TestCase):
         document = {"on": {"workflow_dispatch": {"inputs": {"accepted_commit": {"required": True}}}},
                     "jobs": {"publication_admission": policy.publication.controller_admission_job("deploy-docs")}}
         app = {"id": 12, "owner": {"login": "bijux", "type": "User"}, "permissions": publication.APP_PERMISSIONS}
-        encoded = base64.b64encode(json.dumps(document).encode()).decode()
+        tree, content = workflow_fixture(document)
         from unittest.mock import Mock
         admit = Mock(return_value={"commit": "a" * 40})
         with patch.object(publication, "require_accepted_main"), \
@@ -105,7 +105,7 @@ class PublicationBoundaryTests(unittest.TestCase):
                 patch.object(publication.runpy, "run_path", return_value={"admit": admit, "POLICY": policy}), \
                 patch.dict(os.environ, {"PUBLICATION_CONTROLLER_ACTOR": "bijux-publication[bot]",
                                        "PUBLICATION_APP_ID": "12", "PUBLICATION_CONTROLLER_ACTOR_ID": "123"}), \
-                patch.object(publication, "gh_api_json", side_effect=[app, {"value": "123"}, {"content": encoded},
+                patch.object(publication, "gh_api_json", side_effect=[app, {"value": "123"}, tree, content,
                                                                       {"sha": "a" * 40}]):
             receipt = publication.request("bijux.github.io", "deploy-docs", "a" * 40, "")
             self.assertEqual(receipt["commit"], "a" * 40)
@@ -119,7 +119,7 @@ class PublicationBoundaryTests(unittest.TestCase):
     def test_dispatch_sends_only_immutable_inputs_and_retains_failed_dispatch(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "artifacts") as directory, \
                 patch.object(publication, "ROOT", Path(directory)), \
-                patch.object(publication, "request", return_value={"commit": "a" * 40}), \
+                patch.object(publication, "request", return_value={"commit": "a" * 40, "workflow_file": "release-pypi.yml"}), \
                 patch.dict(os.environ, {"GITHUB_SHA": "b" * 40, "GITHUB_RUN_ID": "12"}), \
                 patch.object(publication.subprocess, "run") as run:
             receipt = publication.dispatch("bijux-canon", "release-pypi", "a" * 40, "v1.2.3")

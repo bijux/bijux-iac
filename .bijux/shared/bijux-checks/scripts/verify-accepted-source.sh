@@ -5,10 +5,22 @@ source_root="${1:?explicit fetched standard checkout is required}"
 expected_sha="${2:?expected full standard SHA is required}"
 expected_origin="${BIJUX_STD_GIT_URL:-https://github.com/bijux/bijux-std.git}"
 [[ "${expected_sha}" =~ ^[a-f0-9]{40}$ ]] || { echo 'ERROR: expected standard SHA must contain 40 lowercase hexadecimal characters' >&2; exit 1; }
+# Refuse aliases before canonicalizing; recognition must not erase source identity.
+source_probe="${source_root%/}"
+while [[ -n "${source_probe}" && "${source_probe}" != / && "${source_probe}" != . ]]; do
+  [[ ! -L "${source_probe}" ]] || { echo 'ERROR: standard source path must not contain a symlink' >&2; exit 1; }
+  source_probe="$(dirname "${source_probe}")"
+done
 source_root="$(cd "${source_root}" && pwd -P)"
 actual_root="$(git -C "${source_root}" rev-parse --show-toplevel)"
 [[ "${actual_root}" == "${source_root}" ]] || { echo 'ERROR: standard authority must be an explicit repository root' >&2; exit 1; }
-actual_origin="$(git -C "${source_root}" remote get-url origin)"
+# Authentication rewrites select transport only; configured identity stays exact.
+configured_origins=()
+while IFS= read -r -d '' configured_origin; do
+  configured_origins+=("${configured_origin}")
+done < <(git -C "${source_root}" config --null --get-all remote.origin.url)
+[[ "${#configured_origins[@]}" -eq 1 ]] || { echo 'ERROR: standard source requires one configured origin' >&2; exit 1; }
+actual_origin="${configured_origins[0]}"
 [[ "${actual_origin}" == "${expected_origin}" ]] || { echo 'ERROR: standard authority origin differs from requested source' >&2; exit 1; }
 if [[ "${BIJUX_STD_ALLOW_LOCAL_SOURCE:-0}" != '1' ]]; then
   case "${actual_origin}" in

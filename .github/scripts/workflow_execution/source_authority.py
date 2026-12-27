@@ -16,6 +16,8 @@ def git(source: Path, *arguments: str) -> str:
 
 
 def admit_source(source: Path, target: Path, repository: str, sha: str, *, candidate: bool = False) -> dict:
+    if any(path.is_symlink() for path in (source, *source.parents)):
+        raise ValueError("workflow source path must not contain a symlink")
     source, target = source.resolve(), target.resolve()
     if source != Path(__file__).resolve().parents[3]:
         raise ValueError("workflow authority must use the explicitly selected source's own verifier")
@@ -37,7 +39,13 @@ def admit_source(source: Path, target: Path, repository: str, sha: str, *, candi
         raise ValueError("accepted workflow source must reside in the owning artifacts cache")
     if source.is_relative_to(target / ".github"):
         raise ValueError("accepted workflow source must not be product managed content")
-    origin = git(source, "remote", "get-url", "origin")
+    # Transport rewriting cannot grant identity or expose authentication material.
+    origins = git(source, "config", "--null", "--get-all", "remote.origin.url").split("\0")
+    if origins[-1:] == [""]:
+        origins.pop()
+    if len(origins) != 1:
+        raise ValueError("accepted workflow source requires one configured origin")
+    origin = origins[0]
     if origin not in OFFICIAL_ORIGINS:
         raise ValueError("accepted workflow source requires the official bijux-std GitHub origin")
     if git(source, "status", "--porcelain", "--untracked-files=all"):

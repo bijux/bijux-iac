@@ -226,6 +226,7 @@ def accepted_review(read, route, sha):
 
 def std_unit_coverage(root, artifact, route, sha, parent, selected, contracts, claimed):
     """Requalify each immutable unit body and compare its complete native envelope."""
+    source_file(root, 'shared/bijux-gitlab/contract-partition-layout.json')
     runner = load(source_file(root, 'shared/bijux-gitlab/contracts.py'), 'unit_coverage')
     pipeline = load(source_file(root, 'shared/bijux-gitlab/pipeline.py'), 'unit_pipeline')
     require(runner.PARTITION_COUNT == pipeline.CONTRACT_PARTITION_COUNT == 6,

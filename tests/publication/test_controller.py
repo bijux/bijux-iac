@@ -20,6 +20,7 @@ ENV = {
 class Client:
     def __init__(self, repository, commit):
         self.repository, self.commit, self.writes = repository, commit, []
+        self.run_id = 84
 
     def read(self, path):
         if path == "users/bijux-publication[bot]":
@@ -38,9 +39,9 @@ class Client:
             return {"variables": []}
         raise AssertionError(path)
 
-    def dispatch(self, workflow, inputs):
+    def dispatch(self, workflow, inputs, filename):
         self.writes.append({"workflow": workflow, "inputs": inputs})
-        return {"workflow_run_id": 84}
+        return {"workflow_run_id": self.run_id}
 
 
 class Dependencies:
@@ -84,7 +85,7 @@ class Dependencies:
 
     def admit(self, root, client, name, workflow, commit, tag, trusted):
         self.legacy.append((name, workflow, commit, tag, trusted))
-        return {"repository": "bijux/" + name, "commit": commit, "workflow": workflow}
+        return {"repository": "bijux/" + name, "commit": commit, "workflow": workflow, "workflow_file": workflow + ".yml"}
 
     def retain(self, receipt):
         self.receipts.append(copy.deepcopy(receipt))
@@ -417,16 +418,17 @@ class NativeRequestTests(unittest.TestCase):
             "std / report",
         ]
 
+        from tests.publication.fixtures import workflow_fixture
+        tree, content = workflow_fixture(workflow, extension="yaml")
+
         class ExplicitClient(Client):
             failed = False
 
             def read(self, path):
+                if "/git/trees/" in path:
+                    return tree
                 if "/contents/.github/workflows/" in path:
-                    return {
-                        "content": base64.b64encode(
-                            json.dumps(workflow).encode()
-                        ).decode()
-                    }
+                    return content
                 if path.endswith("/commits/main"):
                     return {"sha": HUB, "parents": [{"sha": SOURCE}, {"sha": CONTROL}]}
                 if path.endswith("/rules/branches/main"):
@@ -473,6 +475,7 @@ class NativeRequestTests(unittest.TestCase):
             ROOT, client, "bijux.github.io", "deploy-docs", HUB, "", "340710222"
         )
         self.assertEqual(receipt["verification_commit"], CONTROL)
+        self.assertEqual(receipt["workflow_file"], "deploy-docs.yaml")
         client.failed = True
         with self.assertRaisesRegex(ValueError, "checks"):
             module.admit_legacy(
@@ -647,3 +650,32 @@ class NativeRequestTests(unittest.TestCase):
                 http.urls,
                 ["https://api.github.com/repos/bijux/bijux.github.io/commits/main"],
             )
+
+    def test_two_foundation_requests_keep_independent_identity_at_one_hub(self):
+        module = self.module()
+        observed = []
+        for index, name in enumerate(['bijux-std', 'bijux-iac']):
+            deps = Dependencies()
+            deps.controller = lambda _root, _env: {
+                'status': 'admitted', 'commit': CONTROL,
+                'pipeline_id': 11 + index, 'job_id': 21 + index}
+            credential = deps.credential
+
+            def selected_client(*args, **kwargs):
+                client = credential(*args, **kwargs)
+                client.run_id = 84 + index
+                return client
+
+            deps.credential = selected_client
+            receipt = self.run_request(module.Request('dispatch', name, 'deploy-docs', SOURCE,
+                                                      source_pipeline_id=88 + index), deps)
+            self.assertEqual(len(deps.clients), 1)
+            self.assertEqual(deps.clients[0].repository, 'bijux.github.io')
+            self.assertEqual(deps.clients[0].writes,
+                [{'workflow': 'deploy-docs', 'inputs': {'accepted_commit': HUB}}])
+            self.assertEqual(receipt['requested_repository'], name)
+            self.assertEqual(receipt['requested_source']['commit'], SOURCE)
+            self.assertEqual(receipt['destination']['commit'], HUB)
+            self.assertEqual(receipt['status'], 'dispatched')
+            observed.append((name, receipt['controller']['job_id'], receipt['dispatch']['workflow_run_id']))
+        self.assertEqual(observed, [('bijux-std', 21, 84), ('bijux-iac', 22, 85)])
