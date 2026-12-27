@@ -9,6 +9,9 @@ ADMISSIONS = {'bijux/bijux-iac':(1223469411,'foundation-validation-only'),
 DUTIES = {'contracts':'iac / contracts', 'terraform-format':'iac / terraform format',
           'terraform-validate':'iac / terraform validation', 'standards':'iac / pinned standards',
           'plan':'iac / plan'}
+COMMANDS={'contracts':[['make','contract-tests']], 'terraform-format':[['make','terraform-format-check']],
+          'terraform-validate':[['make','terraform-validate']], 'standards':[['make','bijux-std-checks']],
+          'plan':[['python3','-B','-m','scripts.execution.application','plan']]}
 GOVERNANCE = 'iac / governance'
 SIGNER = 'iac / origin / execution origin'
 OWNERS = {name:{'frontend':False,'timeout_seconds':1200} for name in [*DUTIES.values(),GOVERNANCE]}
