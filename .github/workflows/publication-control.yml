@@ -50,7 +50,7 @@ jobs:
       with:
         ruby-version: 3.3.12
     - name: Require maintained proof verifier
-      run: gh --version | head -1 | grep -F 'gh version 2.107.0 '
+      run: python3 -B -m scripts.publication.runtime --github-hosted
     - name: Execute the selected operation through the exclusive controller
       env:
         BIJUX_PUBLICATION_APP_ID: "${{ vars.BIJUX_PUBLICATION_APP_ID }}"

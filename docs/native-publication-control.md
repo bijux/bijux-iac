@@ -83,6 +83,21 @@ qualification or candidate metadata cannot supply production trust. Std's 85-job
 family cannot replace IaC's separately qualified five-duty validation, and manual
 controller execution does not invent an infrastructure validation event.
 
+The canonical contracts gate and protected GitLab controller use the same
+immutable MCR image and accepted Std runtime lock. The owning bootstrap verifies
+the complete system package inventory, exact tools and portable Ruby library tree;
+Ruby 3.3.12 provides the structural YAML parser. The additional IaC-owned
+`configs/publication/gh-runtime.json` pins official GitHub CLI 2.107.0 archives and
+executable digests for Linux amd64 and macOS arm64. Archive hashes pass before
+parsing, executable hashes pass before execution, and reuse rechecks supply,
+receipt and runtime version. Missing offline supply and corrupt caches refuse.
+Preserve poisoned bytes and receipts, then restore the reviewed archive into a
+fresh artifact tree; an ambient CLI or changed version is not a recovery path.
+Updating these identities requires vendor release/checksum comparison, reviewed
+source and fresh native compatibility checks. The GitHub controller uses the same
+CLI acquisition with its pinned Ruby setup. No clean vulnerability-audit claim or
+additional publication authority follows from consuming this runtime.
+
 Foundation documentation continues to route to Hub: `/standards/` for Std and
 `/infrastructure/` for IaC. The controller selects and binds the Hub destination
 commit separately from the requested foundation commit. Hub's unchanged

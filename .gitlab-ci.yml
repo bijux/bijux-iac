@@ -73,8 +73,24 @@ default:
 
 contracts:
   stage: validation
+  image: mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+  before_script:
+    - mkdir -p artifacts/runtime artifacts/gitlab
+    - export TMPDIR="$CI_PROJECT_DIR/artifacts/runtime"
+    - python3 -B -m scripts.publication.runtime
+    - . artifacts/publication/runtime/env.sh
+    - python3 -B -m scripts.execution.gitlab_validation context
   script:
     - make contract-tests
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - artifacts/gitlab/
+      - artifacts/publication/runtime/linux_amd64/installation.json
+      - artifacts/publication/runtime/compatibility.json
+      - artifacts/ci/runtime/installed.json
+      - artifacts/ci/runtime/package-inventories.json
 
 terraform-format:
   stage: validation

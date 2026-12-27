@@ -93,7 +93,8 @@ class PublicationPipelineTests(unittest.TestCase):
         physical = {name: value for name, value in pipeline.items() if isinstance(value, dict) and 'script' in value}
         self.assertEqual(set(physical), {'publication / control'})
         job = physical['publication / control']
-        self.assertEqual(job['image'], 'python:3.13.18-slim-bookworm')
+        from scripts.publication.runtime import BASE_IMAGE
+        self.assertEqual(job['image'], BASE_IMAGE)
         self.assertEqual(job['environment'], {'name': 'publication-control', 'action': 'prepare'})
         self.assertEqual(job['resource_group'], 'publication-control')
         self.assertIs(job['interruptible'], False)
@@ -109,8 +110,8 @@ class PublicationPipelineTests(unittest.TestCase):
         self.assertEqual(job['artifacts'], {'when': 'always', 'expire_in': '1 year',
                                           'paths': ['artifacts/publication/control/']})
         bootstrap = '\n'.join(job['before_script'])
-        for package in ('ca-certificates', 'git', 'openssl', 'ruby'):
-            self.assertIn(package, bootstrap)
+        self.assertIn('scripts.publication.runtime', bootstrap)
+        self.assertIn('. artifacts/publication/runtime/env.sh', bootstrap)
         self.assertEqual(pipeline['variables'], {name: '$[[ inputs.' + name + ' ]]' for name in REQUEST_FIELDS})
         rule = pipeline['workflow']['rules'][0]['if']
         for predicate in ('$CI_PIPELINE_SOURCE == "parent_pipeline"', '$CI_PROJECT_ID == "88949971"',
