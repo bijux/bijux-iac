@@ -37,8 +37,9 @@ Application remains a separate explicit manual operation on protected accepted
 main. A preflight is never an application receipt. GitHub operations are not
 atomic: a failure retains completed and outstanding operations and the final
 audit. Retrying requires rereading live state and creating a new plan; there
-is no automatic rollback or transactional success claim. A retry also requires
-a new reviewed decision.
+is no automatic rollback or transactional success claim. An unexpired reviewed
+decision may be reused only when the fresh plan has identical semantics. Expiry
+or material changes require a new reviewed decision.
 
 Every complete receipt state is retained in `artifacts/governance/receipt-history/`
 under the SHA256 of its exact bytes. Publishing `receipt.json` uses a flushed

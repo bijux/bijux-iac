@@ -281,7 +281,9 @@ read-only PR plan cannot prove this preservation. Plans must preserve protection
 outside the four authored rule types and their authored parameters. Binary Terraform
 plans and full plan JSON can contain credentials and are never uploaded. The
 fresh API plan remains on the same runner for apply; retries reconstruct live
-state and require a new preflight and reviewed decision. Receipts without
+state and require a new preflight. An unexpired reviewed decision may be reused
+only when the fresh plan has identical semantics; expiry or material changes
+require a new reviewed decision. Receipts without
 complete ruleset before-images are not application-ready. Partial failure is recorded and audited without rollback.
 The comparisons narrow the concurrency window; GitHub writes are not atomic and
 no transactional rollback is promised. Do not place tokens in inventory, shell
