@@ -13,6 +13,7 @@ from scripts.inventory.roles import github_development_inventory
 from scripts.inventory.workflows import merged_workflow_execution
 from scripts.io.json import strict_json
 from scripts.inventory.authority import GITHUB_IDENTITIES
+from scripts.github.identity import require_repository_identity
 
 PR_ONLY_CHECKS = {"policy / pr approval"}
 MAX_CHECK_PAGES = 10
@@ -85,7 +86,7 @@ class CheckObservation:
 
 
 def check_runs(repository: str, commit: str) -> list[dict]:
-    if repository not in GITHUB_IDENTITIES or not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
+    if not isinstance(repository, str) or repository not in GITHUB_IDENTITIES or not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('check observation requires an exact declared repository and commit')
     observation = CheckObservation(repository, commit)
     before = observation.snapshot()
@@ -126,6 +127,7 @@ def accepted_merge(repository: str, main: dict, prs: list[dict]) -> dict:
         raise ValueError("accepted verification requires an exact ancestry-preserving main merge")
     if not isinstance(pr.get("user"), dict) or not isinstance(pr["user"].get("login"), str):
         raise ValueError("accepted pull request must identify its original author")
+    require_repository_identity(repository, pr['base']['repo'])
     if (pr["user"]["login"] == "dependabot[bot]"
             or (pr["user"]["login"] == "github-actions[bot]"
                 and pr["head"].get("ref") == "automation/dependency-lock-refresh")):
@@ -155,6 +157,8 @@ def producer_evidence(inventory: dict) -> dict:
         observation = {"repository": name, "checks": [], "errors": []}
         receipt["repositories"].append(observation)
         try:
+            identity = require_repository_identity(name, gh_api_json(f'repos/bijux/{name}'))
+            observation['repository_identity'] = identity
             main_commit = gh_api_json(f"repos/bijux/{name}/commits/main")
             commit = main_commit["sha"]
             if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
@@ -190,6 +194,7 @@ def producer_evidence(inventory: dict) -> dict:
             current = gh_api_json(f"repos/bijux/{name}/commits/main")
             if not isinstance(current, dict) or current.get("sha") != commit:
                 raise ValueError("main changed while accepted verification evidence was collected")
+            require_repository_identity(name, gh_api_json(f'repos/bijux/{name}'))
         except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
             observation["errors"].append(f"producer discovery unavailable: {error}")
         receipt["errors"].extend(f"{name}: {error}" for error in observation["errors"])

@@ -6,6 +6,7 @@ import subprocess
 from scripts.inventory.roles import github_development_inventory
 from scripts.inventory.repositories import validated_inventory, merged_repository_settings
 from scripts.github.api import gh_api_json, list_rulesets
+from scripts.github.identity import require_repository_identity
 
 RULESET_NAME = "main-branch-protection"
 STATUS_APP_ID = 15368
@@ -88,10 +89,7 @@ def audit(inventory: dict) -> list[str]:
         name = repository["name"]
         try:
             live = gh_api_json(f"repos/bijux/{name}")
-            if not isinstance(live, dict):
-                raise ValueError("malformed repository response")
-            if live.get("default_branch") != "main":
-                mismatches.append(f"{name}: default branch must be main")
+            require_repository_identity(name, live)
             mismatches.extend(compare_settings(name, merged_repository_settings(inventory, repository), live))
         except (ValueError, subprocess.CalledProcessError) as error:
             mismatches.append(f"{name}: repository audit unavailable: {error}")

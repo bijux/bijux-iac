@@ -11,6 +11,7 @@ from scripts.inventory.repositories import load_inventory
 
 MAIN = "a" * 40
 PR = "b" * 40
+REPOSITORY = {"id": 1200062971, "full_name": "bijux/bijux-canon", "default_branch": "main"}
 
 
 def run(context: str, commit: str = MAIN, *, identity: int = 1, conclusion: str = "success", app: int = 15368) -> dict:
@@ -28,8 +29,8 @@ class AcceptedProducerTests(unittest.TestCase):
 
     def evidence(self, main_runs, pr_runs=(), prs=None):
         if prs is None:
-            prs = [{"number": 1, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": {"full_name": "bijux/bijux-canon"}}, "state": "closed", "user": {"login": "bijux"}}]
-        with patch.object(checks, "gh_api_json", side_effect=[{"sha": MAIN, "parents": [{"sha": "d" * 40}, {"sha": PR}]}, prs, {"sha": MAIN}]), \
+            prs = [{"number": 1, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": dict(REPOSITORY)}, "state": "closed", "user": {"login": "bijux"}}]
+        with patch.object(checks, "gh_api_json", side_effect=[dict(REPOSITORY), {"sha": MAIN, "parents": [{"sha": "d" * 40}, {"sha": PR}]}, prs, {"sha": MAIN}, dict(REPOSITORY)]), \
                 patch.object(checks, "check_runs", side_effect=[main_runs, list(pr_runs)]):
             return checks.producer_evidence(self.inventory)
 
@@ -68,7 +69,7 @@ class AcceptedProducerTests(unittest.TestCase):
 
     def test_unrelated_merge_cannot_replace_the_current_main_pr(self):
         older = {"number": 1, "merged_at": "2026-10-09T12:00:00Z", "head": {"sha": "c" * 40}, "merge_commit_sha": "e" * 40}
-        newer = {"number": 2, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": {"full_name": "bijux/bijux-canon"}}, "state": "closed", "user": {"login": "bijux"}}
+        newer = {"number": 2, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": dict(REPOSITORY)}, "state": "closed", "user": {"login": "bijux"}}
         receipt = self.evidence([run(context) for context in self.contexts], [run("policy / pr approval", PR)], [older, newer])
         self.assertEqual(receipt["repositories"][0]["accepted_pr"]["number"], 2)
         self.assertFalse(receipt["errors"])

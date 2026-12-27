@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from scripts.inventory.repositories import ROOT, load_inventory, merged_repository_settings
+from scripts.inventory.authority import GITHUB_IDENTITIES
 
 
 class ApplicationBoundaryTests(unittest.TestCase):
@@ -223,6 +224,7 @@ class ApplicationBoundaryTests(unittest.TestCase):
             if repository["name"] in {"bijux-iac", "bijux-std"}:
                 continue
             responses.append({**merged_repository_settings(inventory, repository),
+                              "id": GITHUB_IDENTITIES[repository["name"]],
                               "full_name": "bijux/" + repository["name"], "default_branch": "main"})
         responses[-1] = {"message": "denied"}
         with patch("scripts.execution.application.gh_api_json", side_effect=responses), \
@@ -237,7 +239,7 @@ class ApplicationBoundaryTests(unittest.TestCase):
         inventory = load_inventory()
         def response(path):
             name = path.rsplit("/", 1)[1]
-            return {"full_name": "bijux/" + name, "default_branch": "main", "visibility": "public"}
+            return {"id": GITHUB_IDENTITIES[name], "full_name": "bijux/" + name, "default_branch": "main", "visibility": "public"}
         with patch("scripts.execution.application.gh_api_json", side_effect=response):
             plan = settings_plan(inventory, require_complete=False)
             self.assertIn("allow_merge_commit", plan["bijux-canon"]["unavailable_to_reader"])

@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.inventory.repositories import load_inventory, merged_repository_settings
+from scripts.inventory.authority import GITHUB_IDENTITIES
 
 MIRRORS = {"bijux-std", "bijux-iac"}
 
@@ -47,6 +48,7 @@ class AuthorityRoleTests(unittest.TestCase):
         def read(endpoint):
             name = endpoint.rsplit("/", 1)[1]
             return {
+                "id": GITHUB_IDENTITIES[name],
                 "full_name": "bijux/" + name,
                 "default_branch": "main",
                 **merged_repository_settings(inventory, {"settings": {}}),

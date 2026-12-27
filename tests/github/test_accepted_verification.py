@@ -11,6 +11,7 @@ from scripts.inventory.workflows import merged_workflow_execution
 
 MAIN = 'a' * 40
 HEAD = 'b' * 40
+REPOSITORY = {'id': 1200062971, 'full_name': 'bijux/bijux-canon', 'default_branch': 'main'}
 
 
 class AcceptedVerificationTests(unittest.TestCase):
@@ -21,7 +22,7 @@ class AcceptedVerificationTests(unittest.TestCase):
         self.contexts = self.repository['governance']['branch_protection']['required_status_checks']
         self.main = {'sha': MAIN, 'parents': [{'sha': 'c' * 40}, {'sha': HEAD}]}
         self.pr = {'number': 31, 'state': 'closed', 'merged_at': '2026-10-11T12:00:00Z',
-                   'merge_commit_sha': MAIN, 'head': {'sha': HEAD}, 'base': {'ref': 'main', 'sha': 'c' * 40, 'repo': {'full_name': 'bijux/bijux-canon'}},
+                   'merge_commit_sha': MAIN, 'head': {'sha': HEAD}, 'base': {'ref': 'main', 'sha': 'c' * 40, 'repo': dict(REPOSITORY)},
                    'user': {'login': 'bijux'}}
         self.policy = merged_workflow_execution(self.inventory, self.repository)
         self.runs = [{'id': number, 'head_sha': HEAD, 'name': context,
@@ -32,8 +33,8 @@ class AcceptedVerificationTests(unittest.TestCase):
         manifest = {'repositories': [{'name': 'bijux-canon', 'workflow_execution_policy':
                                       self.policy if policy is None else policy}]}
         encoded = base64.b64encode(json.dumps(manifest).encode()).decode()
-        with patch.object(checks, 'gh_api_json', side_effect=[self.main if main is None else main,
-                           [self.pr] if prs is None else prs, {'encoding': 'base64', 'content': encoded}, {'sha': MAIN} if current is None else current]), \
+        with patch.object(checks, 'gh_api_json', side_effect=[dict(REPOSITORY), self.main if main is None else main,
+                           [self.pr] if prs is None else prs, {'encoding': 'base64', 'content': encoded}, {'sha': MAIN} if current is None else current, dict(REPOSITORY)]), \
                 patch.object(checks, 'check_runs', return_value=self.runs if runs is None else runs) as observed:
             receipt = checks.producer_evidence(self.inventory)
         return receipt, observed
@@ -112,7 +113,7 @@ class AcceptedVerificationTests(unittest.TestCase):
                 self.assertEqual(len(receipt['errors']), 1)
 
     def test_wrong_repository_and_changed_base_cannot_establish_accepted_source(self):
-        for change in ({'sha': 'd' * 40}, {'repo': {'full_name': 'foreign/repository'}},
+        for change in ({'sha': 'd' * 40}, {'repo': {**REPOSITORY, 'full_name': 'foreign/repository'}},
                        {'repo': None}, {'ref': 'other'}):
             pr = copy.deepcopy(self.pr)
             pr['base'].update(change)
