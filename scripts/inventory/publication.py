@@ -9,6 +9,20 @@ import runpy
 from scripts.inventory.repositories import ROOT, FAMILY_REPOSITORIES
 
 WORKFLOWS = {"deploy-docs", "release-github", "release-ghcr", "release-crates", "release-pypi", "release-npm"}
+VERSION_COMPONENT = r"(?:0|[1-9][0-9]*)"
+PRERELEASE_IDENTIFIER = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+RELEASE_TAG = re.compile(
+    rf"v{VERSION_COMPONENT}\.{VERSION_COMPONENT}\.{VERSION_COMPONENT}"
+    rf"(?:-{PRERELEASE_IDENTIFIER}(?:\.{PRERELEASE_IDENTIFIER})*)?"
+)
+
+
+def publisher_inputs(workflow: str) -> set[str]:
+    if workflow not in WORKFLOWS:
+        raise ValueError("unknown publisher workflow")
+    return ({"accepted_commit"}
+            | ({"release_tag"} if workflow != "deploy-docs" else set())
+            | ({"candidate_run_id"} if workflow == "release-npm" else set()))
 
 
 def workflow_policy():
@@ -42,6 +56,12 @@ def publisher_declarations(inventory: dict) -> dict:
 
 
 def validate_request(inventory: dict, repository: str, workflow: str, commit: str, tag: str, *, require_published: bool = True, candidate_run: str = "") -> None:
+    if not isinstance(candidate_run, str) or candidate_run and workflow != "release-npm":
+        raise ValueError("candidate run is accepted only by the npm publisher")
+    if candidate_run and not re.fullmatch(r"[1-9][0-9]{0,19}", candidate_run):
+        raise ValueError("candidate run must be a bounded positive ASCII identity")
+    if not all(isinstance(value, str) for value in (repository, workflow, commit, tag)):
+        raise ValueError("publication request fields must be strings")
     declarations = publisher_declarations(inventory)
     if repository not in declarations or workflow not in declarations[repository] or not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("publication requires an applicable family publisher and immutable commit")
@@ -57,7 +77,7 @@ def validate_request(inventory: dict, repository: str, workflow: str, commit: st
     if workflow == "deploy-docs":
         if tag:
             raise ValueError("documentation publication does not accept a release tag")
-    elif not re.fullmatch(r"v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", tag):
+    elif len(tag) > 128 or not RELEASE_TAG.fullmatch(tag):
         raise ValueError("release publication requires an explicit version tag")
 
 
@@ -86,6 +106,12 @@ def validate_publisher(policy, workflow: str, document: dict) -> None:
         raise ValueError("publisher must require its release tag")
     if workflow == "release-npm" and (not isinstance(inputs.get("candidate_run_id"), dict) or inputs["candidate_run_id"].get("required") is not True or inputs["candidate_run_id"].get("type") != "string"):
         raise ValueError("npm publisher must require its exact candidate workflow run")
+    if set(inputs) != publisher_inputs(workflow):
+        raise ValueError("publisher inputs must match its exact workflow contract")
+    for name, declaration in inputs.items():
+        if (not isinstance(declaration, dict) or declaration.get("required") is not True
+                or declaration.get("type", "string") != "string"):
+            raise ValueError(f"publisher input {name} must be a required string")
     jobs = document.get("jobs")
     if not isinstance(jobs, dict) or not all(isinstance(job, dict) for job in jobs.values()):
         raise ValueError("publisher jobs must be objects")

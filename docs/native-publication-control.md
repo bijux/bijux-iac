@@ -52,6 +52,21 @@ same environment-variable names for the controller.
 | `PUBLICATION_TARGET_CANDIDATE_RUN` | Existing npm candidate run identity when that capability is enabled; otherwise empty |
 | `PUBLICATION_TARGET_PIPELINE_ID` | Required positive native source pipeline ID for Std/IaC; empty for legacy sources |
 
+Each publisher exposes exactly its applicable required string inputs:
+`accepted_commit` for documentation; `accepted_commit` and `release_tag` for
+releases; npm additionally requires `candidate_run_id`. Extra fields and
+case-ambiguous aliases refuse. Candidate run IDs are positive ASCII integers of
+at most twenty digits and are irrelevant to every other publisher.
+
+Release tags use `vMAJOR.MINOR.PATCH` with an optional SemVer prerelease suffix.
+Numeric components and numeric prerelease identifiers have no leading zeros;
+identifiers use ASCII letters, digits and hyphens separated by single dots.
+The tag is at most 128 characters. Build metadata is refused because different
+registry version/tag normalizations can collapse distinct requests. The exact
+tag must still resolve to the accepted source; backend package metadata and
+publisher-specific compatibility checks remain mandatory. This grammar does not
+assert that every prerelease spelling is accepted by every package registry.
+
 Planned npm capability remains disabled until its existing accepted enablement
 contract permits it. Credential verification retains existing delivery-state
 exceptions but does not prove dispatch write permission. Preflight qualifies the
