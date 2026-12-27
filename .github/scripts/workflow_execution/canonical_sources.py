@@ -105,6 +105,13 @@ def capture_sources(source_root: Path) -> dict[str, bytes]:
                   "shared/bijux-checks/scripts/verify-accepted-source.sh",
                   "shared/bijux-gh/rulesets/main-branch-protection.json",
                   "shared/bijux-gh/required-status-checks.md"})
+    paths.update({'shared/bijux-checks/bijux-std-checks.yml', 'shared/bijux-checks/update-bijux-std.sh'})
+    paths.update(path.relative_to(source_root).as_posix()
+                 for path in (source_root / 'shared/bijux-ci').rglob('*')
+                 if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc')
+    for directory in ('shared/bijux-gh/policy','shared/bijux-gh/ci'):
+        paths.update(path.relative_to(source_root).as_posix() for path in (source_root / directory).rglob('*')
+                     if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc')
     inputs = {relative: read_owned(source_root, relative) for relative in sorted(paths)}
     record = {"schema": 1, "inputs": {relative: hashlib.sha256(body).hexdigest()
                                        for relative, body in inputs.items()},

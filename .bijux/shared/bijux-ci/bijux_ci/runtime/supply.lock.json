@@ -1,0 +1,261 @@
+{
+  "schema_version": 1,
+  "platform": "linux/amd64",
+  "base_image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d",
+  "base_packages_sha256": "b0225001266f91a7d18677f5ae942595cea0ac030e3923cfdab0ee0b44a1f56a",
+  "snapshot": "20261226T000000Z",
+  "packages": [
+    {
+      "file": "ca-certificates_20261130ubuntu0.24.04.1_all.deb",
+      "size": 131432,
+      "sha256": "6feae1120bdccd6ed2c8895b965f83868e6d9bbe02ea95a37c1546ac86608364",
+      "identity": {
+        "Package": "ca-certificates",
+        "Version": "20261130ubuntu0.24.04.1",
+        "Architecture": "all"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.24.04.1_all.deb"
+    },
+    {
+      "file": "jq_1.7.1-3ubuntu0.24.04.4_amd64.deb",
+      "size": 65786,
+      "sha256": "afa803034086dfc969acde018c61c1962e01d699be180bb15a1c9bf01348a190",
+      "identity": {
+        "Package": "jq",
+        "Version": "1.7.1-3ubuntu0.24.04.4",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/j/jq/jq_1.7.1-3ubuntu0.24.04.4_amd64.deb"
+    },
+    {
+      "file": "libexpat1_2.6.1-2ubuntu0.10_amd64.deb",
+      "size": 103752,
+      "sha256": "e059cb8b504046e381a472dbe5ae781c940f9cd0f2f958dfd819490b5e6ca942",
+      "identity": {
+        "Package": "libexpat1",
+        "Version": "2.6.1-2ubuntu0.10",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.10_amd64.deb"
+    },
+    {
+      "file": "libjq1_1.7.1-3ubuntu0.24.04.4_amd64.deb",
+      "size": 144432,
+      "sha256": "12ac7f0f3e8bc0a284c4be21d6f7f1e69e06f998e1988119a7c03262ae561be6",
+      "identity": {
+        "Package": "libjq1",
+        "Version": "1.7.1-3ubuntu0.24.04.4",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/j/jq/libjq1_1.7.1-3ubuntu0.24.04.4_amd64.deb"
+    },
+    {
+      "file": "liblzma5_5.6.1+really5.4.5-1ubuntu0.4_amd64.deb",
+      "size": 127704,
+      "sha256": "5bcf5da2339331e21d3f42a831e82c61c54c6b2f29804010e8d59abd0ae52167",
+      "identity": {
+        "Package": "liblzma5",
+        "Version": "5.6.1+really5.4.5-1ubuntu0.4",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/x/xz-utils/liblzma5_5.6.1%2breally5.4.5-1ubuntu0.4_amd64.deb"
+    },
+    {
+      "file": "libonig5_6.9.9-1build1_amd64.deb",
+      "size": 172336,
+      "sha256": "605f42287d2bcb6c84f5a02377c7cd777090c5e857259a4030a571989f19dde2",
+      "identity": {
+        "Package": "libonig5",
+        "Version": "6.9.9-1build1",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/libo/libonig/libonig5_6.9.9-1build1_amd64.deb"
+    },
+    {
+      "file": "libpython3.12-minimal_3.12.3-1ubuntu0.19_amd64.deb",
+      "size": 845298,
+      "sha256": "f2dbc60ff8cbc3a6b956c0b2f5c43cc5138294e3859ad435dd926bb2064b0a2f",
+      "identity": {
+        "Package": "libpython3.12-minimal",
+        "Version": "3.12.3-1ubuntu0.19",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/p/python3.12/libpython3.12-minimal_3.12.3-1ubuntu0.19_amd64.deb"
+    },
+    {
+      "file": "libpython3.12-stdlib_3.12.3-1ubuntu0.19_amd64.deb",
+      "size": 2072858,
+      "sha256": "0c5aba8692e8c0367f0a9fa3ac47715771f078e6c82e4da1e8813fa4968958f4",
+      "identity": {
+        "Package": "libpython3.12-stdlib",
+        "Version": "3.12.3-1ubuntu0.19",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/p/python3.12/libpython3.12-stdlib_3.12.3-1ubuntu0.19_amd64.deb"
+    },
+    {
+      "file": "libyaml-0-2_0.2.5-1build1_amd64.deb",
+      "size": 51492,
+      "sha256": "f5271b120d936dcc7ddf17b9e718df41d55386a6075555d0c634925eaef0b2ac",
+      "identity": {
+        "Package": "libyaml-0-2",
+        "Version": "0.2.5-1build1",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/liby/libyaml/libyaml-0-2_0.2.5-1build1_amd64.deb"
+    },
+    {
+      "file": "make_4.3-4.1build2_amd64.deb",
+      "size": 179752,
+      "sha256": "1fe6a815b56c7b6e9ce4086a363f09444bbd0a0d30e230c453d0b78e44b57a99",
+      "identity": {
+        "Package": "make",
+        "Version": "4.3-4.1build2",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/m/make-dfsg/make_4.3-4.1build2_amd64.deb"
+    },
+    {
+      "file": "python3-pip-whl_24.0+dfsg-1ubuntu1.3_all.deb",
+      "size": 1706638,
+      "sha256": "4b7c50db8f261b208c1d9cde8db148c1f682cc516957b986ada5088cfcee1359",
+      "identity": {
+        "Package": "python3-pip-whl",
+        "Version": "24.0+dfsg-1ubuntu1.3",
+        "Architecture": "all"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/p/python-pip/python3-pip-whl_24.0%2bdfsg-1ubuntu1.3_all.deb"
+    },
+    {
+      "file": "python3-setuptools-whl_68.1.2-2ubuntu1.3_all.deb",
+      "size": 717118,
+      "sha256": "c4b2912515968660c23a77de762926e28d603cd3bbf3ed5e430eda2b26c58719",
+      "identity": {
+        "Package": "python3-setuptools-whl",
+        "Version": "68.1.2-2ubuntu1.3",
+        "Architecture": "all"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/s/setuptools/python3-setuptools-whl_68.1.2-2ubuntu1.3_all.deb"
+    },
+    {
+      "file": "python3-venv_3.12.3-0ubuntu2.1_amd64.deb",
+      "size": 1032,
+      "sha256": "16d50387b7656796b79e2c059d06774dfe9fe3f42808d8d50b332ceb780f508a",
+      "identity": {
+        "Package": "python3-venv",
+        "Version": "3.12.3-0ubuntu2.1",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/p/python3-defaults/python3-venv_3.12.3-0ubuntu2.1_amd64.deb"
+    },
+    {
+      "file": "python3-yaml_6.0.1-2build2_amd64.deb",
+      "size": 122568,
+      "sha256": "315e59500af855f23ee4e95525b99009bd798c4d2658af8eb4b2d66a8a91ec23",
+      "identity": {
+        "Package": "python3-yaml",
+        "Version": "6.0.1-2build2",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/p/pyyaml/python3-yaml_6.0.1-2build2_amd64.deb"
+    },
+    {
+      "file": "python3.12-minimal_3.12.3-1ubuntu0.19_amd64.deb",
+      "size": 2333698,
+      "sha256": "88a2a37ce8d1d0bbf3a55728ece8c93b79542b9cbcac267a5431d766075498cd",
+      "identity": {
+        "Package": "python3.12-minimal",
+        "Version": "3.12.3-1ubuntu0.19",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/p/python3.12/python3.12-minimal_3.12.3-1ubuntu0.19_amd64.deb"
+    },
+    {
+      "file": "python3.12-venv_3.12.3-1ubuntu0.19_amd64.deb",
+      "size": 5680,
+      "sha256": "e3cf0c8d7cbe500cdf031fdd935c4e37ea560136f732d5546760c1403c365de6",
+      "identity": {
+        "Package": "python3.12-venv",
+        "Version": "3.12.3-1ubuntu0.19",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/p/python3.12/python3.12-venv_3.12.3-1ubuntu0.19_amd64.deb"
+    },
+    {
+      "file": "python3.12_3.12.3-1ubuntu0.19_amd64.deb",
+      "size": 650714,
+      "sha256": "c24a9c2ad1185acaaec0850920d8c99c15180bda1d61c7f70144c3533060e5a4",
+      "identity": {
+        "Package": "python3.12",
+        "Version": "3.12.3-1ubuntu0.19",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/p/python3.12/python3.12_3.12.3-1ubuntu0.19_amd64.deb"
+    },
+    {
+      "file": "shellcheck_0.9.0-1_amd64.deb",
+      "size": 2845342,
+      "sha256": "eadf78f4dfcb1a271f47a9be5e38d124dffe9d4fea74956fab34e8c3e322a854",
+      "identity": {
+        "Package": "shellcheck",
+        "Version": "0.9.0-1",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/s/shellcheck/shellcheck_0.9.0-1_amd64.deb"
+    },
+    {
+      "file": "xz-utils_5.6.1+really5.4.5-1ubuntu0.4_amd64.deb",
+      "size": 267426,
+      "sha256": "18ef3c30308990626cfbda8b6336ef6ef5a412d1991bdad0cdaa226fd2041ffe",
+      "identity": {
+        "Package": "xz-utils",
+        "Version": "5.6.1+really5.4.5-1ubuntu0.4",
+        "Architecture": "amd64"
+      },
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/main/x/xz-utils/xz-utils_5.6.1%2breally5.4.5-1ubuntu0.4_amd64.deb"
+    }
+  ],
+  "tools": {
+    "node": {
+      "version": "24.21.0",
+      "url": "https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz",
+      "sha256": "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6",
+      "file": "node.tar.xz",
+      "executable": "node-v24.21.0-linux-x64/bin/node",
+      "executable_sha256": "7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c"
+    },
+    "uv": {
+      "version": "0.11.17",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.11.17/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "0017ccecaeb4d431d7f93b583ebff0c5c38e00eb734fcf13d05f72ca419125fe",
+      "file": "uv.tar.gz",
+      "executable": "uv-x86_64-unknown-linux-gnu/uv",
+      "executable_sha256": "8ac91b3913a96c6d98d65b2fc6996064c85d0dc42a626977d337046be796c75d"
+    },
+    "ruby": {
+      "version": "3.3.12",
+      "url": "https://github.com/ruby/ruby-builder/releases/download/ruby-3.3.12/ruby-3.3.12-ubuntu-24.04-x64.tar.gz",
+      "sha256": "3fa2d6242e105a65f694fae86e9f68d9617c827fc14d1fcf611035b9ae2cbdb8",
+      "file": "ruby.tar.gz",
+      "executable": "x64/bin/ruby",
+      "executable_sha256": "5705533003a8ca00e6359e2430ddf7a1737eb439983e1e1a4236d0396ec8771e",
+      "tree_sha256": "6510c47760151410c73f43c381859e0cb7af64e84fab59adaf91982a4704a800",
+      "library_paths": [
+        "x64/lib"
+      ],
+      "ruby_paths": [
+        "x64/lib/ruby/3.3.0",
+        "x64/lib/ruby/3.3.0/x86_64-linux"
+      ]
+    },
+    "python": {
+      "version": "3.14.4",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260414/cpython-3.14.4%2B20260414-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "fe9a9c32d13870af632cbac3dfc7528ae53597e94472aa4c7d6a42e8166136cd",
+      "file": "python.tar.gz",
+      "executable": "python/bin/python3.14",
+      "executable_sha256": "4e7a6eebdb5bc100c59217d6ee085d04244495113e347e77af4d589b679f63ce"
+    }
+  },
+  "installed_packages_sha256": "97036f0eb9723a88bc1ec31118b5c88aa12ac0a870561c6f4ccbccfd7d02cfad"
+}

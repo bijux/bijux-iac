@@ -63,13 +63,18 @@ BIJUX_STD_CAPABILITIES="docs rust" make bijux-std-checks
 
 Available capabilities are declared in `bijux-std-checks.yml`:
 
-- `common`: shared checks, GitHub governance, and language-neutral Make modules.
+- `common`: provider-neutral CI contracts, shared checks, GitHub governance, and language-neutral Make modules.
 - `docs`: shared documentation shell and assets.
 - `python`: Python Make modules.
 - `rust`: Rust Make modules.
 - `node`: private-root npm workspace Make contracts.
 - `gitlab`: canonical standards CI execution and native evidence admission.
   This capability is opt-in; existing consumer profiles do not enable it.
+
+Refresh selects the verified remote source's capability inventory so newly added
+common dependencies arrive in the same refresh. The previous local inventory
+remains part of user-work checks and recovery. Missing or malformed remote
+inventory fails before managed files change.
 
 When capabilities are explicitly selected, the updater removes unselected
 managed directories and writes a manifest containing only selected directories.

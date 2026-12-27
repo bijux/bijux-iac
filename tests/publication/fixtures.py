@@ -9,6 +9,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import shutil
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -75,6 +76,10 @@ class NativeFixture:
             layout = self.provider_root / 'shared/bijux-gitlab/contract-partition-layout.json'
             if layout.is_file():
                 (package / layout.name).write_bytes(layout.read_bytes())
+            neutral = self.provider_root / 'shared/bijux-ci'
+            if neutral.is_dir():
+                shutil.copytree(neutral, root / 'shared/bijux-ci',
+                                ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
             (package / 'pipeline.py').write_text('CONTRACT_PARTITION_COUNT=6\ndef job_contracts(root):\n    return ' + repr(self.contracts) + '\n')
         self.git('add', '--', '.gitignore', '.gitlab-ci.yml', *(['shared'] if self.name == 'bijux-std' else []))
         self.git('commit', '--quiet', '-m', 'test(publication): bind native evidence fixtures')
