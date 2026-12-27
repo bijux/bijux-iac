@@ -54,6 +54,7 @@ def acquire_std_source(root, commit):
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.mkdir(mode=0o700)
     git(destination, 'init', '--quiet')
+    git(destination, 'remote', 'add', 'origin', 'https://github.com/bijux/bijux-std.git')
     git(destination, 'fetch', '--quiet', '--depth=1', '--no-tags', '--no-write-fetch-head',
         'https://github.com/bijux/bijux-std.git', commit)
     git(destination, 'checkout', '--quiet', '--detach', commit)

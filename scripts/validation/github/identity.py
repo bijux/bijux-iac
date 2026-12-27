@@ -19,11 +19,14 @@ def event_document(environment):
     return value
 
 
-def execution(environment,api,declared,event):
+def execution(environment,api,declared,event,*,root_path=ROOT_PATH):
     require(environment.get('GITHUB_ACTIONS')=='true' and not environment.get('GITLAB_CI'),
             'Infrastructure validation requires actual GitHub execution')
     repository=environment.get('GITHUB_REPOSITORY');admission=ADMISSIONS.get(repository)
     require(admission is not None,'Infrastructure execution namespace is unadmitted')
+    require(root_path==ROOT_PATH or repository=='bijux/bijux-iac-qualification'
+        and root_path=='.github/workflows/infrastructure-common.yml',
+        'A qualification-only common root cannot replace production workflow ownership')
     repository_id=positive(environment.get('GITHUB_REPOSITORY_ID',''));owner_id=positive(environment.get('GITHUB_REPOSITORY_OWNER_ID',''))
     require(repository_id==admission[0] and owner_id==SOURCE['owner_id'], 'Native numeric execution ownership differs')
     run_id=positive(environment.get('GITHUB_RUN_ID',''));attempt=positive(environment.get('GITHUB_RUN_ATTEMPT',''))
@@ -37,7 +40,7 @@ def execution(environment,api,declared,event):
     require(metadata.get('id')==repository_id and metadata.get('full_name')==repository
         and metadata.get('owner',{}).get('id')==owner_id and metadata.get('default_branch')=='main'
         and run.get('id')==run_id and run.get('run_attempt')==attempt and run.get('event')==event_name
-        and run.get('path')==ROOT_PATH and run.get('repository',{}).get('id')==repository_id,
+        and run.get('path')==root_path and run.get('repository',{}).get('id')==repository_id,
         'Current native workflow, highest attempt or repository differs')
     actor=positive(environment.get('GITHUB_ACTOR_ID',''))
     require(run.get('actor',{}).get('id')==actor and event.get('sender',{}).get('id')==actor,
@@ -61,7 +64,7 @@ def execution(environment,api,declared,event):
         relation['relationship']='current-main'
     return {'schema':1,'authority':'validation-only','scope':admission[1],'execution_repository':repository,
         'execution_repository_id':repository_id,'owner_id':owner_id,'run_id':run_id,'attempt':attempt,
-        'workflow_id':run['workflow_id'],'check_suite_id':run['check_suite_id'],'event':event_name,'root_path':ROOT_PATH,
+        'workflow_id':run['workflow_id'],'check_suite_id':run['check_suite_id'],'event':event_name,'root_path':root_path,
         'source':relation,'standard':declared['standard'],'application_ready':False,'remote_writes':False},native
 
 

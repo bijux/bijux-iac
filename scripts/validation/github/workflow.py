@@ -47,6 +47,10 @@ def render(callee_revision,*,callee_repository=SOURCE['repository'],tested_revis
         'permissions':{'contents':'read','actions':'read','pull-requests':'read','id-token':'write','attestations':'write'},
         'uses':callee_repository+'/.github/workflows/infrastructure-origin.yml@'+callee_revision,
         'with':{'tested-source-revision':tested}}
+    return dependency_projection(root)
+
+
+def dependency_projection(root):
     from scripts.inventory.repositories import ROOT
     from scripts.inventory.publication import workflow_policy
     manifest=json.loads((ROOT/'.github/standards/repo-config.manifest.json').read_bytes())
