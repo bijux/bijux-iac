@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#60](https://github.com/bijux/bijux-iac/pull/60) — Saved-plan repository membership
+
+- Reconcile planned resource membership against the accepted repository projection and require exact repository identities.
+- Require unchanged prior-state evidence when a resource operation is omitted, preserving GitLab mirror refusals and protections outside the authored surface.
+- Verify the source contracts and Terraform configuration locally; live provider-plan and isolated-input qualification remain outstanding while GitLab retains authority.
+
 ### [!6](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/6) — Canonical mirror review titles
 
 - Adopt the accepted GitLab publisher from GitHub `main` commit `fcde01a35b9e32997aa08ce940e12cb2b0918125`.
