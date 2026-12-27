@@ -275,7 +275,7 @@ def operation_commands(root, contract, *, catalogue_python=None, job_id=None):
                  'abort "Ruby 3.3.12 required" unless RUBY_VERSION == "3.3.12"; abort "Psych structural parser required" unless YAML.respond_to?(:parse_stream) && YAML.respond_to?(:safe_load); puts JSON.generate({ruby: RUBY_VERSION, psych: Psych::VERSION})'],
                 ['sha256sum','--check','.github/bijux-std-shared.sha256'],
                 python + ['.github/scripts/check_pinned_actions.py','--manifest-managed',
-                          '.github/standards/repo-config.manifest.json','.github/workflows'],
+                          '.github/standards/repo-config.manifest.json','--profile','source','.github/workflows'],
                 ['make','bijux-std-checks'], python + ['shared/bijux-gitlab/pipeline.py','--check']]
     return commands(root,contract,catalogue_python=catalogue_python,
         artifact_root='artifacts/gitlab/jobs/'+str(job_id)+'/contracts',
