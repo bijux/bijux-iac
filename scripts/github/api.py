@@ -7,6 +7,8 @@ import urllib.parse
 import urllib.request
 import subprocess
 
+from scripts.io.json import MAX_JSON_BYTES, strict_json
+
 
 def public_api_json(path: str) -> object:
     base = os.environ['BIJUX_GITHUB_READ_URL']
@@ -16,13 +18,13 @@ def public_api_json(path: str) -> object:
             or path.startswith('/') or '://' in path):
         raise ValueError('anonymous reads require the explicit loopback gateway')
     with urllib.request.urlopen(base + '/' + path, timeout=25) as response:
-        return json.load(response)
+        return strict_json(response.read(MAX_JSON_BYTES + 1))
 
 
 def gh_api_json(path: str) -> object:
     if os.environ.get('BIJUX_GITHUB_READ_URL'):
         return public_api_json(path)
-    return json.loads(subprocess.check_output(["gh", "api", path], text=True))
+    return strict_json(subprocess.check_output(["gh", "api", path], text=True))
 
 
 def list_rulesets(repository: str) -> list[dict]:
@@ -36,7 +38,7 @@ def list_rulesets(repository: str) -> list[dict]:
         else:
             raise ValueError('ruleset discovery exceeded its page bound')
     else:
-        pages = json.loads(subprocess.check_output(
+        pages = strict_json(subprocess.check_output(
             ["gh", "api", "--paginate", "--slurp", f"repos/bijux/{repository}/rulesets?per_page=100"],
             text=True,
         ))

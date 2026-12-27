@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 
 from scripts.inventory.authority_governance import load_governance, validate_governance
-from scripts.inventory.repositories import ROOT, unique_keys
+from scripts.inventory.repositories import ROOT
+from scripts.io.json import strict_json
 
 MISSING = object()
 
@@ -221,7 +222,8 @@ def main() -> None:
     args = parser.parse_args()
     policy = load_governance()
     validate_governance(policy)
-    snapshot = json.loads(args.snapshot.read_text(), object_pairs_hook=unique_keys)
+    with args.snapshot.open('rb') as stream:
+        snapshot = strict_json(stream.read(1024 * 1024 + 1))
     result = reconcile(args.repository, snapshot, policy=policy)
     output = ROOT / "artifacts/authority-governance"
     output.mkdir(parents=True, exist_ok=True)

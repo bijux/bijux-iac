@@ -11,12 +11,13 @@ from scripts.github.audit import STATUS_APP_ID
 from scripts.inventory.repositories import ROOT, validated_inventory
 from scripts.inventory.roles import github_development_inventory
 from scripts.inventory.workflows import merged_workflow_execution
+from scripts.io.json import strict_json
 
 PR_ONLY_CHECKS = {"policy / pr approval"}
 
 
 def check_runs(repository: str, commit: str) -> list[dict]:
-    pages = json.loads(subprocess.check_output([
+    pages = strict_json(subprocess.check_output([
         "gh", "api", "--paginate", "--slurp",
         f"repos/bijux/{repository}/commits/{commit}/check-runs?per_page=100&filter=all",
     ], text=True))
@@ -73,7 +74,7 @@ def verify_remote_execution(repository: str, commit: str, expected: dict) -> Non
     response = gh_api_json(f"repos/bijux/{repository}/contents/.github/standards/repo-config.manifest.json?ref={commit}")
     if not isinstance(response, dict) or response.get("encoding") != "base64":
         raise ValueError("accepted consumer workflow declaration is unavailable")
-    manifest = json.loads(base64.b64decode(response["content"]).decode("utf-8"))
+    manifest = strict_json(base64.b64decode(response["content"]))
     if (not isinstance(manifest, dict) or not isinstance(manifest.get("repositories"), list)
             or not all(isinstance(entry, dict) for entry in manifest["repositories"])):
         raise ValueError("accepted consumer workflow declaration is malformed")

@@ -12,22 +12,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from scripts.io.json import strict_json
+
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):
         return None
-
-
-def strict_json(body: bytes) -> object:
-    def pairs(items):
-        value = {}
-        for key, item in items:
-            if key in value:
-                raise ValueError('duplicate JSON object member')
-            value[key] = item
-        return value
-    return json.loads(body, object_pairs_hook=pairs,
-                      parse_constant=lambda value: (_ for _ in ()).throw(ValueError('nonfinite JSON value')))
 
 
 class ReadGateway:
