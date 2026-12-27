@@ -172,3 +172,10 @@ class RulesetMembershipTests(unittest.TestCase):
         plan["planned_values"]["root_module"]["child_modules"] = [{"resources": [self.resources[0]]}]
         with self.assertRaises(ValueError):
             validate_ruleset_plan(plan, self.inventory)
+
+    def test_malformed_repository_identity_refuses_with_a_validation_error(self):
+        for identity in (None, True, [], {}, 42):
+            with self.subTest(identity=identity), self.assertRaises(ValueError):
+                change = resource({}, {})
+                change["change"]["after"]["repository"] = identity
+                validate_ruleset_changes([change], EXPECTED)

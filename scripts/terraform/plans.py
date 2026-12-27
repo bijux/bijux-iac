@@ -156,7 +156,8 @@ def validate_ruleset_changes(changes: list, allowed: dict[str, str]) -> None:
             raise ValueError("GitLab-owned mirror cannot reenter a legacy Terraform plan")
         change = resource.get("change")
         if isinstance(change, dict) and any(
-            isinstance(value, dict) and value.get("repository") in GITLAB_DEVELOPMENT_REPOSITORIES
+            isinstance(value, dict) and isinstance(value.get("repository"), str)
+            and value["repository"] in GITLAB_DEVELOPMENT_REPOSITORIES
             for value in (change.get("before"), change.get("after"))
         ):
             raise ValueError("GitLab-owned mirror cannot reenter a legacy Terraform plan")
