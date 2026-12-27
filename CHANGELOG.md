@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#64](https://github.com/bijux/bijux-iac/pull/64) / [!9](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/9) — Reviewed governance decisions and durable outcomes
+
+- Bind explicit protected preflight run, attempt and canonical decision digest to fresh accepted source, inputs, settings and complete ruleset semantics; refuse drift, expiry and unavailable or tampered artifact custody.
+- Recheck each target before its operation and retain durable intent, uncertain writes and independently observed convergence across interrupted execution and receipt publication.
+- Preserve verified immutable receipt history and hidden interrupted staging evidence; require fresh planning on retry and a new reviewed decision when semantics change or expire.
+- Qualify 334 source contracts, locked Terraform validation, pinned standards checks and actionlint; retain the remote read/write race and refuse Terraform batch application without per-target freshness. This source change does not activate authority or claim live application.
+
 ### [#62](https://github.com/bijux/bijux-iac/pull/62) / [!8](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/8) — Governance observation identity
 
 - Bind complete bounded check populations to exact repository, workflow, run, attempt, job and accepted source identities.

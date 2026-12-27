@@ -18,14 +18,16 @@ value before a plan can qualify.
 
 The saved JSON plan and receipt bind accepted main, inventory and source input
 digests, complete before-images, producer evidence, and the API version. A
-changed source, saved plan, or live state requires a fresh preflight. Each
+changed source, saved plan, or live state requires a fresh preflight and reviewed
+decision. Each
 operation rereads its own complete before-image immediately before a write;
 no-op operations never write. Readback must match every retained field except
 the server-owned `updated_at` value. A failed write or readback keeps the
 operation outstanding even when a general policy audit passes.
 
 The explicit `terraform` choice retains the locked provider schema guard and
-saved binary plan path. Provider 6.13.0 cannot represent every active API
+saved binary plan path for planning; application refuses because a batch cannot
+establish per-target freshness. Provider 6.13.0 cannot represent every active API
 parameter; that path refuses before import or planning instead of silently
 removing protections. The API transport does not upgrade or reinterpret the
 provider. Public pull-request Terraform plans remain read-only and cannot
@@ -35,4 +37,85 @@ Application remains a separate explicit manual operation on protected accepted
 main. A preflight is never an application receipt. GitHub operations are not
 atomic: a failure retains completed and outstanding operations and the final
 audit. Retrying requires rereading live state and creating a new plan; there
-is no automatic rollback or transactional success claim.
+is no automatic rollback or transactional success claim. An unexpired reviewed
+decision may be reused only when the fresh plan has identical semantics. Expiry
+or material changes require a new reviewed decision.
+
+Every complete receipt state is retained in `artifacts/governance/receipt-history/`
+under the SHA256 of its exact bytes. Publishing `receipt.json` uses a flushed
+file and atomic replacement after the previous and proposed states are retained;
+new directory entries and file contents pass durability barriers before return.
+The protected workflow retains that history even when execution fails.
+Unpublished staging files remain separate in `receipt-staging/` and cannot be
+admitted as complete historical states. Every existing snapshot is checked
+before publication, with limits of 4,096 entries and 64 MiB; extending either
+bound requires verified evidence retirement. Successful retries reestablish
+directory and snapshot durability barriers rather than trusting a prior attempt.
+
+Receipt persistence refuses duplicate or non-finite JSON, corrupt history,
+symlink and hardlink aliases, and non-directory parents. A failure before atomic
+replacement leaves the previous complete pointer intact; an interruption after replacement
+can leave the newer complete state visible. The verified history preserves both
+states for reconciliation. This storage guarantee does not establish that an
+attempted remote operation converged or that a later dispatch was reviewed.
+
+A protected `preflight` dispatch publishes a separate immutable
+`governance-review-RUN-ATTEMPT` artifact containing `review.json`. Review that
+file's complete intended effects, repository settings and ruleset baselines.
+The preflight summary reports the run ID, attempt and canonical descriptor
+SHA256. Application now requires all three explicit inputs: `reviewed_run`,
+`reviewed_attempt`, and `reviewed_digest`. The digest is SHA256 of the parsed
+JSON serialized with sorted keys and compact separators, not the pretty-printed
+file bytes. It can also be computed locally:
+
+```sh
+python3 -c 'from pathlib import Path; from scripts.io.json import strict_json; from scripts.execution.decision_binding import canonical_digest; print(canonical_digest(strict_json(Path("review.json").read_bytes())))'
+```
+
+An apply dispatch creates a fresh preflight, then resolves the prior descriptor
+using a dedicated read-only Actions token. It checks the primary repository,
+workflow, successful manual main run, exact attempt and source revision; the
+complete paginated artifact inventory; immutable artifact ID, archive digest,
+origin and timestamps; and the exact single bounded `review.json` member without
+extracting archive paths. It refuses the current run as a review source. Missing,
+expired, foreign, ambiguous or unavailable evidence never counts as approval.
+Only a separate explicit protected preflight publishes the descriptor; apply
+cannot approve its own freshly generated plan. No REST run field is treated as
+proof of dispatch inputs: the source-owned preflight-only producer binds that
+operation inside the immutable descriptor.
+
+The decision expires 24 hours after descriptor creation, including equality at
+the deadline. Material changes to baseline, intended effects, transport, source
+revision, input digests or API/provider representation require a new preflight
+and reviewed descriptor. Changing private binary plan bytes alone does not change
+the semantic decision. Expiry is checked again after each target's complete
+ruleset before-image read, immediately before its possible PUT. Each target also
+rereads its repository identity and settings after earlier operations. API
+application remains limited to check additions and the retained selector; it
+cannot write repository settings. Terraform read-only planning and validation
+remain supported, but batch application now explicitly refuses because it
+cannot establish freshness immediately before each target change.
+
+Before a target operation can send a request, the durable receipt records an
+`intent-recorded` outcome. The `attempted` list identifies operation invocations;
+it does not prove a request was sent or accepted. `write_may_have_occurred`
+expresses uncertainty for possible writes and stays false for no-ops. Only a
+successful complete transport readback produces `observed-converged` and moves
+the target to `completed`. A caught interruption or failure retains `uncertain`
+outcomes and outstanding targets. Abrupt process exit may leave the last durable
+intent visible; it must be reconciled as unresolved. A successful family audit
+never replaces missing target readback. An interrupted audit cannot produce a
+successful application status. Restart requires a fresh preflight and review;
+an interrupted receipt cannot be replayed. Historical complete receipts remain
+available for reconciling partial effects. Workflow receipt artifact names include
+the run and attempt so reruns retain their predecessors.
+
+These guards do not make GitHub updates atomic. Another writer can still change
+settings or a ruleset after its last read and before PUT, and an intervening
+ruleset edit can be overwritten without being detectable from the final planned
+readback. The API has no established compare-and-swap guarantee in this transport.
+The bounded read-to-write interval and complete readback reduce exposure without
+claiming to eliminate that race. No fixture establishes hosted dispatch success
+or live convergence. The GitLab foundation admission refusal, independent
+publication controls, authority roles and product publication holds still apply;
+this review mechanism grants none of those authorities.

@@ -57,17 +57,23 @@ class ApiApplicationTests(unittest.TestCase):
         inv = inventory()
         inv["repositories"].append({**copy.deepcopy(inv["repositories"][0]), "name": "bijux-core"})
         images = {name: before_image(name) for name in ("bijux-canon", "bijux-core")}
-        receipt = {"transport": "github-api", "api_version": API_VERSION, "settings": {},
+        from scripts.execution.decision_binding import create_review, canonical_digest
+        from tests.execution.test_decision_binding import SOURCE, planned
+        settings = {name: {"before": {}, "after": {}} for name in images}
+        receipt = {**planned(), "transport": "github-api", "api_version": API_VERSION, "settings": settings,
                    "ruleset_before_images": images, "ruleset_plan": api_plan(inv, images), "completed": []}
+        prior = create_review(copy.deepcopy(receipt), SOURCE)
         with patch.object(application, "validated_inventory", return_value=inv), \
                 patch.object(application, "require_governance_main"), patch.object(application, "verify_receipt"), \
-                patch.object(application, "settings_plan", return_value={}), \
+                patch.object(application, "read_review_artifact", return_value=(prior, {"source": SOURCE})), \
+                patch.object(application, "settings_plan", return_value=settings), \
+                patch.object(application, "repository_settings_snapshot", side_effect=lambda inventory, repo: settings[repo["name"]]), \
                 patch.object(application, "require_ruleset_snapshot"), patch.object(application, "write_receipt"), \
-                patch.object(application, "apply_api_operation", side_effect=[images["bijux-canon"], ValueError("live drift")]), \
+                patch.object(application, "apply_api_operation", side_effect=[receipt["ruleset_plan"][0]["after"], ValueError("live drift")]), \
                 patch.object(application, "terraform") as terraform, \
                 patch.object(application, "audit", return_value=["bijux-core: missing required check"]):
             with self.assertRaisesRegex(ValueError, "live drift"):
-                application.apply(receipt)
+                application.apply(receipt, reviewed_run="101", reviewed_attempt="1", reviewed_digest=canonical_digest(prior))
         self.assertEqual(receipt["status"], "failed")
         self.assertIn("ruleset:bijux-canon", receipt["completed"])
         self.assertIn("ruleset:bijux-core", receipt["outstanding"])

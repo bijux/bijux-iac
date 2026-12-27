@@ -9,6 +9,10 @@ import os
 from pathlib import Path
 import subprocess
 
+from scripts.execution.receipts import persist_receipt
+from scripts.execution.decision_binding import bind_review, require_review_current
+from scripts.execution.workflow_review import read_review_artifact
+from scripts.execution.receipt_outcomes import prepare_outcomes, record_intent, record_convergence, record_failure
 from scripts.github.audit import audit, compare_settings
 from scripts.github.api import gh_api_json, list_rulesets
 from scripts.github.checks import require_producers
@@ -32,8 +36,7 @@ TERRAFORM_VERSION = "1.16.5"
 
 
 def write_receipt(receipt: dict) -> None:
-    ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    RECEIPT.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+    persist_receipt(RECEIPT, receipt)
 
 
 def input_digests() -> dict[str, str]:
@@ -82,21 +85,24 @@ def terraform(*arguments: str, workspace: TerraformWorkspace, capture: bool = Fa
     return run_terraform(workspace, *arguments, capture=capture)
 
 
+def repository_settings_snapshot(inventory: dict, repository: dict, *, require_complete: bool = True) -> dict:
+    name = repository["name"]
+    live = gh_api_json(f"repos/bijux/{name}")
+    identity = require_repository_identity(name, live)
+    expected = merged_repository_settings(inventory, repository)
+    unavailable = [key for key in expected if key not in live]
+    if (require_complete and unavailable) or any(type(live[key]) is not type(value) for key, value in expected.items() if key in live):
+        raise ValueError(f"{name}: incomplete or malformed live settings")
+    snapshot = {"repository_identity": identity,
+                "before": {key: live[key] for key in expected if key in live}, "after": expected}
+    if unavailable:
+        snapshot["unavailable_to_reader"] = unavailable
+    return snapshot
+
+
 def settings_plan(inventory: dict, *, require_complete: bool = True) -> dict:
-    changes = {}
-    for repository in github_development_inventory(inventory)["repositories"]:
-        name = repository["name"]
-        live = gh_api_json(f"repos/bijux/{name}")
-        identity = require_repository_identity(name, live)
-        expected = merged_repository_settings(inventory, repository)
-        unavailable = [key for key in expected if key not in live]
-        if (require_complete and unavailable) or any(type(live[key]) is not type(value) for key, value in expected.items() if key in live):
-            raise ValueError(f"{name}: incomplete or malformed live settings")
-        changes[name] = {"repository_identity": identity,
-                         "before": {key: live[key] for key in expected if key in live}, "after": expected}
-        if unavailable:
-            changes[name]["unavailable_to_reader"] = unavailable
-    return changes
+    return {repository["name"]: repository_settings_snapshot(inventory, repository, require_complete=require_complete)
+            for repository in github_development_inventory(inventory)["repositories"]}
 
 
 def verify_credential() -> dict:
@@ -234,72 +240,69 @@ def verify_receipt(receipt: dict) -> None:
         raise ValueError("saved plan changed; re-plan accepted main")
 
 
-def apply(receipt: dict) -> None:
+def apply(receipt: dict, *, reviewed_run: str = "", reviewed_attempt: str = "", reviewed_digest: str = "") -> None:
     require_governance_main()
     verify_receipt(receipt)
+    if not reviewed_run or not reviewed_attempt or not reviewed_digest:
+        raise ValueError("application requires an explicit prior review run, attempt and digest")
+    try:
+        reviewed, provenance = read_review_artifact(reviewed_run, reviewed_attempt, receipt["commit"])
+        bind_review(receipt, reviewed, reviewed_digest, provenance["source"])
+        receipt["review_artifact"] = provenance
+        if receipt.get("transport", "terraform") != "github-api":
+            raise ValueError("Terraform batch application cannot establish per-target freshness; application is refused")
+    except Exception as error:
+        receipt.update(status="review-refused", error=str(error))
+        write_receipt(receipt)
+        raise
     inventory = validated_inventory()
     current = settings_plan(inventory)
     if current != receipt["settings"]:
-        raise ValueError("live settings changed after planning; repeat preflight")
+        raise ValueError("live settings changed after planning; repeat preflight and obtain a new reviewed decision")
+    if any(compare_settings(name, settings["after"], settings["before"]) for name, settings in current.items()):
+        raise ValueError("API check-only application refuses repository settings writes")
     require_ruleset_snapshot(inventory, receipt.get("ruleset_before_images"))
-    receipt["outstanding"] = [f"settings:{name}" for name, settings in current.items()
-                              if compare_settings(name, settings["after"], settings["before"])] + [
-                                  f"ruleset:{repository['name']}" for repository in github_development_inventory(inventory)["repositories"]
-                              ] + ["audit:family"]
-    receipt["status"] = "applying"
-    # A write-capable operation may partially succeed; the operation ledger and
-    # post-apply audit establish the outcome rather than a preflight no-write flag.
-    receipt.pop("remote_writes", None)
+    prepare_outcomes(receipt, receipt["ruleset_plan"])
     write_receipt(receipt)
     try:
-        for operation in list(receipt["outstanding"]):
-            if not operation.startswith("settings:"):
-                continue
-            name = operation.split(":", 1)[1]
-            apply_settings("bijux", name, current[name]["after"])
-            receipt["completed"].append(operation)
-            receipt["outstanding"].remove(operation)
+        targets = {repository["name"]: repository for repository in github_development_inventory(inventory)["repositories"]}
+        for operation in receipt["ruleset_plan"]:
+            require_review_current(receipt["reviewed_decision"])
+            name = operation["repository"]
+            observed = repository_settings_snapshot(inventory, targets[name])
+            if observed != current[name]:
+                raise ValueError(f"{name}: settings changed immediately before its operation; obtain a new reviewed decision")
+            operation_name = record_intent(receipt, operation)
             write_receipt(receipt)
-        # Settings writes can take time. Re-read the bound rulesets immediately
-        # before the ruleset transport as well, retaining partial operations on refusal.
-        require_ruleset_snapshot(inventory, receipt["ruleset_before_images"])
-        if receipt.get("transport") == "github-api":
-            for operation in receipt["ruleset_plan"]:
-                apply_api_operation(operation)
-                name = f"ruleset:{operation['repository']}"
-                receipt["completed"].append(name)
-                receipt["outstanding"].remove(name)
-                write_receipt(receipt)
-        else:
-            workspace = workspace_from_record(receipt.get("terraform_workspace"))
-            if hashlib.sha256(workspace.plan.read_bytes()).hexdigest() != receipt["plan_digest"]:
-                raise ValueError("saved plan changed immediately before application")
-            terraform("apply", "-input=false", str(workspace.plan), workspace=workspace)
+            # The transport rereads this target's full baseline after durable
+            # intent, checks expiry immediately before PUT, then verifies readback.
+            apply_api_operation(operation, before_write=lambda: require_review_current(receipt["reviewed_decision"]))
+            record_convergence(receipt, operation_name)
+            write_receipt(receipt)
         receipt["status"] = "applied"
-    except Exception as error:
-        receipt["status"] = "failed"
-        receipt["error"] = str(error)
+    except BaseException as error:
+        record_failure(receipt, error)
         raise
     finally:
         try:
             errors = audit(inventory)
             receipt["audit"] = errors
-            for repository in github_development_inventory(inventory)["repositories"]:
-                operation = f"ruleset:{repository['name']}"
-                if (receipt.get("transport") != "github-api" and operation in receipt["outstanding"]
-                        and not any(error.startswith(repository['name'] + ":") for error in errors)):
-                    receipt["completed"].append(operation)
-                    receipt["outstanding"].remove(operation)
             if not errors:
                 receipt["completed"].append("audit:family")
                 receipt["outstanding"].remove("audit:family")
-            elif receipt["status"] != "failed":
+            elif receipt["status"] == "applied":
                 receipt["status"] = "failed"
                 receipt["error"] = "post-apply family audit found drift"
-        except Exception as error:
-            receipt["status"] = "failed"
+        except BaseException as error:
+            if not isinstance(error, Exception):
+                record_failure(receipt, error)
+                receipt["audit_error"] = str(error)
+                raise
+            if receipt["status"] == "applied":
+                receipt["status"] = "failed"
             receipt["audit_error"] = str(error)
-        write_receipt(receipt)
+        finally:
+            write_receipt(receipt)
     if receipt["status"] != "applied":
         raise ValueError("application did not converge; inspect the operation receipt")
 
@@ -308,9 +311,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("operation", choices=["plan", "verify-credential", "preflight", "apply"])
     parser.add_argument("--transport", choices=["terraform", "github-api"], default="terraform")
+    parser.add_argument("--reviewed-run", default="")
+    parser.add_argument("--reviewed-attempt", default="")
+    parser.add_argument("--reviewed-digest", default="")
     args = parser.parse_args()
     if args.operation == "apply":
-        apply(json.loads(RECEIPT.read_text()))
+        apply(json.loads(RECEIPT.read_text()), reviewed_run=args.reviewed_run,
+              reviewed_attempt=args.reviewed_attempt, reviewed_digest=args.reviewed_digest)
     else:
         write_receipt({"status": "preflight", "commit": git_head(),
                        "input_digests": input_digests(), "remote_writes": False})
