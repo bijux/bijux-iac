@@ -192,10 +192,10 @@ deleting `main`.
 
 5. Open a pull request. The plan workflow validates the inventory, imports live
    ruleset state, and produces a Terraform plan without changing GitHub.
-6. Merge only after required checks pass. Application is a separate manual
-   dispatch on accepted `main`. Its serialized workflow completes inventory,
-   settings discovery, imports, validation, producer checks, and a saved ruleset
-   plan before changing any GitHub setting.
+6. Merge only after required checks pass. Review a separate protected preflight
+   on accepted `main`, then supply its run ID, exact attempt and descriptor digest
+   to explicit `apply`. The workflow creates a fresh API plan and refuses changed
+   scope, baseline, inputs or an expired decision before each possible write.
 7. The workflow audits live settings and rulesets after apply. The same audit
    is available locally:
 
@@ -203,10 +203,11 @@ deleting `main`.
    make live-audit
    ```
 
-The apply workflow uses no persistent Terraform backend. It imports live
-resources into an ephemeral runner state on every execution. This avoids
-committing or centrally storing state, but it makes the import step mandatory;
-an import failure stops the apply rather than attempting an unowned write.
+Terraform planning uses no persistent backend. It imports live resources into
+an isolated runner state for each plan. Terraform application refuses because a
+batch cannot establish freshness before each target change. The API application
+boundary remains check additions and the retained selector; see
+[review binding and transport limits](docs/governance-transport.md).
 
 ## Local Commands
 
@@ -256,9 +257,10 @@ The manual governance workflow defaults to `preflight`, which retains a plan
 without applying it. Choose `verify-credential` to check complete repository
 settings visibility, ruleset administrator visibility, and check/PR reads across
 the exact family without Terraform or remote writes. Its receipt is never
-application-ready. Only the explicit `apply` choice performs remote changes
-after a fresh accepted-main preflight. Verify the replacement credential before
-retiring a repository-level administrator secret; keep its value out of logs.
+application-ready. Only explicit `apply` with `reviewed_run`, `reviewed_attempt`
+and `reviewed_digest` can perform remote changes after a fresh accepted-main
+preflight matches the separately reviewed decision. Decisions expire after 24
+hours. Verify the replacement credential before retiring a repository-level administrator secret; keep its value out of logs.
 
 PR planning uses only the workflow's read-only GitHub token. Public metadata and
 ruleset reads suffice for the read-only ruleset plan. The PR receipt explicitly
@@ -270,17 +272,17 @@ an audit failure, not evidence that bypass is disabled.
 The application receipt binds the accepted commit, input digests, tool versions,
 settings before/after values, complete live ruleset before-images, plan digest,
 and operation ledger. Privileged planning re-reads those rulesets after creating
-the saved plan. Application compares them again before its first write and
-immediately before Terraform; an intervening change requires a fresh preflight.
-Privileged preflight also checks every existing API rule and parameter against
-the actual locked provider schema before importing state. API protections absent
-from that schema require reviewed provider support before application; a public
+the saved plan. API application rereads each target's settings and complete
+ruleset immediately before its operation; an intervening change requires a new
+reviewed decision. Privileged Terraform preflight checks every existing API rule
+and parameter against the locked provider schema before importing state. API
+protections absent from that schema require reviewed provider support before application; a public
 read-only PR plan cannot prove this preservation. Plans must preserve protections
 outside the four authored rule types and their authored parameters. Binary Terraform
 plans and full plan JSON can contain credentials and are never uploaded. The
-saved plan remains on the same runner for apply; retries reconstruct live state
-and create a new preflight. Receipts without complete ruleset before-images are
-not application-ready. Partial failure is recorded and audited without rollback.
+fresh API plan remains on the same runner for apply; retries reconstruct live
+state and require a new preflight and reviewed decision. Receipts without
+complete ruleset before-images are not application-ready. Partial failure is recorded and audited without rollback.
 The comparisons narrow the concurrency window; GitHub writes are not atomic and
 no transactional rollback is promised. Do not place tokens in inventory, shell
 history, or committed artifacts.

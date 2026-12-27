@@ -247,67 +247,65 @@ class ApplicationBoundaryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 settings_plan(inventory)
 
-    def test_partial_apply_failure_preserves_operations_and_still_audits(self):
-        import hashlib
-        import subprocess
+    def test_terraform_batch_refusal_precedes_settings_or_transport_writes(self):
         from unittest.mock import patch
-        from scripts.execution.application import apply
-        settings = {repository["name"]: {"before": {"has_wiki": False}, "after": {"has_wiki": True}}
-                    for repository in load_inventory()["repositories"] if repository["name"] not in {"bijux-iac", "bijux-std"}}
-        receipt = {"settings": settings, "ruleset_before_images": {}, "completed": [],
-                   "plan_digest": hashlib.sha256(b"reviewed plan").hexdigest()}
-        with patch("scripts.execution.application.require_governance_main"), patch("scripts.execution.application.verify_receipt"), \
-                patch("scripts.execution.application.settings_plan", return_value=settings), \
-                patch("scripts.execution.application.require_ruleset_snapshot"), \
-                patch("scripts.execution.application.write_receipt"), patch("scripts.execution.application.apply_settings"), \
-                patch("scripts.execution.application.workspace_from_record") as context, \
-                patch("scripts.execution.application.terraform", side_effect=subprocess.CalledProcessError(1, ["terraform"])), \
-                patch("scripts.execution.application.audit", return_value=["bijux-pollenomics: incomplete ruleset"]) as live_audit:
-            context.return_value.plan.read_bytes.return_value = b"reviewed plan"
-            with self.assertRaises(subprocess.CalledProcessError):
-                apply(receipt)
-        live_audit.assert_called_once()
-        self.assertEqual(receipt["status"], "failed")
-        self.assertIn("settings:bijux-canon", receipt["completed"])
-        self.assertIn("ruleset:bijux-pollenomics", receipt["outstanding"])
-        self.assertIn("audit:family", receipt["outstanding"])
-        self.assertIn("ruleset:bijux-canon", receipt["completed"])
+        from scripts.execution import application
+        from scripts.execution.decision_binding import canonical_digest, create_review
+        from tests.execution.test_decision_binding import planned, SOURCE
+        receipt = {**planned(), "transport": "terraform", "settings": {}, "ruleset_before_images": {},
+                   "ruleset_plan": [], "completed": []}
+        prior = create_review(receipt, SOURCE)
+        with patch.object(application, "require_governance_main"), patch.object(application, "verify_receipt"), \
+                patch.object(application, "read_review_artifact", return_value=(prior, {"source": SOURCE})), \
+                patch.object(application, "write_receipt"), patch.object(application, "apply_settings") as settings_write, \
+                patch.object(application, "terraform") as terraform, patch.object(application, "audit") as live_audit:
+            with self.assertRaisesRegex(ValueError, "per-target freshness"):
+                application.apply(receipt, reviewed_run="101", reviewed_attempt="1", reviewed_digest=canonical_digest(prior))
+        settings_write.assert_not_called()
+        terraform.assert_not_called()
+        live_audit.assert_not_called()
+        self.assertEqual(receipt["status"], "review-refused")
+        self.assertNotIn("completed", receipt.get("operations", {}))
 
     def test_ruleset_drift_refuses_before_any_settings_or_terraform_write(self):
         from unittest.mock import patch
         from scripts.execution import application
-        receipt = {"settings": {}, "ruleset_before_images": {}, "completed": []}
+        from scripts.execution.decision_binding import canonical_digest, create_review
+        from tests.execution.test_decision_binding import planned, SOURCE
+        receipt = {**planned(), "settings": {}, "ruleset_before_images": {}, "ruleset_plan": [], "completed": []}
+        prior = create_review(receipt, SOURCE)
         with patch.object(application, "require_governance_main"), patch.object(application, "verify_receipt"), \
+                patch.object(application, "read_review_artifact", return_value=(prior, {"source": SOURCE})), \
                 patch.object(application, "settings_plan", return_value={}), \
                 patch.object(application, "require_ruleset_snapshot", side_effect=ValueError("live rulesets changed")), \
                 patch.object(application, "apply_settings") as settings_write, \
                 patch.object(application, "terraform") as terraform:
             with self.assertRaisesRegex(ValueError, "live rulesets changed"):
-                application.apply(receipt)
+                application.apply(receipt, reviewed_run="101", reviewed_attempt="1", reviewed_digest=canonical_digest(prior))
         settings_write.assert_not_called()
         terraform.assert_not_called()
 
-    def test_ruleset_drift_during_settings_writes_retains_partial_ledger(self):
+    def test_api_transport_refuses_repository_settings_writes_before_rulesets(self):
         from unittest.mock import patch
         from scripts.execution import application
-        inventory = load_inventory()
-        settings = {r["name"]: {"before": {"has_wiki": False}, "after": {"has_wiki": True}}
-                    for r in inventory["repositories"] if r["name"] not in {"bijux-iac", "bijux-std"}}
-        receipt = {"settings": settings, "ruleset_before_images": {}, "completed": []}
+        from scripts.execution.decision_binding import canonical_digest, create_review
+        from tests.execution.test_decision_binding import planned, SOURCE
+        settings = {"bijux-canon": {"before": {"has_wiki": False}, "after": {"has_wiki": True}}}
+        receipt = {**planned(), "settings": settings, "ruleset_before_images": {}, "ruleset_plan": [], "completed": []}
+        prior = create_review(receipt, SOURCE)
         with patch.object(application, "require_governance_main"), patch.object(application, "verify_receipt"), \
+                patch.object(application, "read_review_artifact", return_value=(prior, {"source": SOURCE})), \
                 patch.object(application, "settings_plan", return_value=settings), \
-                patch.object(application, "require_ruleset_snapshot", side_effect=[None, ValueError("live rulesets changed")]) as read, \
-                patch.object(application, "write_receipt"), patch.object(application, "apply_settings"), \
-                patch.object(application, "terraform") as terraform, \
-                patch.object(application, "audit", return_value=["bijux-canon: concurrent ruleset edit"]):
-            with self.assertRaisesRegex(ValueError, "live rulesets changed"):
-                application.apply(receipt)
-        self.assertEqual(read.call_count, 2)
+                patch.object(application, "require_ruleset_snapshot") as read, \
+                patch.object(application, "apply_settings") as settings_write, \
+                patch.object(application, "apply_api_operation") as ruleset_write, \
+                patch.object(application, "terraform") as terraform:
+            with self.assertRaisesRegex(ValueError, "refuses repository settings writes"):
+                application.apply(receipt, reviewed_run="101", reviewed_attempt="1", reviewed_digest=canonical_digest(prior))
+        read.assert_not_called()
+        settings_write.assert_not_called()
+        ruleset_write.assert_not_called()
         terraform.assert_not_called()
-        self.assertEqual(receipt["status"], "failed")
-        self.assertIn("settings:bijux-canon", receipt["completed"])
-        self.assertIn("ruleset:bijux-canon", receipt["outstanding"])
-        self.assertIn("audit:family", receipt["outstanding"])
 
     def test_standalone_settings_reject_arbitrary_scope_before_patch(self):
         from unittest.mock import patch

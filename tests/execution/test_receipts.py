@@ -112,7 +112,8 @@ class GovernanceReceiptTests(unittest.TestCase):
         path = ROOT / '.github/workflows/github-governance-apply.yml'
         document = workflow_policy().parse_workflow(path.read_bytes(), path.name)
         uploads = [step for step in document['jobs']['execution']['steps']
-                   if step.get('uses', '').startswith('actions/upload-artifact@')]
+                   if step.get('uses', '').startswith('actions/upload-artifact@')
+                   and step.get('with', {}).get('name', '').startswith('governance-application-receipt-')]
         self.assertEqual(len(uploads), 1)
         self.assertEqual(uploads[0]['if'], '${{ always() }}')
         self.assertIn('artifacts/governance/receipt-history/', uploads[0]['with']['path'].splitlines())

@@ -100,3 +100,15 @@ class ApiRulesetTransportTests(unittest.TestCase):
                 self.assertRaises(subprocess.CalledProcessError):
             transport.apply_api_operation(op)
         read.assert_called_once()
+
+class ApiDecisionExpiryTests(unittest.TestCase):
+    def test_decision_expiring_during_before_image_read_stops_the_put(self):
+        operation = transport.api_plan(inventory(), {'bijux-canon': before_image()})[0]
+        def expired():
+            raise ValueError('decision expired after its last read')
+        with patch.object(transport, 'gh_api_json', return_value=operation['before']) as reads, \
+                patch.object(transport.subprocess, 'run') as writes:
+            with self.assertRaisesRegex(ValueError, 'decision expired'):
+                transport.apply_api_operation(operation, before_write=expired)
+        reads.assert_called_once()
+        writes.assert_not_called()

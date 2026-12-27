@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import subprocess
+from collections.abc import Callable
 
 from scripts.inventory.roles import github_development_inventory, require_github_development_repository
 from scripts.github.api import gh_api_json
@@ -72,12 +73,14 @@ def api_plan(inventory: dict, snapshots: dict) -> list[dict]:
     return operations
 
 
-def apply_api_operation(operation: dict) -> dict:
+def apply_api_operation(operation: dict, *, before_write: Callable[[], None] | None = None) -> dict:
     """Reread immediately before a single write and verify every retained field."""
     require_github_development_repository(operation["repository"])
     endpoint = f"repos/bijux/{operation['repository']}/rulesets/{operation['id']}"
     if gh_api_json(endpoint) != operation["before"]:
         raise ValueError("live ruleset changed immediately before its API operation")
+    if before_write is not None:
+        before_write()
     if operation["actions"] == ["no-op"]:
         return operation["before"]
     subprocess.run(["gh", "api", "--method", "PUT", endpoint,

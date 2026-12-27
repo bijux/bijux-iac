@@ -17,6 +17,22 @@ on:
         required: true
         options: [github-api, terraform]
 
+      reviewed_run:
+        description: Prior successful protected preflight run ID; required for apply
+        type: string
+        required: false
+        default: ''
+      reviewed_attempt:
+        description: Exact prior preflight run attempt; required for apply
+        type: string
+        required: false
+        default: ''
+      reviewed_digest:
+        description: Reviewed canonical descriptor SHA256 from that preflight; required for apply
+        type: string
+        required: false
+        default: ''
+
 permissions:
   contents: read
 
@@ -37,6 +53,9 @@ jobs:
           APPLY_SHA: ${{ github.sha }}
           APPLY_OPERATION: ${{ inputs.operation }}
           APPLY_TRANSPORT: ${{ inputs.ruleset_transport }}
+          REVIEWED_RUN: ${{ inputs.reviewed_run }}
+          REVIEWED_ATTEMPT: ${{ inputs.reviewed_attempt }}
+          REVIEWED_DIGEST: ${{ inputs.reviewed_digest }}
         run: |
           set -euo pipefail
           [[ "$APPLY_REPOSITORY" == "bijux/bijux-iac" ]] || exit 1
@@ -50,12 +69,22 @@ jobs:
             github-api|terraform) ;;
             *) exit 1 ;;
           esac
+          if [[ "$APPLY_OPERATION" == "apply" ]]; then
+            [[ "$APPLY_TRANSPORT" == "github-api" ]] || exit 1
+            [[ "$REVIEWED_RUN" =~ ^[1-9][0-9]{0,19}$ ]] || exit 1
+            [[ "$REVIEWED_ATTEMPT" =~ ^[1-9][0-9]{0,19}$ ]] || exit 1
+            [[ "$REVIEWED_DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+            [[ "$REVIEWED_RUN" != "$GITHUB_RUN_ID" ]] || exit 1
+          fi
           accepted_sha="$(gh api repos/bijux/bijux-iac/commits/main --jq .sha)"
           [[ "$accepted_sha" == "$APPLY_SHA" ]] || exit 1
 
   execution:
     name: iac / governance operation
     needs: admission
+    permissions:
+      contents: read
+      actions: read
     environment: governance-apply
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -85,14 +114,33 @@ jobs:
         env:
           RULESET_TRANSPORT: ${{ inputs.ruleset_transport }}
         run: python3 -m scripts.execution.application preflight --transport "$RULESET_TRANSPORT"
-      - name: Apply the bound settings and saved ruleset plan, then audit the family
+      - name: Publish the separately reviewable protected preflight descriptor
+        if: ${{ inputs.operation == 'preflight' }}
+        run: python3 -m scripts.execution.workflow_review
+      - name: Retain the immutable preflight review descriptor
+        if: ${{ inputs.operation == 'preflight' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: governance-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/governance/review.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: Bind the explicit prior review to the fresh plan, apply, and audit
         if: ${{ inputs.operation == 'apply' }}
-        run: python3 -m scripts.execution.application apply
+        env:
+          BIJUX_REVIEW_READ_TOKEN: ${{ github.token }}
+          REVIEWED_RUN: ${{ inputs.reviewed_run }}
+          REVIEWED_ATTEMPT: ${{ inputs.reviewed_attempt }}
+          REVIEWED_DIGEST: ${{ inputs.reviewed_digest }}
+        run: |
+          python3 -m scripts.execution.application apply \
+            --reviewed-run "$REVIEWED_RUN" --reviewed-attempt "$REVIEWED_ATTEMPT" \
+            --reviewed-digest "$REVIEWED_DIGEST"
       - name: Retain application receipt and partial-operation ledger
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: governance-application-receipt
+          name: governance-application-receipt-${{ github.run_id }}-${{ github.run_attempt }}
           include-hidden-files: true
           path: |
             artifacts/governance/receipt.json
