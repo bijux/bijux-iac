@@ -18,7 +18,7 @@ def publication_mismatches(policy, declarations: dict, documents: dict) -> list[
     identities = {}
     for path, document in documents.items():
         identity = path.rsplit(".", 1)[0] if path.endswith((".yml", ".yaml")) else path
-        if identity in identities:
+        if identity in WORKFLOWS and identity in identities:
             failures.append(f"{identity}: ambiguous publisher workflow filenames")
         identities.setdefault(identity, document)
     for workflow in sorted(declarations):

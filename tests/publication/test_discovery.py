@@ -101,3 +101,8 @@ class PublisherDiscoveryTests(unittest.TestCase):
                 self.assertEqual(destination['trust'], 'unavailable')
                 self.assertEqual(read.call_count, 3)
                 self.assertTrue(any('identity' in value for value in receipt['mismatches']))
+
+    def test_duplicate_nonpublisher_stems_do_not_invent_a_publication_conflict(self):
+        document = {'on': {'push': {}}, 'jobs': {'test': {'steps': [{'run': 'python -m unittest'}]}}}
+        self.assertEqual(publication.publication_mismatches(workflow_policy(), {},
+            {'read-check.yml': document, 'read-check.yaml': document}), [])
