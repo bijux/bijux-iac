@@ -30,12 +30,12 @@ class GitHubSourceConsumerTests(unittest.TestCase):
                 github_source.trusted_policy(root, 'bijux-std')
 
     def test_adopted_owning_module_apis_load_in_an_isolated_namespace(self):
-        with patch.object(github_source, 'acquire_std_source', return_value=ROOT / '.bijux'):
+        with patch('scripts.standards.ci.acquire_std_source', return_value=ROOT / '.bijux'):
             _, attestation, family, artifacts, native = github_source.owning_modules(ROOT)
         self.assertEqual(attestation.VERIFIER_VERSION, '2.107.0')
         self.assertTrue(callable(attestation.verify) and callable(family.completed)
                         and callable(artifacts.archive_members) and callable(native.NativeAPI))
-        self.assertTrue(attestation.__name__.startswith('bijux_publication_ci_'))
+        self.assertTrue(attestation.__name__.startswith('bijux_accepted_ci_'))
 
     def test_wrong_attempt_stale_source_and_superseding_role_stop_before_verification(self):
         policy = {'repository': 'bijux/bijux-std', 'repository_id': 1212849789, 'owner_id': 222414480,
@@ -62,7 +62,7 @@ class GitHubSourceConsumerTests(unittest.TestCase):
         folder = ROOT / 'artifacts/publication-handover/tests';folder.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=folder) as directory:
             root = Path(directory);(root / 'trust.json').write_text('{}')
-            with patch.object(github_source, 'acquire_std_source', return_value=ROOT / '.bijux'):
+            with patch('scripts.standards.ci.acquire_std_source', return_value=ROOT / '.bijux'):
                 modules = github_source.owning_modules(ROOT)
             policy = {'repository': 'bijux/bijux-std', 'repository_id': 1212849789, 'owner_id': 222414480,
                 'signer_repository': 'bijux/bijux-std', 'signer_repository_id': 1212849789,

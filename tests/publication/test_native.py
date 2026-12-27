@@ -259,7 +259,7 @@ class NativePublicationTests(unittest.TestCase):
                 self.assertIn('http.followRedirects=false', argv)
                 argv = [str(std.root) if value == 'https://github.com/bijux/bijux-std.git' else value for value in argv]
             return original(argv, *args, **kwargs)
-        with patch.object(self.native.subprocess, 'run', side_effect=transport):
+        with patch('scripts.standards.source.subprocess.run', side_effect=transport):
             first = self.native.admit_source(self.fixture.root, 'bijux-std', std.sha, 200,
                 provider=std.provider, read=std.read, artifact=std.artifact)
             second = self.native.admit_source(self.fixture.root, 'bijux-std', std.sha, 200,
@@ -269,7 +269,7 @@ class NativePublicationTests(unittest.TestCase):
         checkout = self.fixture.root / 'artifacts/publication-control/sources/bijux-std' / std.sha
         self.assertEqual(subprocess.check_output(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True).strip(), std.sha)
         (checkout / '.gitlab-ci.yml').write_text('preserve unexpected modification\n')
-        with patch.object(self.native.subprocess, 'run', side_effect=transport), self.assertRaises(ValueError):
+        with patch('scripts.standards.source.subprocess.run', side_effect=transport), self.assertRaises(ValueError):
             self.native.admit_source(self.fixture.root, 'bijux-std', std.sha, 200,
                 provider=std.provider, read=std.read, artifact=std.artifact)
         self.assertEqual(len(fetched), 1)
