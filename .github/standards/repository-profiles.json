@@ -103,7 +103,364 @@
       "standard_capabilities": [
         "common",
         "gitlab"
-      ]
+      ],
+      "foundation_authority": {
+        "schema": 1,
+        "default_profile": "gitlab-owned",
+        "identities": {
+          "github": {
+            "host": "github.com",
+            "path": "bijux/bijux-iac",
+            "id": 1223469411,
+            "execution_provider": "github-actions",
+            "role": "publication-mirror-until-qualified-handover"
+          },
+          "gitlab": {
+            "host": "gitlab.com",
+            "path": "bijux-oss/bijux-iac",
+            "id": 88949971,
+            "execution_provider": "gitlab-ci",
+            "role": "development-owner-until-qualified-handover"
+          },
+          "personal_gitlab": {
+            "host": "gitlab.com",
+            "path": "bijux/bijux-iac",
+            "id": 88950131,
+            "execution_provider": "none",
+            "role": "nonexecuting-historical-mirror"
+          }
+        },
+        "profiles": {
+          "gitlab-owned": {
+            "development_owner": "gitlab",
+            "integration_writer": "gitlab",
+            "publication_writer": "gitlab",
+            "github_execution": "disabled",
+            "required_contexts": [
+              "gitlab / validation"
+            ],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "owner",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-qualification": {
+            "development_owner": "gitlab",
+            "integration_writer": "gitlab",
+            "publication_writer": "gitlab",
+            "github_execution": "projection-only",
+            "required_contexts": [
+              "gitlab / validation"
+            ],
+            "candidate_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report",
+              "iac / contracts",
+              "iac / plan",
+              "iac / governance"
+            ],
+            "canonical_gitlab_execution": "owner",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "frozen": {
+            "development_owner": "none",
+            "integration_writer": "none",
+            "publication_writer": "none",
+            "github_execution": "disabled",
+            "required_contexts": [],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-owned": {
+            "development_owner": "github",
+            "integration_writer": "github",
+            "publication_writer": "github",
+            "github_execution": "prospective",
+            "required_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report",
+              "iac / contracts",
+              "iac / plan",
+              "iac / governance"
+            ],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          }
+        },
+        "workflows": {
+          "policy": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/github-policy.yml",
+            "events": [
+              "pull_request",
+              "merge_group"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/workflows/github-policy.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / github"
+            ],
+            "qualification": "unverified"
+          },
+          "approval": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/pr-approval-policy.yml",
+            "events": [
+              "pull_request_target",
+              "pull_request_review"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/workflows/pr-approval-policy.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / pr approval"
+            ],
+            "qualification": "unverified"
+          },
+          "standard": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/bijux-std.yml",
+            "events": [
+              "workflow_dispatch",
+              "pull_request",
+              "merge_group"
+            ],
+            "app_id": 15368,
+            "source_path": ".github/standards/workflow-sources/bijux-std.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "std / standard",
+              "std / report"
+            ],
+            "qualification": "unverified"
+          },
+          "infrastructure": {
+            "owner": "bijux/bijux-iac",
+            "path": ".github/workflows/github-governance-plan.yml",
+            "events": [
+              "pull_request"
+            ],
+            "app_id": 15368,
+            "source_path": ".github/workflows/github-governance-plan.yml",
+            "source_ref": "qualified-accepted-repository-sha",
+            "contexts": [
+              "iac / contracts",
+              "iac / plan",
+              "iac / governance"
+            ],
+            "qualification": "unverified"
+          }
+        },
+        "current_publication_app": {
+          "id": 5768636,
+          "context": "gitlab / validation"
+        },
+        "source_requirements": {
+          "repository": "bijux/bijux-std",
+          "host": "github.com",
+          "revision": "full-lowercase-commit-sha",
+          "acceptance": "independently-fetched-clean-accepted-merge",
+          "contract_digest": "sha256-canonical-json",
+          "accepted_merge_evidence": [
+            "accepted-main-head",
+            "normal-merge-parents",
+            "qualified-owner-review",
+            "latest-required-checks-at-exact-head"
+          ],
+          "transport_is_authority": false,
+          "published_snapshot_is_development_authority": false
+        },
+        "handover_requirements": {
+          "frozen_interval": "zero-integration-and-publication-writers",
+          "evidence": [
+            "qualified-review",
+            "qualified-producers",
+            "provider-before-images",
+            "provider-readback",
+            "protected-cutover-and-rollback",
+            "controller-continuity"
+          ],
+          "foundation_predecessor": "bijux-std",
+          "gitlab_publisher_requires_actions_disabled": true,
+          "rollback": "fresh-qualified-evidence-through-frozen-interval",
+          "historical_identities": "retain-projects-refs-tags-protections-and-review-evidence"
+        }
+      }
+    },
+    {
+      "name": "bijux-std",
+      "foundation_authority": {
+        "schema": 1,
+        "default_profile": "gitlab-owned",
+        "identities": {
+          "github": {
+            "host": "github.com",
+            "path": "bijux/bijux-std",
+            "id": 1212849789,
+            "execution_provider": "github-actions",
+            "role": "publication-mirror-until-qualified-handover"
+          },
+          "gitlab": {
+            "host": "gitlab.com",
+            "path": "bijux-oss/bijux-std",
+            "id": 88948041,
+            "execution_provider": "gitlab-ci",
+            "role": "development-owner-until-qualified-handover"
+          },
+          "personal_gitlab": {
+            "host": "gitlab.com",
+            "path": "bijux/bijux-std",
+            "id": 88949531,
+            "execution_provider": "none",
+            "role": "nonexecuting-historical-mirror"
+          }
+        },
+        "profiles": {
+          "gitlab-owned": {
+            "development_owner": "gitlab",
+            "integration_writer": "gitlab",
+            "publication_writer": "gitlab",
+            "github_execution": "disabled",
+            "required_contexts": [
+              "gitlab / validation"
+            ],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "owner",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-qualification": {
+            "development_owner": "gitlab",
+            "integration_writer": "gitlab",
+            "publication_writer": "gitlab",
+            "github_execution": "projection-only",
+            "required_contexts": [
+              "gitlab / validation"
+            ],
+            "candidate_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report"
+            ],
+            "canonical_gitlab_execution": "owner",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "frozen": {
+            "development_owner": "none",
+            "integration_writer": "none",
+            "publication_writer": "none",
+            "github_execution": "disabled",
+            "required_contexts": [],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-owned": {
+            "development_owner": "github",
+            "integration_writer": "github",
+            "publication_writer": "github",
+            "github_execution": "prospective",
+            "required_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report"
+            ],
+            "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          }
+        },
+        "workflows": {
+          "policy": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/github-policy.yml",
+            "events": [
+              "pull_request",
+              "merge_group"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/workflows/github-policy.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / github"
+            ],
+            "qualification": "unverified"
+          },
+          "approval": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/pr-approval-policy.yml",
+            "events": [
+              "pull_request_target",
+              "pull_request_review"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/workflows/pr-approval-policy.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / pr approval"
+            ],
+            "qualification": "unverified"
+          },
+          "standard": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/bijux-std.yml",
+            "events": [
+              "workflow_dispatch",
+              "pull_request",
+              "merge_group"
+            ],
+            "app_id": 15368,
+            "source_path": ".github/standards/workflow-sources/bijux-std.yml",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "std / standard",
+              "std / report"
+            ],
+            "qualification": "unverified"
+          }
+        },
+        "current_publication_app": {
+          "id": 5768636,
+          "context": "gitlab / validation"
+        },
+        "source_requirements": {
+          "repository": "bijux/bijux-std",
+          "host": "github.com",
+          "revision": "full-lowercase-commit-sha",
+          "acceptance": "independently-fetched-clean-accepted-merge",
+          "contract_digest": "sha256-canonical-json",
+          "accepted_merge_evidence": [
+            "accepted-main-head",
+            "normal-merge-parents",
+            "qualified-owner-review",
+            "latest-required-checks-at-exact-head"
+          ],
+          "transport_is_authority": false,
+          "published_snapshot_is_development_authority": false
+        },
+        "handover_requirements": {
+          "frozen_interval": "zero-integration-and-publication-writers",
+          "evidence": [
+            "qualified-review",
+            "qualified-producers",
+            "provider-before-images",
+            "provider-readback",
+            "protected-cutover-and-rollback",
+            "controller-continuity"
+          ],
+          "foundation_predecessor": null,
+          "gitlab_publisher_requires_actions_disabled": true,
+          "rollback": "fresh-qualified-evidence-through-frozen-interval",
+          "historical_identities": "retain-projects-refs-tags-protections-and-review-evidence"
+        }
+      }
     }
   ]
 }

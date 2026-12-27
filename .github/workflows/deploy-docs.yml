@@ -94,19 +94,19 @@
           "python-version": "${{ steps.config.outputs.python_version }}"
       - "name": "Setup uv"
         "if": "${{ steps.config.outputs.setup_uv == 'true' }}"
-        "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d"
+        "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951"
         "with":
           "version": "0.11.17"
           "enable-cache": true
           "cache-dependency-glob": "uv.lock"
       - "name": "Setup Node.js"
         "if": "${{ steps.config.outputs.setup_node == 'true' }}"
-        "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1"
+        "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
         "with":
           "node-version": "${{ steps.config.outputs.node_version }}"
       - "name": "Install Rust toolchain"
         "if": "${{ steps.config.outputs.setup_rust == 'true' }}"
-        "uses": "dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8"
+        "uses": "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31"
         "with":
           "toolchain": "${{ steps.config.outputs.rust_toolchain }}"
       - "name": "Restore Rust cache"
@@ -148,7 +148,7 @@
         "run": "set -euo pipefail\nsite_dir=\"$DOCS_SITE_DIR\"\ntest -d \"${site_dir}\"\ntest -f \"${site_dir}/index.html\"\n"
       - "name": "Upload Pages artifact"
         "if": "${{ steps.artifact.outputs.site_available == 'true' }}"
-        "uses": "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9"
+        "uses": "actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf"
         "with":
           "path": "${{ steps.artifact.outputs.site_dir }}"
     "needs":

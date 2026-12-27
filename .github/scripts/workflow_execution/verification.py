@@ -57,6 +57,22 @@ def expected_projection(source_root: Path, target: Path, repository: str) -> tup
     return prepared, absent
 
 
+def expected_file_modes(source_root: Path, repository: str, expected: dict[str, bytes | None]) -> dict[str, bool]:
+    """Executable bits are structural authority, separate from historical content digests."""
+    sync, renderer = owning_scripts(source_root)
+    manifest = sync.load_manifest()
+    modes = {destination: bool((source_root / source).stat().st_mode & 0o111)
+             for source, destination in sync.BASE_FILE_MAPPINGS
+             if destination != ".github/bijux-std-shared.sha256"}
+    for entry in sync.inventory_entries(manifest):
+        executable = bool((source_root / entry["source"]).stat().st_mode & 0o111)
+        modes.update({entry["source"]: executable, ".bijux/" + entry["source"]: executable,
+                      entry["consumer_runtime"]: executable})
+    modes.update({relative: False for relative in renderer.prepare_repo_files(repository, manifest)})
+    modes.update({relative: False for relative in capture_sources(source_root)})
+    return {relative: modes[relative] for relative, body in expected.items() if body is not None}
+
+
 def verify_projection(source_root: Path, target: Path, repository: str) -> dict:
     """Compare source-derived bytes; local checksum rebinding cannot make a match."""
     source_root, target = source_root.resolve(), target.resolve()
@@ -65,6 +81,7 @@ def verify_projection(source_root: Path, target: Path, repository: str) -> dict:
         from .masterclass import verify_masterclass
         return verify_masterclass(source_root, target)
     expected, absent = expected_projection(source_root, target, repository)
+    modes = expected_file_modes(source_root, repository, expected)
     failures = []
     verified = {}
     for relative, body in sorted(expected.items()):
@@ -80,6 +97,8 @@ def verify_projection(source_root: Path, target: Path, repository: str) -> dict:
             continue
         if actual != body:
             failures.append(f"noncanonical managed projection: {relative}")
+        if bool(path.stat().st_mode & 0o111) != modes[relative]:
+            failures.append(f"noncanonical managed executable mode: {relative}")
         verified[relative] = hashlib.sha256(body).hexdigest()
     for relative in sorted(absent):
         path = target / relative
