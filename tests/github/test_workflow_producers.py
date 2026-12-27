@@ -1,0 +1,191 @@
+"""Bind check results to the current Actions workflow run and attempt."""
+import copy
+import unittest
+from unittest.mock import patch
+
+from scripts.github import checks
+
+SHA = 'a' * 40
+REPOSITORY = {'id': 1200062971, 'full_name': 'bijux/bijux-canon'}
+PATH = '.github/workflows/bijux-std.yml'
+
+
+class WorkflowProducerTests(unittest.TestCase):
+    def setUp(self):
+        self.check = {'id': 101, 'name': 'std / report', 'head_sha': SHA,
+                      'app': {'id': 15368}, 'check_suite': {'id': 11},
+                      'status': 'completed', 'conclusion': 'success'}
+        self.run = {'id': 21, 'workflow_id': 31, 'check_suite_id': 11, 'run_attempt': 2, 'run_number': 2,
+                    'name': 'bijux standards', 'path': PATH, 'head_sha': SHA, 'head_branch': 'feature',
+                    'event': 'pull_request', 'repository': dict(REPOSITORY),
+                    'head_repository': dict(REPOSITORY), 'pull_requests': [{'number': 7}],
+                    'status': 'completed', 'conclusion': 'success'}
+        self.workflow = {'id': 31, 'name': 'bijux standards', 'path': PATH, 'state': 'active'}
+        self.job = {'id': 41, 'run_id': 21, 'run_attempt': 2, 'head_sha': SHA,
+                    'name': 'std / report', 'check_run_url': 'https://api.github.com/repos/bijux/bijux-canon/check-runs/101',
+                    'status': 'completed', 'conclusion': 'success'}
+        self.requests = []
+        self.details = []
+        self.jobs = None
+        self.listed = None
+        self.run_collection = None
+
+    def read(self, path):
+        self.requests.append(path)
+        if '/commits/' in path:
+            return {'total_count': 1, 'check_suites': [{'id': 11, 'head_sha': SHA, 'app': {'id': 15368}}]}
+        if '/check-suites/11/check-runs?' in path:
+            return {'total_count': 1, 'check_runs': [copy.deepcopy(self.check)]}
+        if '/actions/runs?' in path:
+            if self.run_collection is not None:
+                return copy.deepcopy(self.run_collection)
+            return {'total_count': 1, 'workflow_runs': [copy.deepcopy(self.run if self.listed is None else self.listed)]}
+        if path.endswith('/actions/runs/21'):
+            return copy.deepcopy(self.details.pop(0) if self.details else self.run)
+        if path.endswith('/actions/workflows/31'):
+            return copy.deepcopy(self.workflow)
+        if '/actions/runs/21/attempts/2/jobs?' in path:
+            if self.jobs is not None:
+                page = int(path.rsplit('page=', 1)[1])
+                return copy.deepcopy(self.jobs[page - 1])
+            return {'total_count': 1, 'jobs': [copy.deepcopy(self.job)]}
+        self.fail('unexpected read: ' + path)
+
+    def observe(self):
+        with patch.object(checks, 'gh_api_json', side_effect=self.read):
+            return checks.check_runs('bijux-canon', SHA)
+
+    def test_current_attempt_retains_workflow_run_and_job_identity(self):
+        row = self.observe()[0]
+        self.assertIn('producer', row)
+        self.assertEqual(row['producer']['workflow_id'], 31)
+        self.assertEqual(row['producer']['workflow_path'], PATH)
+        self.assertEqual(row['producer']['run_id'], 21)
+        self.assertEqual(row['producer']['run_attempt'], 2)
+        self.assertEqual(row['producer']['job_id'], 41)
+
+    def test_foreign_or_untyped_workflow_run_identity_is_nonaccepting(self):
+        for change in ({'id': True}, {'workflow_id': 0}, {'check_suite_id': 99}, {'run_attempt': False},
+                       {'head_sha': 'b' * 40}, {'head_branch': None}, {'event': None},
+                       {'repository': {**REPOSITORY, 'id': 99}},
+                       {'head_repository': {**REPOSITORY, 'full_name': 'foreign/repository'}},
+                       {'path': '.github/workflows/../untrusted.yml'}):
+            with self.subTest(change=change):
+                original = self.run
+                self.run = {**original, **change}
+                with self.assertRaises(ValueError):
+                    self.observe()
+                self.run = original
+
+    def test_workflow_detail_must_match_run_and_be_active(self):
+        for change in ({'id': True}, {'id': 99}, {'name': 'other'}, {'path': '.github/workflows/other.yml'},
+                       {'state': 'disabled_manually'}):
+            with self.subTest(change=change):
+                original = self.workflow
+                self.workflow = {**original, **change}
+                with self.assertRaises(ValueError):
+                    self.observe()
+                self.workflow = original
+
+    def test_stale_foreign_or_conflicting_jobs_cannot_prove_a_check(self):
+        for change in ({'id': False}, {'run_id': True}, {'run_id': 22}, {'run_attempt': 1},
+                       {'head_sha': 'b' * 40}, {'name': 'other'}, {'status': 'in_progress'},
+                       {'conclusion': 'failure'},
+                       {'check_run_url': 'https://api.github.com/repos/foreign/repository/check-runs/101'}):
+            with self.subTest(change=change):
+                original = self.job
+                self.job = {**original, **change}
+                with self.assertRaises(ValueError):
+                    self.observe()
+                self.job = original
+
+    def test_listed_success_does_not_hide_a_current_retry(self):
+        self.listed = copy.deepcopy(self.run)
+        for status, conclusion in (('in_progress', None), ('completed', 'failure'), ('completed', 'cancelled')):
+            with self.subTest(status=status, conclusion=conclusion):
+                self.run.update(run_attempt=3, status=status, conclusion=conclusion)
+                with self.assertRaises(ValueError):
+                    self.observe()
+
+    def test_run_detail_can_supply_additional_fields_without_changing_identity(self):
+        self.listed = copy.deepcopy(self.run)
+        self.run['referenced_workflows'] = []
+        self.assertEqual(self.observe()[0]['producer']['run_attempt'], 2)
+
+    def test_attempt_change_during_job_collection_is_nonaccepting(self):
+        self.details = [copy.deepcopy(self.run), {**self.run, 'run_attempt': 3, 'status': 'queued', 'conclusion': None}]
+        with self.assertRaises(ValueError):
+            self.observe()
+
+    def test_complete_two_page_jobs_match_the_exact_check_url(self):
+        other = [{**self.job, 'id': number, 'name': 'other',
+                  'check_run_url': f'https://api.github.com/repos/bijux/bijux-canon/check-runs/{number}'}
+                 for number in range(1000, 1100)]
+        self.jobs = [{'total_count': 101, 'jobs': other}, {'total_count': 101, 'jobs': [self.job]}]
+        self.assertEqual(self.observe()[0]['producer']['job_id'], 41)
+
+    def test_incomplete_duplicate_or_excessive_jobs_never_prove_a_check(self):
+        for pages in ([{'total_count': 2, 'jobs': [self.job]}],
+                      [{'total_count': 2, 'jobs': [self.job, self.job]}],
+                      [{'total_count': 1001, 'jobs': []}],
+                      [{'total_count': True, 'jobs': [self.job]}],
+                      [{'total_count': 0, 'jobs': []}]):
+            with self.subTest(pages=pages):
+                self.jobs = pages
+                with self.assertRaises(ValueError):
+                    self.observe()
+
+    def test_missing_ambiguous_or_incomplete_workflow_run_lookup_is_nonaccepting(self):
+        for response in ({'total_count': 0, 'workflow_runs': []},
+                         {'total_count': 2, 'workflow_runs': [self.run]},
+                         {'total_count': 2, 'workflow_runs': [self.run, self.run]},
+                         {'total_count': 1001, 'workflow_runs': []},
+                         {'workflow_runs': [self.run]}):
+            with self.subTest(response=response):
+                self.run_collection = response
+                with self.assertRaises(ValueError):
+                    self.observe()
+
+    def test_actions_qualification_shares_the_check_request_budget(self):
+        requests = []
+        def read(path):
+            requests.append(path)
+            if '/commits/' in path:
+                return {'total_count': 9, 'check_suites': [
+                    {'id': number, 'head_sha': SHA, 'app': {'id': 15368}} for number in range(1, 10)]}
+            if '/check-suites/' in path:
+                number = int(path.split('/check-suites/')[1].split('/')[0])
+                return {'total_count': 1, 'check_runs': [
+                    {**self.check, 'id': number, 'name': f'check {number}', 'check_suite': {'id': number}}]}
+            if '/actions/runs?' in path:
+                number = int(path.split('check_suite_id=')[1].split('&')[0])
+                return {'total_count': 1, 'workflow_runs': [{**self.run, 'id': number, 'workflow_id': number, 'check_suite_id': number}]}
+            if '/actions/workflows/' in path:
+                return {**self.workflow, 'id': int(path.rsplit('/', 1)[1])}
+            if '/jobs?' in path:
+                number = int(path.split('/actions/runs/')[1].split('/')[0])
+                return {'total_count': 1, 'jobs': [{**self.job, 'run_id': number, 'name': f'check {number}',
+                    'check_run_url': f'https://api.github.com/repos/bijux/bijux-canon/check-runs/{number}'}]}
+            number = int(path.rsplit('/', 1)[1])
+            return {**self.run, 'id': number, 'workflow_id': number, 'check_suite_id': number}
+        with patch.object(checks, 'gh_api_json', side_effect=read), self.assertRaisesRegex(ValueError, 'request budget'):
+            checks.check_runs('bijux-canon', SHA)
+        self.assertEqual(len(requests), 40)
+
+    def test_newer_workflow_run_without_checks_cannot_borrow_an_older_green_run(self):
+        original_read = self.read
+        pending = {**self.run, 'id': 22, 'check_suite_id': 12, 'run_number': 3,
+                   'status': 'queued', 'conclusion': None}
+        def read(path):
+            if '/commits/' in path:
+                return {'total_count': 2, 'check_suites': [
+                    {'id': number, 'head_sha': SHA, 'app': {'id': 15368}} for number in (11, 12)]}
+            if '/check-suites/12/' in path:
+                return {'total_count': 0, 'check_runs': []}
+            if '/actions/runs?' in path and 'check_suite_id=12&' in path:
+                return {'total_count': 1, 'workflow_runs': [pending]}
+            if path.endswith('/actions/runs/22'):
+                return pending
+            return original_read(path)
+        with patch.object(checks, 'gh_api_json', side_effect=read), self.assertRaises(ValueError):
+            checks.check_runs('bijux-canon', SHA)

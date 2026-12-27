@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import re
 import subprocess
@@ -14,6 +15,7 @@ from scripts.inventory.workflows import merged_workflow_execution
 from scripts.io.json import strict_json
 from scripts.inventory.authority import GITHUB_IDENTITIES
 from scripts.github.identity import require_repository_identity
+from scripts.github.workflow_producers import qualify_workflow_producers, recheck_workflow_runs
 
 PR_ONLY_CHECKS = {"policy / pr approval"}
 MAX_CHECK_PAGES = 10
@@ -90,10 +92,13 @@ def check_runs(repository: str, commit: str) -> list[dict]:
         raise ValueError('check observation requires an exact declared repository and commit')
     observation = CheckObservation(repository, commit)
     before = observation.snapshot()
+    qualified = copy.deepcopy(before['runs'])
+    details = qualify_workflow_producers(observation, qualified, before['suites'])
     after = observation.snapshot()
     if before != after:
         raise ValueError('accepted suite or run population changed during observation')
-    return after['runs']
+    recheck_workflow_runs(observation, details)
+    return qualified
 
 
 def latest_producers(commit: str, runs: list[dict]) -> dict[str, dict]:

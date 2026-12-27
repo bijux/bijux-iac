@@ -55,7 +55,26 @@ class CheckPopulationTests(unittest.TestCase):
                 checks.check_runs('bijux-canon', SHA)
 
     def observe(self, pages):
+        rows = [row for page in pages if isinstance(page, dict) for row in page.get('check_runs', [])]
+        current = max((row for row in rows if type(row.get('id')) is int),
+                      key=lambda row: row['id'], default={'id': 1, 'name': 'std / report'})
+        workflow_run = {'id': 21, 'workflow_id': 31, 'check_suite_id': 11, 'run_attempt': 1, 'run_number': 2,
+                        'name': 'bijux standards', 'path': '.github/workflows/bijux-std.yml',
+                        'head_sha': SHA, 'head_branch': 'feature', 'event': 'pull_request',
+                        'repository': {'id': 1200062971, 'full_name': 'bijux/bijux-canon'},
+                        'head_repository': {'id': 1200062971, 'full_name': 'bijux/bijux-canon'},
+                        'pull_requests': [{'number': 7}], 'status': 'completed', 'conclusion': 'success'}
         def read(path):
+            if '/actions/runs?' in path:
+                return {'total_count': 1, 'workflow_runs': [workflow_run]}
+            if path.endswith('/actions/runs/21'):
+                return workflow_run
+            if path.endswith('/actions/workflows/31'):
+                return {'id': 31, 'name': 'bijux standards', 'path': '.github/workflows/bijux-std.yml', 'state': 'active'}
+            if '/actions/runs/21/attempts/1/jobs?' in path:
+                return {'total_count': 1, 'jobs': [{'id': 41, 'run_id': 21, 'run_attempt': 1, 'run_number': 2,
+                    'head_sha': SHA, 'name': current['name'], 'status': 'completed', 'conclusion': 'success',
+                    'check_run_url': f"https://api.github.com/repos/bijux/bijux-canon/check-runs/{current['id']}"}]}
             if '/check-suites?' in path:
                 if not pages:
                     return None
