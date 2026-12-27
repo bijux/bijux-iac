@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "profiles": {
+    "bijux-std": null,
+    "bijux-iac": null
+  }
+}

@@ -242,6 +242,27 @@ fetched_sha="$(git -C "${tmp_dir}/bijux-std" rev-parse HEAD)"
 [[ "${fetched_sha}" == "${expected_sha}" ]] || { echo "ERROR: requested and fetched standard SHA differ" >&2; exit 1; }
 BIJUX_STD_GIT_URL="${std_git_url}" bash "${script_dir}/scripts/verify-accepted-source.sh" "${tmp_dir}/bijux-std" "${fetched_sha}"
 
+# Select the accepted source's capability closure, including newly introduced
+# common dependencies. Retain the old inventory for local user-work guards.
+remote_config="${tmp_dir}/bijux-std/shared/bijux-checks/bijux-std-checks.yml"
+[[ -f "${remote_config}" && ! -L "${remote_config}" ]] || { echo "ERROR: accepted source capability inventory is unavailable" >&2; exit 1; }
+remote_all_directories="$("${directory_resolver}" --all "${remote_config}")"
+python3 - "${remote_all_directories}" <<'PY_INVENTORY'
+import re,sys
+rows=sys.argv[1].splitlines()
+if not rows or len(set(rows))!=len(rows) or any(not re.fullmatch(r'shared/bijux-[a-z]+(?:-[a-z]+)*',row) for row in rows):
+    raise SystemExit('ERROR: accepted source requires a finite canonical capability inventory')
+PY_INVENTORY
+if [[ "${BIJUX_STD_CAPABILITIES+x}" == x ]]; then
+  selected_directories="$("${directory_resolver}" --select "${remote_config}" "${BIJUX_STD_CAPABILITIES}")"
+else
+  selected_directories="${remote_all_directories}"
+fi
+while IFS= read -r selected_directory; do
+  grep -Fxq "${selected_directory}" <<<"${remote_all_directories}" || { echo "ERROR: accepted capability references an unowned directory" >&2; exit 1; }
+done <<<"${selected_directories}"
+all_directories="$(printf '%s\n%s\n' "${all_directories}" "${remote_all_directories}" | awk 'NF && !seen[$0]++')"
+
 while IFS= read -r remote_dir_rel; do
   src="${tmp_dir}/bijux-std/${remote_dir_rel}"
   if [[ ! -d "${src}" ]]; then

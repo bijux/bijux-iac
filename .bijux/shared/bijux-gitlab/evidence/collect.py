@@ -152,6 +152,7 @@ def collect(root, *, exclude_operations: set[str]):
     contracts = pipeline.job_contracts(root)
     required = {name for name, contract in contracts.items() if contract['operation'] not in exclude_operations}
     frontend = {name for name in required if contracts[name]['frontend']}
+    renderer_controls = {name for name in frontend if contracts[name]['operation'] == 'renderer'}
     api = API.GitLabAPI(int(context['project_id']), project_path=context['project_path'],
                        read_token=os.environ.get('BIJUX_GITLAB_READ_TOKEN') or None)
     arguments = {'pipeline_id': int(context['pipeline_id']), 'commit_sha': context['commit_sha']}
@@ -170,7 +171,8 @@ def collect(root, *, exclude_operations: set[str]):
             require(expanded <= MAX_COLLECTED_BYTES, 'Native artifact union exceeds bounded expanded bytes')
     rows = api.pipeline_jobs(arguments['pipeline_id'])
     require({row['name'] for row in rows} <= set(contracts), 'Pipeline contains an unknown physical job owner')
-    admission = JOBS.qualify_jobs(rows, project_id=int(context['project_id']), required_names=required, frontend_names=frontend, **arguments)
+    admission = JOBS.qualify_jobs(rows, project_id=int(context['project_id']), required_names=required, frontend_names=frontend,
+                                  renderer_control_names=renderer_controls, **arguments)
     write_json(audit / 'jobs-initial.json', rows)
     def fetch(item):
         name, record = item
@@ -207,7 +209,8 @@ def collect(root, *, exclude_operations: set[str]):
             records[name].update(job_id=identifier, files_sha256=hashes)
             write_json(folder / 'artifact.json', records[name])
     final_rows = api.pipeline_jobs(arguments['pipeline_id'])
-    final = JOBS.qualify_jobs(final_rows, project_id=int(context['project_id']), required_names=required, frontend_names=frontend, **arguments)
+    final = JOBS.qualify_jobs(final_rows, project_id=int(context['project_id']), required_names=required, frontend_names=frontend,
+                              renderer_control_names=renderer_controls, **arguments)
     require(set(final['selected_jobs']) == set(admission['selected_jobs'])
             and all(selected_identity(final['selected_jobs'][name]) == selected_identity(record)
                     for name, record in admission['selected_jobs'].items()), 'Native latest execution changed during body admission')

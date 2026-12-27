@@ -9,6 +9,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import shutil
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +58,9 @@ class NativeFixture:
         self.git('config', 'user.email', 'verification@example.invalid')
         (root / '.gitignore').write_text('artifacts/\n')
         (root / '.gitlab-ci.yml').write_text('fixture: immutable native validation\n')
+        (root / 'inventory').mkdir()
+        (root / 'inventory/publication-controller.json').write_bytes((ROOT / 'inventory/publication-controller.json').read_bytes())
+        (root / 'inventory/publication-source-proofs.json').write_bytes((ROOT / 'inventory/publication-source-proofs.json').read_bytes())
         if name == 'bijux-iac':
             self.names = sorted(self.provider.IAC_JOBS)
             self.report = 'governance-plan'
@@ -75,8 +79,12 @@ class NativeFixture:
             layout = self.provider_root / 'shared/bijux-gitlab/contract-partition-layout.json'
             if layout.is_file():
                 (package / layout.name).write_bytes(layout.read_bytes())
+            neutral = self.provider_root / 'shared/bijux-ci'
+            if neutral.is_dir():
+                shutil.copytree(neutral, root / 'shared/bijux-ci',
+                                ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
             (package / 'pipeline.py').write_text('CONTRACT_PARTITION_COUNT=6\ndef job_contracts(root):\n    return ' + repr(self.contracts) + '\n')
-        self.git('add', '--', '.gitignore', '.gitlab-ci.yml', *(['shared'] if self.name == 'bijux-std' else []))
+        self.git('add', '--', '.gitignore', '.gitlab-ci.yml', 'inventory', *(['shared'] if self.name == 'bijux-std' else []))
         self.git('commit', '--quiet', '-m', 'test(publication): bind native evidence fixtures')
         self.sha = self.git('rev-parse', 'HEAD')
         self.jobs = [self.job(1000 + index, name) for index, name in enumerate(self.names)]

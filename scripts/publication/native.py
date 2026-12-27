@@ -29,19 +29,19 @@ def commit_id(value):
     return value
 
 
-def git(root, *arguments):
+def git(root, *arguments, binary=False):
     environment = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LANG': 'C', 'LC_ALL': 'C',
         'HOME': str(Path(root).absolute() / 'artifacts/publication-control/git-home'),
-        'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
+        'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_NO_REPLACE_OBJECTS': '1',
         'GIT_TERMINAL_PROMPT': '0', 'GIT_ASKPASS': '/bin/false'}
     try:
         result = subprocess.run(['git', '-c', 'credential.helper=', '-c', 'http.followRedirects=false',
             '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', str(root), *arguments],
-            env=environment, text=True, capture_output=True, timeout=60)
+            env=environment, text=not binary, capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
         raise ValueError('Native publication source operation is unavailable') from None
     require(result.returncode == 0, 'Native publication requires an actual source checkout')
-    return result.stdout.strip()
+    return result.stdout if binary else result.stdout.strip()
 
 
 def ordinary(path):
@@ -188,7 +188,9 @@ def owner(row):
     return user['id']
 
 
-def controller_snapshot(provider, read, route, commit, child, caller, parent, contracts):
+def controller_snapshot(provider, read, route, commit, child, caller, parent, contracts, *, role='publication'):
+    require(role in {'publication', 'inert'}, 'Unknown native controller role')
+    job_name, bridge_name = ('publication / control', 'publish / request') if role == 'publication' else ('publication / inert control', 'publish / inert')
     selected, parent_row = current_source(provider, read, route, commit, parent, contracts, manual=True)
     actual_owner = owner(parent_row)
     prefix = '/projects/' + str(route['project_id'])
@@ -199,7 +201,7 @@ def controller_snapshot(provider, read, route, commit, child, caller, parent, co
             and child_row.get('source') == 'parent_pipeline' and child_row.get('status') == 'running'
             and owner(child_row) == actual_owner, 'Actual running native control child differs')
     jobs = provider.inventory(read, prefix, child, 'jobs')
-    require(bool(jobs) and {row.get('name') for row in jobs if isinstance(row, dict)} == {'publication / control'},
+    require(bool(jobs) and {row.get('name') for row in jobs if isinstance(row, dict)} == {job_name},
             'Native control child must own only its declared physical job')
     for row in jobs:
         provider.JOBS.validate_identity(row, project_id=route['project_id'], pipeline_id=child, commit_sha=commit)
@@ -211,9 +213,9 @@ def controller_snapshot(provider, read, route, commit, child, caller, parent, co
     for row in bridges:
         provider.JOBS.validate_identity(row, project_id=route['project_id'], pipeline_id=parent, commit_sha=commit)
     require(len({row['id'] for row in bridges}) == len(bridges), 'Duplicate native bridge identity')
-    require(all(row['name'] != 'publish / mirrors' for row in bridges),
+    require(all(row['name'] not in {'publish / mirrors', 'publish / request', 'publish / inert'} - {bridge_name} for row in bridges),
             'Manual publication control cannot start the automatic mirror bridge')
-    matches = [row for row in bridges if row['name'] == 'publish / request']
+    matches = [row for row in bridges if row['name'] == bridge_name]
     require(bool(matches), 'Actual native publication request bridge is missing')
     bridge = max(matches, key=lambda row: row['id'])
     downstream = bridge.get('downstream_pipeline')
@@ -270,17 +272,24 @@ def proof(provider, route, commit, parent, selected, report, review, path, archi
         'provider_sha256': hashlib.sha256(ordinary(provider.__file__).read_bytes()).hexdigest(), 'remote_writes': False}
 
 
-def admit_controller(root, environment, *, provider=None, read=None, artifact=None):
+def admit_controller(root, environment, *, provider=None, read=None, artifact=None, role='publication'):
     require(isinstance(environment, dict), 'Explicit native control environment is required')
+    require(role in {'publication', 'inert'}, 'Unknown native controller role')
+    if environment.get('GITHUB_ACTIONS') == 'true':
+        require(role == 'publication', 'Inert qualification requires the current canonical controller')
+        from scripts.publication.github.controller import admit_controller as github_controller
+        return github_controller(root, environment)
     require(not any(key in environment for key in ('GITHUB_ACTIONS', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT')),
             'Native controller cannot borrow GitHub execution context')
     require(all(environment.get(key) == value for key, value in {'GITLAB_CI': 'true', 'CI_SERVER_URL': 'https://gitlab.com',
         'CI_PROJECT_ID': '88949971', 'CI_PROJECT_PATH': 'bijux-oss/bijux-iac', 'CI_DEFAULT_BRANCH': 'main',
         'CI_COMMIT_BRANCH': 'main', 'CI_COMMIT_REF_NAME': 'main', 'CI_COMMIT_REF_PROTECTED': 'true',
-        'CI_PIPELINE_SOURCE': 'parent_pipeline', 'CI_JOB_NAME': 'publication / control'}.items())
+        'CI_PIPELINE_SOURCE': 'parent_pipeline', 'CI_JOB_NAME': 'publication / control' if role == 'publication' else 'publication / inert control'}.items())
         and not environment.get('CI_COMMIT_TAG'), 'Native control requires the actual protected canonical main child')
     commit = commit_id(environment.get('CI_COMMIT_SHA'))
     root = clean_checkout(root, commit)
+    from scripts.publication.authority import require_controller
+    require_controller(root, 'gitlab')
     require(environment.get('CI_PROJECT_DIR') == str(root), 'Native control checkout directory differs')
     identifiers = [environment.get(key, '') for key in ('CI_PIPELINE_ID', 'CI_JOB_ID', 'BIJUX_PARENT_PIPELINE_ID')]
     require(all(isinstance(value, str) and re.fullmatch(r'[1-9][0-9]*', value) for value in identifiers),
@@ -292,22 +301,29 @@ def admit_controller(root, environment, *, provider=None, read=None, artifact=No
     contracts, report = provider.required_contracts(root, route)
     require(len(contracts) == 5, 'Native control requires the complete five-job IaC validation')
     read = read or PublicRead(provider)
-    before = controller_snapshot(provider, read, route, commit, child, caller, parent, contracts)
+    before = controller_snapshot(provider, read, route, commit, child, caller, parent, contracts, role=role)
     review = provider.accepted_review(read, route, commit)
     fetch, archives = artifact_reader(provider, route, artifact, commit, parent)
     path = evidence(provider, root, route, commit, parent, before[1], before[0], report, contracts, fetch)
-    after = controller_snapshot(provider, read, route, commit, child, caller, parent, contracts)
+    after = controller_snapshot(provider, read, route, commit, child, caller, parent, contracts, role=role)
     require(freshness(before[0]) == freshness(after[0]) and before[1:] == after[1:]
             and provider.accepted_review(read, route, commit) == review, 'Native control ownership or review changed during admission')
     clean_checkout(root, commit)
     return {**proof(provider, route, commit, parent, before[0], report, review, path, archives),
-            'scope': 'controller', 'pipeline_id': child, 'job_id': caller, 'bridge_id': before[2], 'owner_id': before[3]}
+            'scope': 'controller', 'provider': 'gitlab', 'pipeline_id': child, 'job_id': caller, 'bridge_id': before[2], 'owner_id': before[3]}
 
 
-def admit_source(root, name, commit, pipeline_id, *, provider=None, read=None, artifact=None, source_root=None):
+def admit_source(root, name, commit, pipeline_id, *, run_id=None, attempt=None,
+                 provider=None, read=None, artifact=None, source_root=None):
+    if run_id is not None or attempt is not None:
+        require(pipeline_id is None, 'Source cannot borrow identities from two providers')
+        from scripts.publication.github.source import admit_source as github_source
+        return github_source(root, name, commit, run_id, attempt)
     commit_id(commit)
     require(positive(pipeline_id), 'Actual native source pipeline ID is required')
     require(isinstance(name, str) and name in NAMES, 'Only migrated canonical native sources are supported')
+    from scripts.publication.github.source import source_provider
+    require(source_provider(root, name) == 'gitlab', 'Requested GitLab source provider is frozen or retired')
     provider = provider or load_provider(root)
     route = route_for(provider, name)
     read = read or PublicRead(provider)

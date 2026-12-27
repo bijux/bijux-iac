@@ -4,6 +4,10 @@ spec:
       type: string
       default: "0"
       options: ["0", "1"]
+    BIJUX_PUBLICATION_INERT_REQUEST:
+      type: string
+      default: "0"
+      options: ["0", "1"]
     PUBLICATION_OPERATION:
       type: string
       default: preflight
@@ -26,6 +30,12 @@ spec:
     PUBLICATION_TARGET_PIPELINE_ID:
       type: string
       default: ""
+    PUBLICATION_TARGET_RUN_ID:
+      type: string
+      default: ""
+    PUBLICATION_TARGET_RUN_ATTEMPT:
+      type: string
+      default: ""
 ---
 # GitLab validates the source under review. Live governance remains a separate gate.
 workflow:
@@ -38,13 +48,14 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED == "true"'
     - if: '($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "schedule") && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
-    - if: '$CI_PIPELINE_SOURCE == "api" && "$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" == "1" && $CI_DEFAULT_BRANCH == "main" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "api" && (("$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" == "1" && "$[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]" != "1") || ("$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" != "1" && "$[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]" == "1")) && $CI_DEFAULT_BRANCH == "main" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
     - when: never
 
 stages: [validation, governance, publication]
 
 variables:
   BIJUX_PUBLICATION_REQUEST: $[[ inputs.BIJUX_PUBLICATION_REQUEST ]]
+  BIJUX_PUBLICATION_INERT_REQUEST: $[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]
   PUBLICATION_OPERATION: $[[ inputs.PUBLICATION_OPERATION ]]
   GIT_DEPTH: "0"
   PYTHONDONTWRITEBYTECODE: "1"
@@ -67,8 +78,24 @@ default:
 
 contracts:
   stage: validation
+  image: mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+  before_script:
+    - mkdir -p artifacts/runtime artifacts/gitlab
+    - export TMPDIR="$CI_PROJECT_DIR/artifacts/runtime"
+    - python3 -B -m scripts.publication.runtime
+    - . artifacts/publication/runtime/env.sh
+    - python3 -B -m scripts.execution.gitlab_validation context
   script:
     - make contract-tests
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - artifacts/gitlab/
+      - artifacts/publication/runtime/linux_amd64/installation.json
+      - artifacts/publication/runtime/compatibility.json
+      - artifacts/ci/runtime/installed.json
+      - artifacts/ci/runtime/package-inventories.json
 
 terraform-format:
   stage: validation
@@ -101,7 +128,7 @@ publish / mirrors:
   stage: publication
   needs: [governance-plan]
   rules:
-    - if: '"$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" != "1" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "schedule") && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $BIJUX_MIRROR_PUBLICATION_READY == "true"'
+    - if: '"$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" != "1" && "$[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]" != "1" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "schedule") && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $BIJUX_MIRROR_PUBLICATION_READY == "true"'
     - when: never
   variables:
     BIJUX_PARENT_PIPELINE_ID: "$CI_PIPELINE_ID"
@@ -115,7 +142,7 @@ publish / request:
   stage: publication
   needs: [governance-plan]
   rules:
-    - if: '"$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" == "1" && ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $CI_DEFAULT_BRANCH == "main" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+    - if: '"$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" == "1" && "$[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]" != "1" && ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $CI_DEFAULT_BRANCH == "main" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
     - when: never
   inherit:
     variables: false
@@ -132,6 +159,29 @@ publish / request:
           PUBLICATION_TARGET_TAG: $[[ inputs.PUBLICATION_TARGET_TAG ]]
           PUBLICATION_TARGET_CANDIDATE_RUN: $[[ inputs.PUBLICATION_TARGET_CANDIDATE_RUN ]]
           PUBLICATION_TARGET_PIPELINE_ID: $[[ inputs.PUBLICATION_TARGET_PIPELINE_ID ]]
+          PUBLICATION_TARGET_RUN_ID: $[[ inputs.PUBLICATION_TARGET_RUN_ID ]]
+          PUBLICATION_TARGET_RUN_ATTEMPT: $[[ inputs.PUBLICATION_TARGET_RUN_ATTEMPT ]]
+    strategy: depend
+    forward:
+      yaml_variables: true
+      pipeline_variables: false
+  interruptible: false
+
+publish / inert:
+  stage: publication
+  needs: [governance-plan]
+  rules:
+    - if: '"$[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]" == "1" && "$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" != "1" && ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $CI_DEFAULT_BRANCH == "main" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never
+  inherit:
+    variables: false
+  variables:
+    BIJUX_PARENT_PIPELINE_ID: "$CI_PIPELINE_ID"
+  trigger:
+    include:
+      - local: .gitlab/publication-inert.yml
+        inputs:
+          PUBLICATION_OPERATION: $[[ inputs.PUBLICATION_OPERATION ]]
     strategy: depend
     forward:
       yaml_variables: true

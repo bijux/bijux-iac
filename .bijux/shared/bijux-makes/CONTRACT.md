@@ -38,6 +38,10 @@ independent contract under `bijux-makes-py`.
 - `clean` refuses to remove paths outside the repository's `artifacts/`
   boundary.
 - Commands preserve nonzero exit status through logging pipelines.
+- Pinned-source gates require Bash, Git, Make, Python 3 and `ps`. Live
+  workers retain their execution lease; exited unreaped workers
+  do not. A completed worker can be repeated without discarding untracked
+  source or weakening source/artifact containment.
 
 ## Extension
 

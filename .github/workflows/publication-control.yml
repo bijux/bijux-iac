@@ -1,14 +1,88 @@
+---
 name: publication-control
-
-on:
+permissions:
+  contents: read
+  actions: read
+  checks: read
+concurrency:
+  group: publication-control
+  cancel-in-progress: false
+env:
+  PUBLICATION_OPERATION: "${{ inputs.operation }}"
+  PUBLICATION_TARGET_REPOSITORY: "${{ inputs.repository }}"
+  PUBLICATION_TARGET_WORKFLOW: "${{ inputs.workflow }}"
+  PUBLICATION_TARGET_COMMIT: "${{ inputs.commit }}"
+  PUBLICATION_TARGET_CANDIDATE_RUN: "${{ inputs.candidate_run_id }}"
+  PUBLICATION_TARGET_TAG: "${{ inputs.release_tag }}"
+  PYTHONPYCACHEPREFIX: "${{ github.workspace }}/artifacts/python/pycache"
+  PUBLICATION_TARGET_PIPELINE_ID: "${{ inputs.source_pipeline_id }}"
+  PUBLICATION_TARGET_RUN_ID: "${{ inputs.source_run_id }}"
+  PUBLICATION_TARGET_RUN_ATTEMPT: "${{ inputs.source_run_attempt }}"
+jobs:
+  admission:
+    name: publication / admission
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout accepted controller source and history
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        ref: "${{ github.sha }}"
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Require exclusive owner and accepted request before credentials
+      env:
+        GH_TOKEN: "${{ github.token }}"
+      run: python3 -B -m scripts.publication.github.admission
+  execution:
+    name: publication / control
+    needs: admission
+    environment: publication-control
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout accepted controller source and history
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        ref: "${{ github.sha }}"
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Setup accepted structural workflow parser
+      uses: ruby/setup-ruby@e81a8fa391b11a595c1b7ed84177cc0fe02faf83
+      with:
+        ruby-version: 3.3.12
+    - name: Require maintained proof verifier
+      run: python3 -B -m scripts.publication.runtime --github-hosted
+    - name: Execute the selected operation through the exclusive controller
+      env:
+        BIJUX_PUBLICATION_APP_ID: "${{ vars.BIJUX_PUBLICATION_APP_ID }}"
+        BIJUX_PUBLICATION_INSTALLATION_ID: "${{ vars.BIJUX_PUBLICATION_INSTALLATION_ID
+          }}"
+        BIJUX_PUBLICATION_ACTOR_ID: "${{ vars.BIJUX_PUBLICATION_ACTOR_ID }}"
+        BIJUX_PUBLICATION_APP_KEY_PEM: "${{ secrets.BIJUX_PUBLICATION_APP_PRIVATE_KEY
+          }}"
+        BIJUX_PUBLICATION_READ_TOKEN: "${{ secrets.BIJUX_PUBLICATION_READ_TOKEN }}"
+        BIJUX_GITLAB_READ_TOKEN: "${{ secrets.BIJUX_GITLAB_READ_TOKEN }}"
+      run: python3 -B -m scripts.publication.github.credentials
+    - name: Retain physical controller receipt without credentials
+      if: "${{ always() }}"
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: publication-control-${{ github.run_id }}-${{ github.run_attempt }}
+        path: artifacts/publication/control/
+        retention-days: 90
+        if-no-files-found: error
+'on':
   workflow_dispatch:
     inputs:
       operation:
-        description: Verify App access, retain a read-only preflight, or explicitly dispatch publication
+        description: Verify App access, retain a read-only preflight, or explicitly
+          dispatch publication
         type: choice
         default: preflight
         required: true
-        options: [verify-credential, preflight, dispatch]
+        options:
+        - verify-credential
+        - preflight
+        - dispatch
       repository:
         description: Canonical Bijux repository name
         type: string
@@ -17,7 +91,13 @@ on:
         description: Applicable publisher
         type: choice
         required: true
-        options: [deploy-docs, release-github, release-ghcr, release-crates, release-pypi, release-npm]
+        options:
+        - deploy-docs
+        - release-github
+        - release-ghcr
+        - release-crates
+        - release-pypi
+        - release-npm
       commit:
         description: Immutable accepted target main commit
         type: string
@@ -30,88 +110,15 @@ on:
         description: Existing version tag resolving to that commit for releases
         type: string
         required: false
-
-permissions:
-  contents: read
-
-concurrency:
-  group: publication-control
-  cancel-in-progress: false
-
-env:
-  PUBLICATION_OPERATION: ${{ inputs.operation }}
-  PUBLICATION_TARGET_REPOSITORY: ${{ inputs.repository }}
-  PUBLICATION_TARGET_WORKFLOW: ${{ inputs.workflow }}
-  PUBLICATION_TARGET_COMMIT: ${{ inputs.commit }}
-  PUBLICATION_TARGET_CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
-  PUBLICATION_TARGET_TAG: ${{ inputs.release_tag }}
-  PYTHONPYCACHEPREFIX: ${{ github.workspace }}/artifacts/python/pycache
-
-jobs:
-  admission:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require accepted protected IaC main before entering the credential environment
-        env:
-          APPLY_EVENT: ${{ github.event_name }}
-          APPLY_REF: ${{ github.ref }}
-          APPLY_REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          [[ "$APPLY_EVENT" == "workflow_dispatch" ]] || exit 1
-          [[ "$APPLY_REF" == "refs/heads/main" ]] || exit 1
-          [[ "$APPLY_REPOSITORY" == "bijux/bijux-iac" ]] || exit 1
-      - name: Checkout immutable controller input
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Validate the canonical request before credentials
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -m scripts.execution.publication validate
-
-  execution:
-    needs: admission
-    environment: publication-control
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout accepted controller commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Record the immutable operation before credential creation
-        id: destination
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -m scripts.execution.publication validate
-      - name: Mint a token scoped to the canonical publication destination
-        id: controller
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          app-id: ${{ vars.BIJUX_PUBLICATION_APP_ID }}
-          private-key: ${{ secrets.BIJUX_PUBLICATION_APP_PRIVATE_KEY }}
-          owner: bijux
-          repositories: ${{ steps.destination.outputs.repository }}
-      - name: Setup the accepted structural workflow parser
-        if: ${{ inputs.operation != 'verify-credential' }}
-        uses: ruby/setup-ruby@e81a8fa391b11a595c1b7ed84177cc0fe02faf83
-        with:
-          ruby-version: '3.3.12'
-      - name: Run the selected credential check, preflight, or explicit dispatch
-        env:
-          GH_TOKEN: ${{ steps.controller.outputs.token }}
-          PUBLICATION_APP_ID: ${{ vars.BIJUX_PUBLICATION_APP_ID }}
-          PUBLICATION_CONTROLLER_ACTOR: ${{ vars.BIJUX_PUBLICATION_ACTOR }}
-          PUBLICATION_CONTROLLER_ACTOR_ID: ${{ vars.BIJUX_PUBLICATION_ACTOR_ID }}
-          PUBLICATION_DESTINATION_REPOSITORY: ${{ steps.destination.outputs.repository }}
-          PUBLICATION_DESTINATION_COMMIT: ${{ steps.destination.outputs.commit }}
-        run: python3 -m scripts.execution.publication "$PUBLICATION_OPERATION"
-      - name: Retain immutable publication request receipt
-        if: ${{ always() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: publication-request
-          path: artifacts/publication/request.json
-          if-no-files-found: error
+      source_pipeline_id:
+        description: Actual GitLab source pipeline; empty for GitHub evidence
+        type: string
+        default: ''
+      source_run_id:
+        description: Exact GitHub source run; requires its attempt
+        type: string
+        default: ''
+      source_run_attempt:
+        description: Exact current GitHub source attempt
+        type: string
+        default: ''

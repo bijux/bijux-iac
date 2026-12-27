@@ -1,0 +1,34 @@
+spec:
+  inputs:
+    PUBLICATION_OPERATION:
+      type: string
+      default: preflight
+      options: [verify-credential, preflight, dispatch]
+---
+workflow:
+  rules:
+    - if: '$CI_SERVER_URL == "https://gitlab.com" && $CI_PROJECT_PATH == "bijux-oss/bijux-iac" && $CI_PROJECT_ID == "88949971" && $CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_DEFAULT_BRANCH == "main" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never
+stages: [publication]
+publication / inert control:
+  stage: publication
+  image: mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+  timeout: 20 minutes
+  interruptible: false
+  resource_group: publication-control
+  environment:
+    name: publication-control
+    action: prepare
+  before_script:
+    - mkdir -p artifacts/runtime artifacts/publication/control
+    - export TMPDIR="$CI_PROJECT_DIR/artifacts/runtime"
+    - python3 -B -m scripts.publication.runtime
+    - . artifacts/publication/runtime/env.sh
+  script:
+    - python3 -B -m scripts.publication.inert --operation '$[[ inputs.PUBLICATION_OPERATION ]]'
+  artifacts:
+    when: always
+    expire_in: 1 year
+    access: maintainer
+    paths:
+      - artifacts/publication/control/

@@ -37,7 +37,7 @@ class MirrorPublicationPipelineTests(unittest.TestCase):
         pipeline = self.pipeline()
         self.assertIn('publish / mirrors', pipeline)
         self.assertEqual(pipeline['publish / mirrors']['rules'], [
-            {'if': '"$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" != "1" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "schedule") && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $BIJUX_MIRROR_PUBLICATION_READY == "true"'},
+            {'if': '"$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" != "1" && "$[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]" != "1" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "schedule") && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $BIJUX_MIRROR_PUBLICATION_READY == "true"'},
             {'when': 'never'},
         ])
         self.assertNotIn('environment', pipeline['governance-plan'])

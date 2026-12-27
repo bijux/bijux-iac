@@ -266,79 +266,21 @@ def bootstrap_contracts_python(root, environment, receipt, standalone_python):
 
 
 def operation_commands(root, contract, *, catalogue_python=None, job_id=None):
-    operation, args = contract['operation'], contract['args']
-    python = ['python3','-B']
-    docs = 'tests/bijux-docs/'
-    execution = docs + 'execution/'
-    renderer_python = 'artifacts/bijux-docs/python/bin/python'
-    if operation == 'plan':
-        return [python + [execution + 'input_planning/cli.py','plan']]
-    if operation == 'standard':
-        return [['ruby','-ryaml','-rjson','-e',
+    from bijux_ci.execution.commands import operation_commands as commands
+    if contract['operation']=='contracts':
+        require(isinstance(job_id,str) and re.fullmatch(r'[1-9][0-9]*',job_id),
+                'Contract artifacts require the validated native job ID')
+    python=['python3','-B']
+    standard = [['ruby','-ryaml','-rjson','-e',
                  'abort "Ruby 3.3.12 required" unless RUBY_VERSION == "3.3.12"; abort "Psych structural parser required" unless YAML.respond_to?(:parse_stream) && YAML.respond_to?(:safe_load); puts JSON.generate({ruby: RUBY_VERSION, psych: Psych::VERSION})'],
                 ['sha256sum','--check','.github/bijux-std-shared.sha256'],
                 python + ['.github/scripts/check_pinned_actions.py','--manifest-managed',
                           '.github/standards/repo-config.manifest.json','.github/workflows'],
                 ['make','bijux-std-checks'], python + ['shared/bijux-gitlab/pipeline.py','--check']]
-    if operation == 'contracts':
-        require(isinstance(args, list) and len(args) == 1 and type(args[0]) is int
-                and 0 <= args[0] < PIPELINE.CONTRACT_PARTITION_COUNT,
-                'Contract operation requires its source-owned partition index')
-        require(isinstance(job_id, str) and re.fullmatch(r'[1-9][0-9]*', job_id),
-                'Contract artifacts require the validated native job ID')
-        return [['make', 'contract-tests' if args[0] == 0 else 'contract-unit-tests',
-                 'CONTRACT_UNIT_PARTITION=' + str(args[0]),
-                 'CONTRACT_UNIT_PARTITION_COUNT=' + str(PIPELINE.CONTRACT_PARTITION_COUNT),
-                 'CONTRACT_ARTIFACT_ROOT=artifacts/gitlab/jobs/' + job_id + '/contracts']]
-    if operation == 'policy':
-        return [python + ['shared/bijux-gitlab/policy.py']]
-    if operation == 'catalogue':
-        require(catalogue_python is not None, 'Catalogue commands require the owned CPython recipe')
-        base = 'UI_CATALOGUE_BASE_PYTHON=' + str(catalogue_python)
-        commands = [['make','ui-test-install-catalogue',base]]
-        if args == ['tracked-entrypoint']:
-            commands.append(['make','ui-test-install-catalogue-default',base])
-        return commands + [['make','ui-test-catalogue','UI_CATALOGUE_GROUP=' + args[0]]]
-    if operation == 'commands':
-        return [['make','ui-test-install-docs'], python + [execution + 'publication_gate.py','run',
-                '--python',renderer_python,'--output','artifacts/bijux-docs/publication-commands']]
-    if operation == 'renderer':
-        return [['make','ui-test-install','ui-test-install-docs'], python + [execution + 'renderer_controls.py',
-                'run','--python',renderer_python,'--node',str(root / 'artifacts/gitlab/tools/node/bin/node'),
-                '--group',args[0],'--output','artifacts/bijux-docs/renderer-controls/' + args[0]]]
-    if operation == 'fixtures':
-        return [['make','ui-test-install','ui-test-install-docs','ui-test-fixtures'],
-                [renderer_python,'-B','shared/bijux-docs/tooling/security/renderer_fingerprints.py',
-                 '--output','artifacts/bijux-docs/renderer-source-observation.json'],
-                [renderer_python,'-B',docs + 'generated/build.py','--output','artifacts/bijux-docs/contrast-generated',
-                 '--base-url','http://127.0.0.1:62599'], python + [execution + 'browser_gate.py','prepare']]
-    if operation == 'browser':
-        return [python + [execution + 'browser_gate.py','run','--batch',args[0],'--engine',args[1]]]
-    if operation == 'persisted':
-        return [python + [execution + 'persisted_reader.py','run']]
-    if operation == 'browser-faults':
-        return [python + [execution + 'frontend_faults.py','browser','--engine',args[0]]]
-    if operation == 'public-faults':
-        return [['make','ui-test-install-docs'], python + [execution + 'frontend_faults.py',
-                'public','--python',renderer_python]]
-    if operation == 'diagram-dependency':
-        return [['make','ui-test-install'],
-                ['make','-f','shared/bijux-docs/tooling/diagrams/Makefile',
-                 'diagrams-install','diagrams-build'],
-                ['node','shared/bijux-docs/tooling/diagrams/qualify.mjs',
-                 '--bundle','artifacts/website-security/dependencies/renderer/mermaid-11.17.2.min.js',
-                 '--playwright','artifacts/bijux-docs/node-runtime',
-                 '--output','artifacts/website-security/dependencies/browser-corpus.json'],
-                python + ['shared/bijux-docs/tooling/diagrams/verify_qualified.py']]
-    if operation in {'navigation','report'}:
-        return [python + [execution + 'frontend_faults.py','aggregate'],
-                python + [execution + 'browser_gate.py','aggregate'],
-                python + [execution + 'renderer_controls.py','verify','--output','artifacts/bijux-docs/renderer-controls'],
-                python + [execution + 'input_planning/cli.py','verify']] + (
-                    [['bash','shared/bijux-checks/scripts/run-bijux-check-suite.sh',
-                      '--consumer','.bijux/checks.consumer.json','--artifacts-dir','artifacts/bijux-checks']]
-                    if operation == 'report' else [])
-    raise ValueError('Unsupported native GitLab operation: ' + str(operation))
+    return commands(root,contract,catalogue_python=catalogue_python,
+        artifact_root='artifacts/gitlab/jobs/'+str(job_id)+'/contracts',
+        node_executable=root/'artifacts/gitlab/tools/node/bin/node',
+        provider_commands={'standard':standard,'policy':[python+['shared/bijux-gitlab/policy.py']]})
 
 
 def result_flags(root, admission, excluded):

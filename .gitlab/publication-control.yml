@@ -22,6 +22,12 @@ spec:
     PUBLICATION_TARGET_PIPELINE_ID:
       type: string
       default: ""
+    PUBLICATION_TARGET_RUN_ID:
+      type: string
+      default: ""
+    PUBLICATION_TARGET_RUN_ATTEMPT:
+      type: string
+      default: ""
 ---
 workflow:
   rules:
@@ -38,10 +44,12 @@ variables:
   PUBLICATION_TARGET_TAG: $[[ inputs.PUBLICATION_TARGET_TAG ]]
   PUBLICATION_TARGET_CANDIDATE_RUN: $[[ inputs.PUBLICATION_TARGET_CANDIDATE_RUN ]]
   PUBLICATION_TARGET_PIPELINE_ID: $[[ inputs.PUBLICATION_TARGET_PIPELINE_ID ]]
+  PUBLICATION_TARGET_RUN_ID: $[[ inputs.PUBLICATION_TARGET_RUN_ID ]]
+  PUBLICATION_TARGET_RUN_ATTEMPT: $[[ inputs.PUBLICATION_TARGET_RUN_ATTEMPT ]]
 
 publication / control:
   stage: publication
-  image: python:3.13.18-slim-bookworm
+  image: mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
   timeout: 20 minutes
   interruptible: false
   resource_group: publication-control
@@ -51,7 +59,8 @@ publication / control:
   before_script:
     - mkdir -p artifacts/runtime artifacts/publication/control
     - export TMPDIR="$CI_PROJECT_DIR/artifacts/runtime"
-    - apt-get update && apt-get install --yes --no-install-recommends ca-certificates git openssl ruby
+    - python3 -B -m scripts.publication.runtime
+    - . artifacts/publication/runtime/env.sh
   script:
     - python3 -B -m scripts.publication --operation '$[[ inputs.PUBLICATION_OPERATION ]]'
   artifacts:

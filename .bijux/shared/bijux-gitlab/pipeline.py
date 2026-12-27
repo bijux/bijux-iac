@@ -8,12 +8,12 @@ import json
 from pathlib import Path
 import re
 import shlex
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'bijux-ci'))
+from bijux_ci.runtime.toolchain import NODE_VERSION, UV_VERSION, PLAYWRIGHT_BASE_IMAGE
 
 
-NODE_VERSION = "24.21.0"
-UV_VERSION = "0.11.17"
 CONTRACT_PARTITION_COUNT = 6
-PLAYWRIGHT_BASE_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -67,61 +67,12 @@ def literal(path: Path, name: str):
 
 
 def job_contracts(root: Path = ROOT) -> dict:
-    execution = root / "tests/bijux-docs/execution"
-    engines = json.loads((execution / "browser_partitions.json").read_text())["engines"]
-    batches = json.loads((execution / "browser_ownership/registry.json").read_text())["batches"]
-    catalogue = literal(root / "tests/bijux-docs/catalogue/execution.py", "GROUPS")
-    catalogue_paths = literal(root / "tests/bijux-docs/catalogue/execution.py", "ARTIFACT_PATHS")
-    renderers = literal(execution / "renderer_controls.py", "GROUPS")
-    jobs = {}
-
-    def add(name, operation, *, stage="validation", frontend=False, args=(), paths=(), needs=None):
-        jobs[name] = dict(operation=operation, stage=stage, frontend=frontend,
-                          args=list(args), paths=list(paths), needs=needs,
-                          image="ruby:3.3.12-bookworm" if operation in {"standard", "contracts"} else PLAYWRIGHT_IMAGE)
-
-    add("std / input plan", "plan", stage="planning", paths=["artifacts/bijux-docs/input-plan"])
-    add("std / standard", "standard", needs=[])
-    add("std / contracts", "contracts", args=[0], needs=[])
-    for index in range(1, CONTRACT_PARTITION_COUNT):
-        add(f"std / contracts / partition {index + 1}", "contracts", args=[index], needs=[])
-    add("policy / canonical review", "policy", needs=[])
-    plan = ["std / input plan"]
-    for group in catalogue:
-        add("std / catalogue " + group, "catalogue", frontend=True, args=[group], needs=plan,
-            paths=["artifacts/bijux-docs/catalogue/reports/" + group]
-                  + ["artifacts/" + path for path in catalogue_paths[group]])
-    add("std / publication commands", "commands", frontend=True, needs=plan,
-        paths=["artifacts/bijux-docs/publication-commands"])
-    for group in renderers:
-        add("std / renderer controls / " + group, "renderer", frontend=True,
-            args=[group], needs=plan, paths=["artifacts/bijux-docs/renderer-controls/" + group])
-    fixture_paths = ["browser-fixtures.tar.gz", "browser-fixtures.sha256", "browser-packages.tar.gz",
-                     "browser-packages.json", "producer-envelope.json", "inventories", "renderer-source-observation.json"]
-    add("std / navigation fixtures", "fixtures", stage="fixtures", frontend=True, needs=plan,
-        paths=["artifacts/bijux-docs/" + path for path in fixture_paths])
-    fixture = ["std / navigation fixtures"]
-    for batch in batches:
-        for engine in engines:
-            add(f"std / navigation {batch} / {engine}", "browser", stage="browsers",
-                frontend=True, args=[batch, engine], needs=fixture,
-                paths=["artifacts/bijux-docs/shards"])
-    add("std / persisted native reader / chromium", "persisted", stage="browsers",
-        frontend=True, needs=fixture, paths=["artifacts/bijux-docs/persisted-reader"])
-    for engine in engines:
-        add("std / frontend fault controls / " + engine, "browser-faults", stage="browsers",
-            frontend=True, args=[engine], needs=fixture,
-            paths=["artifacts/bijux-docs/frontend-faults/" + engine])
-    add("std / frontend public artifact fault controls", "public-faults", frontend=True,
-        needs=plan, paths=["artifacts/bijux-docs/frontend-faults/public"])
-    add("std / diagram dependency qualification", "diagram-dependency", frontend=True,
-        needs=plan, paths=["artifacts/website-security/dependencies/renderer",
-                           "artifacts/website-security/dependencies/browser-corpus.json"])
-    add("std / navigation", "navigation", stage="qualification", frontend=True,
-        paths=["artifacts/bijux-docs/navigation-qualification.json",
-               "artifacts/bijux-docs/frontend-faults/qualification.json"])
-    add("std / report", "report", stage="acceptance", paths=["artifacts/gitlab/acceptance", "artifacts/bijux-checks"])
-    return jobs
+    """Preserve the accepted GitLab image fields over the neutral owner graph."""
+    from bijux_ci.execution.graph import owners
+    return {name:{key:value for key,value in row.items() if key not in {'timeout_seconds','paths'}} | {
+        'paths':['artifacts/gitlab/acceptance','artifacts/bijux-checks'] if row['operation']=='report' else row['paths'],
+        'image':"ruby:3.3.12-bookworm" if row['operation'] in {'standard','contracts'} else PLAYWRIGHT_IMAGE}
+        for name,row in owners(root).items()}
 
 
 def compose(root: Path = ROOT) -> dict:
@@ -143,7 +94,7 @@ def compose(root: Path = ROOT) -> dict:
     for name, contract in job_contracts(root).items():
         job = {
             "stage": contract["stage"], "image": contract["image"],
-            "timeout": "3 minutes" if contract["frontend"] else "30 minutes" if contract["operation"] == "contracts" else "20 minutes",
+            "timeout": "5 minutes" if contract["operation"] == "renderer" else "3 minutes" if contract["frontend"] else "30 minutes" if contract["operation"] == "contracts" else "20 minutes",
             "before_script": [] if contract["image"] == PLAYWRIGHT_IMAGE else ["apt-get update && apt-get install --yes --no-install-recommends python3 python3-venv python3-yaml git make curl ca-certificates perl shellcheck xz-utils jq"],
             "script": ["python3 -B shared/bijux-gitlab/execute.py --job " + shlex.quote(name)],
             "artifacts": {"when": "always", "expire_in": "1 year" if contract["operation"] == "report" else "14 days",

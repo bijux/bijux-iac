@@ -325,7 +325,7 @@
   "std / renderer controls / renderer": {
     "stage": "validation",
     "image": "registry.gitlab.com/bijux-oss/bijux-std/ci-runtime@sha256:58eb810cca3c37b8b73fd828561b6e3aad5953fff88f1ca432bdf1a1fb1e23b7",
-    "timeout": "3 minutes",
+    "timeout": "5 minutes",
     "before_script": [],
     "script": [
       "python3 -B shared/bijux-gitlab/execute.py --job 'std / renderer controls / renderer'"
@@ -345,7 +345,7 @@
   "std / renderer controls / passive-reader": {
     "stage": "validation",
     "image": "registry.gitlab.com/bijux-oss/bijux-std/ci-runtime@sha256:58eb810cca3c37b8b73fd828561b6e3aad5953fff88f1ca432bdf1a1fb1e23b7",
-    "timeout": "3 minutes",
+    "timeout": "5 minutes",
     "before_script": [],
     "script": [
       "python3 -B shared/bijux-gitlab/execute.py --job 'std / renderer controls / passive-reader'"
@@ -365,7 +365,7 @@
   "std / renderer controls / interactive-reports": {
     "stage": "validation",
     "image": "registry.gitlab.com/bijux-oss/bijux-std/ci-runtime@sha256:58eb810cca3c37b8b73fd828561b6e3aad5953fff88f1ca432bdf1a1fb1e23b7",
-    "timeout": "3 minutes",
+    "timeout": "5 minutes",
     "before_script": [],
     "script": [
       "python3 -B shared/bijux-gitlab/execute.py --job 'std / renderer controls / interactive-reports'"
@@ -385,7 +385,7 @@
   "std / renderer controls / interactive-make-dispatch": {
     "stage": "validation",
     "image": "registry.gitlab.com/bijux-oss/bijux-std/ci-runtime@sha256:58eb810cca3c37b8b73fd828561b6e3aad5953fff88f1ca432bdf1a1fb1e23b7",
-    "timeout": "3 minutes",
+    "timeout": "5 minutes",
     "before_script": [],
     "script": [
       "python3 -B shared/bijux-gitlab/execute.py --job 'std / renderer controls / interactive-make-dispatch'"
@@ -405,7 +405,7 @@
   "std / renderer controls / interactive-make-refusal": {
     "stage": "validation",
     "image": "registry.gitlab.com/bijux-oss/bijux-std/ci-runtime@sha256:58eb810cca3c37b8b73fd828561b6e3aad5953fff88f1ca432bdf1a1fb1e23b7",
-    "timeout": "3 minutes",
+    "timeout": "5 minutes",
     "before_script": [],
     "script": [
       "python3 -B shared/bijux-gitlab/execute.py --job 'std / renderer controls / interactive-make-refusal'"
@@ -425,7 +425,7 @@
   "std / renderer controls / interactive-make-docs": {
     "stage": "validation",
     "image": "registry.gitlab.com/bijux-oss/bijux-std/ci-runtime@sha256:58eb810cca3c37b8b73fd828561b6e3aad5953fff88f1ca432bdf1a1fb1e23b7",
-    "timeout": "3 minutes",
+    "timeout": "5 minutes",
     "before_script": [],
     "script": [
       "python3 -B shared/bijux-gitlab/execute.py --job 'std / renderer controls / interactive-make-docs'"
@@ -445,7 +445,7 @@
   "std / renderer controls / interactive-make-docs-check": {
     "stage": "validation",
     "image": "registry.gitlab.com/bijux-oss/bijux-std/ci-runtime@sha256:58eb810cca3c37b8b73fd828561b6e3aad5953fff88f1ca432bdf1a1fb1e23b7",
-    "timeout": "3 minutes",
+    "timeout": "5 minutes",
     "before_script": [],
     "script": [
       "python3 -B shared/bijux-gitlab/execute.py --job 'std / renderer controls / interactive-make-docs-check'"

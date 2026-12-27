@@ -12,6 +12,20 @@ require_tool bash
 require_tool git
 require_tool make
 require_tool python3
+require_tool ps
+
+process_is_live() {
+  local process_pid="$1" process_state
+  [[ "${process_pid}" =~ ^[1-9][0-9]*$ ]] || return 0
+  kill -0 "${process_pid}" 2>/dev/null || return 1
+  if ! process_state="$(ps -o stat= -p "${process_pid}" 2>/dev/null)"; then
+    kill -0 "${process_pid}" 2>/dev/null
+    return $?
+  fi
+  # An unreaped child has exited even though its PID still answers kill -0.
+  [[ "${process_state}" =~ ^[[:space:]]*Z ]] && return 1
+  return 0
+}
 
 repo_root="$(git rev-parse --show-toplevel)"
 pinned_ref="${PINNED_REF:-${TEST_ALL_FROZEN_REF:-HEAD}}"
@@ -63,7 +77,7 @@ trap release_lock EXIT
 while ! mkdir "${lock_dir}" 2>/dev/null; do
   if [[ -f "${lock_dir}/pid" ]]; then
     lock_pid="$(cat "${lock_dir}/pid")"
-    if [[ -n "${lock_pid}" ]] && ! kill -0 "${lock_pid}" 2>/dev/null; then
+    if [[ -n "${lock_pid}" ]] && ! process_is_live "${lock_pid}"; then
       rm -rf "${lock_dir}"
       continue
     fi
@@ -75,7 +89,7 @@ lock_held=1
 
 if [[ -f "${pid_file}" ]]; then
   existing_pid="$(cat "${pid_file}")"
-  if [[ -n "${existing_pid}" ]] && kill -0 "${existing_pid}" 2>/dev/null; then
+  if [[ -n "${existing_pid}" ]] && process_is_live "${existing_pid}"; then
     echo "${pinned_target} is already running for ${short_sha}: pid ${existing_pid}" >&2
     exit 1
   fi

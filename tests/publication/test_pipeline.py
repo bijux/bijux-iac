@@ -14,6 +14,7 @@ REQUEST_FIELDS = (
     'PUBLICATION_OPERATION', 'PUBLICATION_TARGET_REPOSITORY', 'PUBLICATION_TARGET_WORKFLOW',
     'PUBLICATION_TARGET_COMMIT', 'PUBLICATION_TARGET_TAG', 'PUBLICATION_TARGET_CANDIDATE_RUN',
     'PUBLICATION_TARGET_PIPELINE_ID',
+    'PUBLICATION_TARGET_RUN_ID', 'PUBLICATION_TARGET_RUN_ATTEMPT',
 )
 SAFE_DOCUMENTS = '''documents = YAML.parse_stream(STDIN.read).children.map { |doc|
   stream = Psych::Nodes::Stream.new; stream.children << doc
@@ -35,9 +36,10 @@ class PublicationPipelineTests(unittest.TestCase):
         docs = self.parent()
         self.assertEqual(len(docs), 2, 'Native requests require a typed inputs header')
         inputs = docs[0]['spec']['inputs']
-        self.assertEqual(set(inputs), {'BIJUX_PUBLICATION_REQUEST', *REQUEST_FIELDS})
+        self.assertEqual(set(inputs), {'BIJUX_PUBLICATION_REQUEST', 'BIJUX_PUBLICATION_INERT_REQUEST', *REQUEST_FIELDS})
         self.assertEqual(inputs['BIJUX_PUBLICATION_REQUEST'],
                          {'type': 'string', 'default': '0', 'options': ['0', '1']})
+        self.assertEqual(inputs['BIJUX_PUBLICATION_INERT_REQUEST'], inputs['BIJUX_PUBLICATION_REQUEST'])
         self.assertEqual(inputs['PUBLICATION_OPERATION'], {'type': 'string', 'default': 'preflight',
                          'options': ['verify-credential', 'preflight', 'dispatch']})
         for name in REQUEST_FIELDS[1:]:
@@ -92,7 +94,8 @@ class PublicationPipelineTests(unittest.TestCase):
         physical = {name: value for name, value in pipeline.items() if isinstance(value, dict) and 'script' in value}
         self.assertEqual(set(physical), {'publication / control'})
         job = physical['publication / control']
-        self.assertEqual(job['image'], 'python:3.13.18-slim-bookworm')
+        from scripts.publication.runtime import BASE_IMAGE
+        self.assertEqual(job['image'], BASE_IMAGE)
         self.assertEqual(job['environment'], {'name': 'publication-control', 'action': 'prepare'})
         self.assertEqual(job['resource_group'], 'publication-control')
         self.assertIs(job['interruptible'], False)
@@ -108,8 +111,8 @@ class PublicationPipelineTests(unittest.TestCase):
         self.assertEqual(job['artifacts'], {'when': 'always', 'expire_in': '1 year',
                                           'paths': ['artifacts/publication/control/']})
         bootstrap = '\n'.join(job['before_script'])
-        for package in ('ca-certificates', 'git', 'openssl', 'ruby'):
-            self.assertIn(package, bootstrap)
+        self.assertIn('scripts.publication.runtime', bootstrap)
+        self.assertIn('. artifacts/publication/runtime/env.sh', bootstrap)
         self.assertEqual(pipeline['variables'], {name: '$[[ inputs.' + name + ' ]]' for name in REQUEST_FIELDS})
         rule = pipeline['workflow']['rules'][0]['if']
         for predicate in ('$CI_PIPELINE_SOURCE == "parent_pipeline"', '$CI_PROJECT_ID == "88949971"',
@@ -122,6 +125,24 @@ class PublicationPipelineTests(unittest.TestCase):
         jobs = {name for name, job in pipeline.items() if isinstance(job, dict) and 'script' in job}
         self.assertEqual(jobs, {'contracts', 'terraform-format', 'terraform-validate', 'standards', 'governance-plan'})
         self.assertNotIn('GITHUB_', (ROOT / '.gitlab-ci.yml').read_text())
+
+    def test_inert_bridge_is_separate_default_off_and_cannot_select_production_or_mirrors(self):
+        pipeline=self.parent()[-1];bridge=pipeline['publish / inert']
+        self.assertEqual(bridge['inherit'], {'variables': False})
+        self.assertEqual(bridge['variables'], {'BIJUX_PARENT_PIPELINE_ID': '$CI_PIPELINE_ID'})
+        self.assertEqual(bridge['trigger']['include'], [{'local':'.gitlab/publication-inert.yml',
+            'inputs':{'PUBLICATION_OPERATION':'$[[ inputs.PUBLICATION_OPERATION ]]'}}])
+        self.assertEqual(bridge['trigger']['forward'], {'yaml_variables':True,'pipeline_variables':False})
+        self.assertIn('"$[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]" == "1"',bridge['rules'][0]['if'])
+        self.assertIn('"$[[ inputs.BIJUX_PUBLICATION_REQUEST ]]" != "1"',bridge['rules'][0]['if'])
+        for name in ('publish / request','publish / mirrors'):
+            self.assertIn('"$[[ inputs.BIJUX_PUBLICATION_INERT_REQUEST ]]" != "1"',pipeline[name]['rules'][0]['if'])
+        header,child=documents(ROOT/'.gitlab/publication-inert.yml')
+        self.assertEqual(set(header['spec']['inputs']),{'PUBLICATION_OPERATION'})
+        job=child['publication / inert control']
+        self.assertEqual(job['resource_group'],documents(ROOT/'.gitlab/publication-control.yml')[-1]['publication / control']['resource_group'])
+        self.assertEqual(job['artifacts']['access'],'maintainer')
+        self.assertEqual(job['environment'],{'name':'publication-control','action':'prepare'})
 
 
 class ApiValidationContextTests(unittest.TestCase):
@@ -147,6 +168,14 @@ class ApiValidationContextTests(unittest.TestCase):
                 self.assertEqual(receipt['source'], 'api')
                 self.assertIs(receipt['protected_ref'], True)
                 read.assert_called_once_with('/repository/branches/main')
+
+    def test_inert_api_validation_requires_exactly_one_selector(self):
+        for publication,inert,allowed in [('0','1',True),('1','1',False),('0','0',False)]:
+            environment={**self.environment,'BIJUX_PUBLICATION_REQUEST':publication,'BIJUX_PUBLICATION_INERT_REQUEST':inert}
+            with self.subTest(publication=publication,inert=inert),patch('scripts.execution.gitlab_plan.public_gitlab_json',return_value=self.branch):
+                if allowed:self.assertEqual(gitlab_validation.context(environment)['authority'],'validation-only')
+                else:
+                    with self.assertRaises(ValueError):gitlab_validation.context(environment)
 
     def test_api_request_rejects_absent_selector_unknown_operation_and_unprotected_or_nonmain_refs(self):
         for key, value in [('GITLAB_CI', ''), ('BIJUX_PUBLICATION_REQUEST', ''),

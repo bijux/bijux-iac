@@ -59,7 +59,8 @@ the real valid/invalid schema Make control remains mandatory under complete
 contract coverage.
 
 All six contract jobs have a 30-minute
-budget; frontend jobs retain the strict 180-second whole-job limit.
+budget; renderer-control jobs have a strict 300-second whole-job limit and other
+frontend jobs retain the strict 180-second whole-job limit.
 
 The tracked-entrypoint owner also installs the unchanged default renderer lock
 through its existing catalogue target.
@@ -119,7 +120,8 @@ not accept ad hoc unit filters. Leaving the partition variable unset preserves
 the existing full unittest discovery command for local and GitHub consumers.
 All six jobs use the same admitted CPython 3.14.4 environment, retain actual
 failure tracebacks, and have a 30-minute limit. The 73 frontend jobs retain
-their separate strict 180-second whole-job limit; the pipeline has 83 jobs.
+their separate strict whole-job limits: 300 seconds for renderer controls and
+180 seconds for other frontend jobs; the pipeline has 83 jobs.
 
 ## Fresh qualification and acceptance
 

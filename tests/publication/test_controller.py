@@ -49,20 +49,24 @@ class Dependencies:
         self.native_calls, self.legacy, self.clients, self.receipts = [], [], [], []
         self.source_calls = []
         self.controller_changed, self.source_changed = False, False
+        self.history_rows = []
+        self.controller_job = 12
+        self.source_references = []
 
     def controller(self, root, environment):
         self.native_calls.append(None)
         return {
             "status": "admitted",
-            "commit": CONTROL,
+            "commit_sha": CONTROL,
             "pipeline_id": 11,
             "job_id": (
-                12 if not self.controller_changed or len(self.native_calls) == 1 else 13
+                self.controller_job if not self.controller_changed or len(self.native_calls) == 1 else self.controller_job + 1
             ),
         }
 
-    def source(self, root, name, commit, pipeline_id):
+    def source(self, root, name, commit, pipeline_id, **reference):
         self.source_calls.append((name, commit, pipeline_id))
+        self.source_references.append(reference)
         return {
             "status": "admitted",
             "commit": commit,
@@ -90,6 +94,9 @@ class Dependencies:
     def retain(self, receipt):
         self.receipts.append(copy.deepcopy(receipt))
 
+    def history(self, root, controller):
+        return {'complete': True, 'executions': copy.deepcopy(self.history_rows)}
+
 
 class NativeRequestTests(unittest.TestCase):
     def module(self):
@@ -112,6 +119,7 @@ class NativeRequestTests(unittest.TestCase):
             client_factory=deps.credential,
             legacy_admitter=deps.admit,
             retain=deps.retain,
+            history_reader=deps.history,
         )
 
     def test_default_preflight_routes_native_source_to_hub_without_dispatch(self):
@@ -139,6 +147,41 @@ class NativeRequestTests(unittest.TestCase):
         self.assertIs(receipt["remote_writes"], False)
         self.assertNotIn("/fixture/key", str(deps.receipts))
 
+    def test_mixed_github_std_source_retains_the_gitlab_controller_input_contract(self):
+        module = self.module();deps = Dependencies()
+        receipt = self.run_request(module.Request('preflight', 'bijux-std', 'deploy-docs', SOURCE,
+            source_run_id=92, source_run_attempt=2), deps)
+        self.assertEqual(receipt['controller']['pipeline_id'], 11)
+        self.assertEqual(deps.source_calls, [('bijux-std', SOURCE, None)] * 2)
+        self.assertEqual(deps.source_references, [{'run_id': 92, 'attempt': 2}] * 2)
+        self.assertEqual(receipt['destination']['commit'], HUB)
+        self.assertFalse(deps.clients[0].writes)
+
+    def test_acknowledged_same_intent_is_read_back_without_another_dispatch(self):
+        module = self.module();first = Dependencies()
+        request = module.Request('dispatch', 'bijux-core', 'release-crates', SOURCE, 'v1.2.3')
+        receipt = self.run_request(request, first)
+        second = Dependencies();second.controller_job = 13
+        second.history_rows = [{'execution': 'gitlab:11:12', 'receipt': receipt}]
+        repeated = self.run_request(request, second)
+        self.assertEqual(repeated['status'], 'already-dispatched')
+        self.assertEqual(repeated['reconciliation']['workflow_run_id'], 84)
+        self.assertFalse(second.clients[0].writes)
+
+    def test_lost_acknowledgement_blocks_the_next_physical_controller_before_post(self):
+        module = self.module();first = Dependencies()
+        request = module.Request('dispatch', 'bijux-core', 'release-crates', SOURCE, 'v1.2.3')
+        receipt = self.run_request(request, first)
+        receipt.update(status='dispatch-failed', remote_writes=None)
+        receipt.pop('dispatch')
+        second = Dependencies();second.controller_job = 13
+        second.history_rows = [{'execution': 'gitlab:11:12', 'receipt': receipt}]
+        with self.assertRaises(module.PublicationFailure) as caught:
+            self.run_request(request, second)
+        self.assertEqual(caught.exception.receipt['failed_stage'], 'request-reconciliation')
+        self.assertEqual(caught.exception.receipt['reconciliation']['status'], 'readback-required')
+        self.assertFalse(second.clients[0].writes)
+
     def test_saved_controller_or_source_retry_changes_cannot_reach_dispatch(self):
         module = self.module()
         for field in ("controller_changed", "source_changed"):
@@ -151,6 +194,24 @@ class NativeRequestTests(unittest.TestCase):
                 self.run_request(request, deps)
             self.assertFalse(any(client.writes for client in deps.clients))
             self.assertEqual(deps.receipts[-1]["status"], "blocked")
+
+    def test_history_census_cannot_age_the_write_boundary_ownership(self):
+        module = self.module()
+        for field in ('controller_changed', 'source_changed', 'destination_changed'):
+            deps = Dependencies()
+            original = deps.history
+            def history(root, controller):
+                if field == 'destination_changed':
+                    deps.clients[0].commit = 'd' * 40
+                else:
+                    setattr(deps, field, True)
+                return original(root, controller)
+            deps.history = history
+            request = module.Request('dispatch', 'bijux-iac', 'deploy-docs', SOURCE, source_pipeline_id=88)
+            with self.subTest(field=field), self.assertRaises(module.PublicationFailure) as caught:
+                self.run_request(request, deps)
+            self.assertEqual(caught.exception.receipt['failed_stage'], 'write-boundary-refresh')
+            self.assertFalse(deps.clients[0].writes)
 
     def test_existing_legacy_release_keeps_admitted_tag_and_single_destination(self):
         module = self.module()

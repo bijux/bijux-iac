@@ -9,13 +9,17 @@ import re
 import runpy
 import subprocess
 
-from scripts.execution.application import require_accepted_main
 from scripts.github.api import gh_api_json
 from scripts.publication.workflows import read_publisher
 from scripts.inventory.repositories import ROOT, validated_inventory
 from scripts.inventory.publication import documentation_destination, validate_request, validate_publisher, workflow_policy
 
 APP_PERMISSIONS = {"actions": "write", "contents": "read", "checks": "read", "actions_variables": "read", "metadata": "read"}
+
+
+def require_accepted_main() -> None:
+    """Keep the historical admission boundary importable while retiring its route."""
+    raise ValueError('Retired publication controller; use the exclusively admitted scripts.publication route')
 
 
 def admit_controller(repository: str, workflow: str, commit: str, tag: str, *, credential_only: bool = False) -> str:
