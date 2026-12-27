@@ -19,37 +19,80 @@ MAX_CHECK_PAGES = 10
 CHECK_PAGE_SIZE = 100
 
 
+class CheckObservation:
+    """Enumerate suites and their runs under one shared request budget."""
+    def __init__(self, repository: str, commit: str):
+        self.repository, self.commit, self.requests = repository, commit, 0
+
+    def read(self, path):
+        if self.requests >= 40:
+            raise ValueError('accepted check observation exhausted its request budget')
+        self.requests += 1
+        return gh_api_json(path)
+
+    def collection(self, path, member):
+        result, identifiers, total = [], set(), None
+        for number in range(1, MAX_CHECK_PAGES + 1):
+            separator = '&' if '?' in path else '?'
+            response = self.read(f'{path}{separator}per_page={CHECK_PAGE_SIZE}&page={number}')
+            if (not isinstance(response, dict) or type(response.get('total_count')) is not int
+                    or not isinstance(response.get(member), list)):
+                raise ValueError('malformed accepted check population response')
+            observed_total, rows = response['total_count'], response[member]
+            if observed_total < 0 or observed_total > MAX_CHECK_PAGES * CHECK_PAGE_SIZE:
+                raise ValueError('accepted check population exceeds its page budget')
+            if total is None:
+                total = observed_total
+            if observed_total != total or len(rows) > CHECK_PAGE_SIZE:
+                raise ValueError('accepted check population changed during pagination')
+            for row in rows:
+                if not isinstance(row, dict) or type(row.get('id')) is not int or row['id'] <= 0:
+                    raise ValueError('malformed accepted check population member')
+                if row['id'] in identifiers:
+                    raise ValueError('duplicate accepted check population member')
+                identifiers.add(row['id'])
+                result.append(row)
+            if len(result) == total:
+                return result
+            if len(result) > total or len(rows) < CHECK_PAGE_SIZE:
+                raise ValueError('incomplete accepted check population')
+        raise ValueError('accepted check population exhausted its page budget')
+
+    def source(self, row):
+        if (row.get('head_sha') != self.commit or not isinstance(row.get('app'), dict)
+                or type(row['app'].get('id')) is not int or row['app']['id'] != STATUS_APP_ID):
+            raise ValueError('malformed accepted check source identity')
+
+    def snapshot(self):
+        base = f'repos/bijux/{self.repository}'
+        suites = self.collection(f'{base}/commits/{self.commit}/check-suites?app_id={STATUS_APP_ID}', 'check_suites')
+        runs, identifiers = [], set()
+        for suite in suites:
+            self.source(suite)
+            for run in self.collection(f"{base}/check-suites/{suite['id']}/check-runs?filter=all", 'check_runs'):
+                self.source(run)
+                if (not isinstance(run.get('name'), str) or not run['name']
+                        or not isinstance(run.get('check_suite'), dict)
+                        or type(run['check_suite'].get('id')) is not int
+                        or run['check_suite']['id'] != suite['id']):
+                    raise ValueError('malformed accepted check run or suite identity')
+                if run['id'] in identifiers:
+                    raise ValueError('duplicate check run across suites')
+                identifiers.add(run['id'])
+                runs.append(run)
+        return {'suites': sorted(suites, key=lambda row: row['id']),
+                'runs': sorted(runs, key=lambda row: row['id'])}
+
+
 def check_runs(repository: str, commit: str) -> list[dict]:
     if repository not in GITHUB_IDENTITIES or not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('check observation requires an exact declared repository and commit')
-    runs, identifiers, total = [], set(), None
-    for number in range(1, MAX_CHECK_PAGES + 1):
-        response = gh_api_json(f'repos/bijux/{repository}/commits/{commit}/check-runs?per_page={CHECK_PAGE_SIZE}&filter=all&page={number}')
-        if (not isinstance(response, dict) or type(response.get('total_count')) is not int
-                or not isinstance(response.get('check_runs'), list)):
-            raise ValueError('malformed accepted-commit check response')
-        observed_total, rows = response['total_count'], response['check_runs']
-        if observed_total < 0 or observed_total > MAX_CHECK_PAGES * CHECK_PAGE_SIZE:
-            raise ValueError('accepted check population exceeds its request budget')
-        if total is None:
-            total = observed_total
-        if observed_total != total or len(rows) > CHECK_PAGE_SIZE:
-            raise ValueError('accepted check population changed during pagination')
-        for run in rows:
-            if (not isinstance(run, dict) or type(run.get('id')) is not int or run['id'] <= 0
-                    or not isinstance(run.get('name'), str) or not run['name']
-                    or not isinstance(run.get('app'), dict) or type(run['app'].get('id')) is not int
-                    or run['app']['id'] <= 0 or run.get('head_sha') != commit):
-                raise ValueError('malformed accepted check run or source identity')
-            if run['id'] in identifiers:
-                raise ValueError('duplicate accepted check population member')
-            identifiers.add(run['id'])
-            runs.append(run)
-        if len(runs) == total:
-            return runs
-        if len(runs) > total or len(rows) < CHECK_PAGE_SIZE:
-            raise ValueError('incomplete accepted check population')
-    raise ValueError('accepted check population exhausted its page budget')
+    observation = CheckObservation(repository, commit)
+    before = observation.snapshot()
+    after = observation.snapshot()
+    if before != after:
+        raise ValueError('accepted suite or run population changed during observation')
+    return after['runs']
 
 
 def latest_producers(commit: str, runs: list[dict]) -> dict[str, dict]:

@@ -15,13 +15,60 @@ def producer(identifier):
 
 
 class CheckPopulationTests(unittest.TestCase):
-    def observe(self, pages):
-        population = iter(pages)
+    def test_suite_enumeration_and_run_reads_share_a_hard_request_budget(self):
+        requests = []
         def read(path):
-            try:
-                return next(population)
-            except StopIteration:
-                raise ValueError('observation exhausted its declared pages') from None
+            requests.append(path)
+            if '/check-suites?' in path:
+                return {'total_count': 20, 'check_suites': [
+                    {'id': number, 'head_sha': SHA, 'app': {'id': 15368}}
+                    for number in range(1, 21)]}
+            return {'total_count': 0, 'check_runs': []}
+        with patch.object(checks, 'gh_api_json', side_effect=read), self.assertRaisesRegex(ValueError, 'request budget'):
+            checks.check_runs('bijux-canon', SHA)
+        self.assertEqual(len(requests), 40)
+
+    def test_changing_suite_census_cannot_be_reported_as_complete(self):
+        censuses = 0
+        def read(path):
+            nonlocal censuses
+            if '/check-suites?' in path:
+                censuses += 1
+                return {'total_count': censuses, 'check_suites': [
+                    {'id': number, 'head_sha': SHA, 'app': {'id': 15368}}
+                    for number in range(1, censuses + 1)]}
+            return {'total_count': 0, 'check_runs': []}
+        with patch.object(checks, 'gh_api_json', side_effect=read), self.assertRaisesRegex(ValueError, 'changed'):
+            checks.check_runs('bijux-canon', SHA)
+
+    def test_independent_suite_census_detects_aggregate_endpoint_truncation(self):
+        def read(path):
+            if '/check-suites?' in path:
+                return {'total_count': 1001, 'check_suites': [
+                    {'id': number, 'head_sha': SHA, 'app': {'id': 15368}}
+                    for number in range(1, 101)]}
+            number = int(path.rsplit('page=', 1)[1])
+            return {'total_count': 1000, 'check_runs': [producer(i)
+                    for i in range((number - 1) * 100 + 2, number * 100 + 2)]}
+        with patch.object(checks, 'gh_api_json', side_effect=read):
+            with self.assertRaises(ValueError):
+                checks.check_runs('bijux-canon', SHA)
+
+    def observe(self, pages):
+        def read(path):
+            if '/check-suites?' in path:
+                if not pages:
+                    return None
+                empty = pages == [{'total_count': 0, 'check_runs': []}]
+                return {'total_count': 0 if empty else 1, 'check_suites': [] if empty else [
+                    {'id': 11, 'head_sha': SHA, 'app': {'id': 15368}}]}
+            number = int(path.rsplit('page=', 1)[1])
+            if number > len(pages):
+                return None
+            page = copy.deepcopy(pages[number - 1])
+            for row in page.get('check_runs', []):
+                row.setdefault('check_suite', {'id': 11})
+            return page
         with patch.object(checks, 'gh_api_json', side_effect=read), \
                 patch.object(checks.subprocess, 'check_output', return_value=json.dumps(pages)):
             return checks.check_runs('bijux-canon', SHA)
@@ -54,3 +101,7 @@ class CheckPopulationTests(unittest.TestCase):
         for rows in ([producer(1), producer(1)], [producer(0)], [foreign]):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 self.observe([{'total_count': len(rows), 'check_runs': rows}])
+        wrong_suite = producer(1)
+        wrong_suite['check_suite'] = {'id': 99}
+        with self.assertRaises(ValueError):
+            self.observe([{'total_count': 1, 'check_runs': [wrong_suite]}])
