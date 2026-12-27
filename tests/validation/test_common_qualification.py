@@ -97,7 +97,7 @@ class CommonQualificationTests(unittest.TestCase):
         self.assertEqual(fixture.extract(value).returncode,0)
         source=Path(fixture.directory.name)/'artifacts/native-infrastructure/origin/source'
         result=subprocess.run([sys.executable,'-B','-c',
-            'import common_collector,sys; assert not any(name=="tests" or name.startswith("tests.") or name=="unittest" for name in sys.modules)'],
+            'import common_collector,sys; from scripts.validation.github.collector import embedded; embedded(); assert not any(name=="tests" or name.startswith("tests.") or name in {"scripts.execution.application","scripts.validation.github.duties","scripts.validation.github.planning"} for name in sys.modules)'],
             cwd=source,capture_output=True)
         self.assertEqual(result.returncode,0,result.stderr.decode())
         self.assertIn('common_collector.py',json.loads(packet)['files'])

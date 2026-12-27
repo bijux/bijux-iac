@@ -43,6 +43,9 @@ def observe(api,head,required,producers):
         result.append({'context':context,'check_id':row['id'],'run_id':run_id,'attempt':run['run_attempt'],
             'workflow_id':workflow,'workflow_path':run['path'],'event':run['event'],'job_id':jobs[0]['id']})
     require(api.pages('/commits/'+head+'/check-runs','check_runs')==first,'Complete check census changed during qualification')
+    for workflow,catalogue in catalogues.items():
+        require(api.pages('/actions/workflows/'+str(workflow)+'/runs','workflow_runs')==catalogue,
+            'Complete producer census changed before final admission, including blocked future checks')
     for run_id,frame in runs.items():
         require(api.request('/actions/runs/'+str(run_id))==frame['run'],'Required producer attempt changed during qualification')
     return {'status':'verified','head':head,'required_contexts':result,'total_checks':first['total_count']}

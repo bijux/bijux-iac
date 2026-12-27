@@ -34,6 +34,17 @@ class CensusTests(unittest.TestCase):
         self.runs.append({**self.run,'id':10,'run_number':2,'conclusion':'failure'})
         with self.assertRaises(ValueError):self.observe()
 
+    def test_new_producer_without_a_scheduled_check_refuses_final_readback(self):
+        original=self.api.pages;reads=0
+        def pages(path,collection):
+            nonlocal reads
+            if collection=='workflow_runs':
+                reads+=1
+                if reads>1:self.runs.append({**self.run,'id':10,'run_number':2,'status':'queued','conclusion':None})
+            return original(path,collection)
+        self.api.pages=pages
+        with self.assertRaises(ValueError):self.observe()
+
     def test_newer_attempt_or_borrowed_suite_refuses(self):
         self.run['run_attempt']=2
         with self.assertRaises(ValueError):self.observe()
