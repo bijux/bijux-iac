@@ -96,5 +96,6 @@ jobs:
           path: |
             artifacts/governance/receipt.json
             artifacts/governance/receipt-history/
+            artifacts/governance/receipt-staging/
             artifacts/governance/producers.json
           if-no-files-found: error

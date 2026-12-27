@@ -42,6 +42,11 @@ under the SHA256 of its exact bytes. Publishing `receipt.json` uses a flushed
 file and atomic replacement after the previous and proposed states are retained;
 new directory entries and file contents pass durability barriers before return.
 The protected workflow retains that history even when execution fails.
+Unpublished staging files remain separate in `receipt-staging/` and cannot be
+admitted as complete historical states. Every existing snapshot is checked
+before publication, with limits of 4,096 entries and 64 MiB; extending either
+bound requires verified evidence retirement. Successful retries reestablish
+directory and snapshot durability barriers rather than trusting a prior attempt.
 
 Receipt persistence refuses duplicate or non-finite JSON, corrupt history,
 symlink and hardlink aliases, and non-directory parents. A failure before atomic
