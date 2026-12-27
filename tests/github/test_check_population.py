@@ -71,6 +71,8 @@ class CheckPopulationTests(unittest.TestCase):
                 return workflow_run
             if path.endswith('/actions/workflows/31'):
                 return {'id': 31, 'name': 'bijux standards', 'path': '.github/workflows/bijux-std.yml', 'state': 'active'}
+            if '/contents/' in path:
+                return {'type': 'file', 'path': '.github/workflows/bijux-std.yml', 'sha': 'e' * 40}
             if '/actions/runs/21/attempts/1/jobs?' in path:
                 return {'total_count': 1, 'jobs': [{'id': 41, 'run_id': 21, 'run_attempt': 1, 'run_number': 2,
                     'head_sha': SHA, 'name': current['name'], 'status': 'completed', 'conclusion': 'success',

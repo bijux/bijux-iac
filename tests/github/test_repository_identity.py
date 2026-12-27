@@ -7,6 +7,8 @@ from scripts.execution import application
 from scripts.github import checks
 from scripts.inventory.authority import GITHUB_IDENTITIES
 from scripts.inventory.repositories import load_inventory, merged_repository_settings
+from scripts.inventory.workflows import merged_workflow_execution
+from tests.github.workflow_fixtures import manifest_response, producer_source, workflow_directory
 
 MAIN, HEAD, BASE = 'a' * 40, 'b' * 40, 'c' * 40
 NAME = 'bijux-canon'
@@ -22,7 +24,7 @@ class RepositoryIdentityTests(unittest.TestCase):
         self.live = {**merged_repository_settings(self.inventory, row), **IDENTITY}
         self.main = {'sha': MAIN, 'parents': [{'sha': BASE}, {'sha': HEAD}]}
         self.pr = {'number': 9, 'state': 'closed', 'merged_at': '2026-12-27T00:00:00Z',
-                   'merge_commit_sha': MAIN, 'head': {'sha': HEAD, 'repo': IDENTITY.copy()},
+                   'merge_commit_sha': MAIN, 'head': {'sha': HEAD, 'ref': 'feature', 'repo': IDENTITY.copy()},
                    'base': {'ref': 'main', 'sha': BASE, 'repo': IDENTITY.copy()}, 'user': {'login': 'bijux'}}
         self.contexts = row['governance']['branch_protection']['required_status_checks']
 
@@ -62,16 +64,22 @@ class RepositoryIdentityTests(unittest.TestCase):
                     return self.main
                 if '/pulls?' in path:
                     return [self.pr]
+                if '/contents/.github/standards/repo-config.manifest.json?' in path:
+                    return manifest_response(merged_workflow_execution(self.inventory, self.inventory['repositories'][0]))
+                if '/contents/.github/workflows?' in path:
+                    return workflow_directory()
                 raise ValueError('unexpected identity fixture route')
             def runs(name, sha):
                 return [{'id': number, 'name': context, 'head_sha': sha, 'app': {'id': 15368},
-                         'status': 'completed', 'conclusion': 'success'}
+                         'status': 'completed', 'conclusion': 'success',
+                         'producer': producer_source(context, sha, main=MAIN, number=9)}
                         for number, context in enumerate(self.contexts, 1)]
             with self.subTest(changed_at=changed_at), patch.object(checks, 'gh_api_json', side_effect=api), \
                     patch.object(checks, 'check_runs', side_effect=runs):
                 receipt = checks.producer_evidence(self.inventory)
                 self.assertEqual(receipt['status'], 'producers-unverified')
                 self.assertTrue(receipt['errors'])
+                self.assertEqual(reads, 1 if changed_at == 'initial' else 2)
 
 
 if __name__ == '__main__':

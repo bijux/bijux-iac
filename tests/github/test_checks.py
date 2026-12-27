@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 from scripts.github import checks
 from scripts.inventory.repositories import load_inventory
+from scripts.inventory.workflows import merged_workflow_execution
+from tests.github.workflow_fixtures import manifest_response, producer_source, workflow_directory
 
 MAIN = "a" * 40
 PR = "b" * 40
@@ -16,7 +18,8 @@ REPOSITORY = {"id": 1200062971, "full_name": "bijux/bijux-canon", "default_branc
 
 def run(context: str, commit: str = MAIN, *, identity: int = 1, conclusion: str = "success", app: int = 15368) -> dict:
     return {"id": identity, "name": context, "head_sha": commit, "app": {"id": app},
-            "status": "completed", "conclusion": conclusion}
+            "status": "completed", "conclusion": conclusion,
+            "producer": producer_source(context, commit, main=MAIN)}
 
 
 class AcceptedProducerTests(unittest.TestCase):
@@ -29,8 +32,10 @@ class AcceptedProducerTests(unittest.TestCase):
 
     def evidence(self, main_runs, pr_runs=(), prs=None):
         if prs is None:
-            prs = [{"number": 1, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": dict(REPOSITORY)}, "state": "closed", "user": {"login": "bijux"}}]
-        with patch.object(checks, "gh_api_json", side_effect=[dict(REPOSITORY), {"sha": MAIN, "parents": [{"sha": "d" * 40}, {"sha": PR}]}, prs, {"sha": MAIN}, dict(REPOSITORY)]), \
+            prs = [{"number": 1, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR, "ref": "feature", "repo": dict(REPOSITORY)}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": dict(REPOSITORY)}, "state": "closed", "user": {"login": "bijux"}}]
+        policy = merged_workflow_execution(self.inventory, self.inventory['repositories'][0])
+        with patch.object(checks, "gh_api_json", side_effect=[dict(REPOSITORY), {"sha": MAIN, "parents": [{"sha": "d" * 40}, {"sha": PR}]}, prs,
+                          manifest_response(policy), workflow_directory(), {"sha": MAIN}, dict(REPOSITORY)]), \
                 patch.object(checks, "check_runs", side_effect=[main_runs, list(pr_runs)]):
             return checks.producer_evidence(self.inventory)
 
@@ -63,6 +68,18 @@ class AcceptedProducerTests(unittest.TestCase):
         self.assertNotIn("std / report", observed)
         self.assertEqual(observed["policy / pr approval"]["commit"], PR)
 
+    def test_wrong_event_ref_or_workflow_source_cannot_establish_main_evidence(self):
+        for change in ({'event': 'pull_request'}, {'event': 'pull_request_target'},
+                       {'head_branch': 'other'}, {'workflow_path': '.github/workflows/untrusted.yml'},
+                       {'workflow_blob_sha': 'f' * 40}, {'workflow_name': 'wrong owner'}):
+            with self.subTest(change=change):
+                runs = [run(context) for context in self.contexts]
+                target = next(row for row in runs if row['name'] == 'verification-ready')
+                target['producer'].update(change)
+                receipt = self.evidence(runs, [run('policy / pr approval', PR)])
+                self.assertEqual(len(receipt['errors']), 1)
+                self.assertIn('verification-ready', receipt['errors'][0])
+
     def test_successful_retry_supersedes_an_older_failure(self):
         runs = [run(context) for context in self.contexts]
         runs.extend([run("std / report", identity=2, conclusion="failure"), run("std / report", identity=3)])
@@ -78,8 +95,10 @@ class AcceptedProducerTests(unittest.TestCase):
 
     def test_unrelated_merge_cannot_replace_the_current_main_pr(self):
         older = {"number": 1, "merged_at": "2026-10-09T12:00:00Z", "head": {"sha": "c" * 40}, "merge_commit_sha": "e" * 40}
-        newer = {"number": 2, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": dict(REPOSITORY)}, "state": "closed", "user": {"login": "bijux"}}
-        receipt = self.evidence([run(context) for context in self.contexts], [run("policy / pr approval", PR)], [older, newer])
+        newer = {"number": 2, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR, "ref": "feature", "repo": dict(REPOSITORY)}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": dict(REPOSITORY)}, "state": "closed", "user": {"login": "bijux"}}
+        approval = run("policy / pr approval", PR)
+        approval['producer']['pull_requests'] = [2]
+        receipt = self.evidence([run(context) for context in self.contexts], [approval], [older, newer])
         self.assertEqual(receipt["repositories"][0]["accepted_pr"]["number"], 2)
         self.assertFalse(receipt["errors"])
 

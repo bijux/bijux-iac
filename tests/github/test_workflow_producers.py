@@ -4,6 +4,9 @@ import unittest
 from unittest.mock import patch
 
 from scripts.github import checks
+from scripts.inventory.repositories import load_inventory
+from scripts.inventory.workflows import merged_workflow_execution
+from tests.github.workflow_fixtures import manifest_response, workflow_directory
 
 SHA = 'a' * 40
 REPOSITORY = {'id': 1200062971, 'full_name': 'bijux/bijux-canon'}
@@ -29,6 +32,7 @@ class WorkflowProducerTests(unittest.TestCase):
         self.jobs = None
         self.listed = None
         self.run_collection = None
+        self.source = {'type': 'file', 'path': PATH, 'sha': 'e' * 40}
 
     def read(self, path):
         self.requests.append(path)
@@ -44,6 +48,8 @@ class WorkflowProducerTests(unittest.TestCase):
             return copy.deepcopy(self.details.pop(0) if self.details else self.run)
         if path.endswith('/actions/workflows/31'):
             return copy.deepcopy(self.workflow)
+        if '/contents/' in path:
+            return copy.deepcopy(self.source)
         if '/actions/runs/21/attempts/2/jobs?' in path:
             if self.jobs is not None:
                 page = int(path.rsplit('page=', 1)[1])
@@ -64,8 +70,24 @@ class WorkflowProducerTests(unittest.TestCase):
         self.assertEqual(row['producer']['run_attempt'], 2)
         self.assertEqual(row['producer']['job_id'], 41)
 
+    def test_workflow_blob_is_read_at_the_exact_observed_source(self):
+        row = self.observe()[0]
+        self.assertIn('workflow_blob_sha', row['producer'])
+        self.assertEqual(row['producer']['workflow_blob_sha'], 'e' * 40)
+        self.assertIn(f'repos/bijux/bijux-canon/contents/{PATH}?ref={SHA}', self.requests)
+
+    def test_missing_or_foreign_workflow_blob_is_nonaccepting(self):
+        for source in ({}, {'type': 'symlink', 'path': PATH, 'sha': 'e' * 40},
+                       {'type': 'file', 'path': '.github/workflows/other.yml', 'sha': 'e' * 40},
+                       {'type': 'file', 'path': PATH, 'sha': None}):
+            with self.subTest(source=source):
+                self.source = source
+                with self.assertRaises(ValueError):
+                    self.observe()
+
     def test_foreign_or_untyped_workflow_run_identity_is_nonaccepting(self):
         for change in ({'id': True}, {'workflow_id': 0}, {'check_suite_id': 99}, {'run_attempt': False},
+                       {'run_number': None}, {'run_number': True}, {'run_number': 0},
                        {'head_sha': 'b' * 40}, {'head_branch': None}, {'event': None},
                        {'repository': {**REPOSITORY, 'id': 99}},
                        {'head_repository': {**REPOSITORY, 'full_name': 'foreign/repository'}},
@@ -117,6 +139,43 @@ class WorkflowProducerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.observe()
 
+    def test_unavailable_current_attempt_preserves_checks_only_as_diagnostics(self):
+        self.run.update(status='in_progress', conclusion=None)
+        with self.assertRaises(ValueError) as unavailable:
+            self.observe()
+        self.assertTrue(hasattr(unavailable.exception, 'checks'))
+        self.assertEqual(unavailable.exception.checks[0]['id'], 101)
+        self.assertNotIn('producer', unavailable.exception.checks[0])
+
+    def test_unavailable_attempt_receipt_retains_known_checks_without_accepting(self):
+        inventory = load_inventory()
+        inventory['repositories'] = [row for row in inventory['repositories'] if row['name'] == 'bijux-canon']
+        policy = merged_workflow_execution(inventory, inventory['repositories'][0])
+        main = {'sha': 'c' * 40, 'parents': [{'sha': 'd' * 40}, {'sha': SHA}]}
+        pr = {'number': 7, 'state': 'closed', 'merged_at': '2026-12-27T00:00:00Z',
+              'merge_commit_sha': main['sha'], 'head': {'sha': SHA, 'ref': 'feature', 'repo': dict(REPOSITORY)},
+              'base': {'sha': 'd' * 40, 'ref': 'main', 'repo': {**REPOSITORY, 'default_branch': 'main'}},
+              'user': {'login': 'bijux'}}
+        def read(path):
+            if path == 'repos/bijux/bijux-canon':
+                return {**REPOSITORY, 'default_branch': 'main'}
+            if path.endswith('/commits/main'):
+                return main
+            if '/pulls?' in path:
+                return [pr]
+            if '/contents/.github/standards/' in path:
+                return manifest_response(policy)
+            if '/contents/.github/workflows?' in path:
+                return workflow_directory()
+            return self.read(path)
+        self.run.update(status='in_progress', conclusion=None)
+        with patch.object(checks, 'gh_api_json', side_effect=read):
+            receipt = checks.producer_evidence(inventory)
+        self.assertEqual(receipt['status'], 'producers-unverified')
+        self.assertEqual(receipt['repositories'][0]['checks'], [])
+        self.assertIn('observed_checks', receipt['repositories'][0])
+        self.assertEqual(receipt['repositories'][0]['observed_checks'][0]['id'], 101)
+
     def test_complete_two_page_jobs_match_the_exact_check_url(self):
         other = [{**self.job, 'id': number, 'name': 'other',
                   'check_run_url': f'https://api.github.com/repos/bijux/bijux-canon/check-runs/{number}'}
@@ -162,6 +221,8 @@ class WorkflowProducerTests(unittest.TestCase):
                 return {'total_count': 1, 'workflow_runs': [{**self.run, 'id': number, 'workflow_id': number, 'check_suite_id': number}]}
             if '/actions/workflows/' in path:
                 return {**self.workflow, 'id': int(path.rsplit('/', 1)[1])}
+            if '/contents/' in path:
+                return self.source
             if '/jobs?' in path:
                 number = int(path.split('/actions/runs/')[1].split('/')[0])
                 return {'total_count': 1, 'jobs': [{**self.job, 'run_id': number, 'name': f'check {number}',

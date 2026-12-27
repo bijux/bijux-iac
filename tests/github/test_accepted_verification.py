@@ -1,13 +1,12 @@
 """Keep PR-only producer evidence tied to current accepted source and real checks."""
-import base64
 import copy
-import json
 import unittest
 from unittest.mock import patch
 
 from scripts.github import checks
 from scripts.inventory.repositories import load_inventory
 from scripts.inventory.workflows import merged_workflow_execution
+from tests.github.workflow_fixtures import manifest_response, producer_source, workflow_directory
 
 MAIN = 'a' * 40
 HEAD = 'b' * 40
@@ -22,20 +21,23 @@ class AcceptedVerificationTests(unittest.TestCase):
         self.contexts = self.repository['governance']['branch_protection']['required_status_checks']
         self.main = {'sha': MAIN, 'parents': [{'sha': 'c' * 40}, {'sha': HEAD}]}
         self.pr = {'number': 31, 'state': 'closed', 'merged_at': '2026-10-11T12:00:00Z',
-                   'merge_commit_sha': MAIN, 'head': {'sha': HEAD}, 'base': {'ref': 'main', 'sha': 'c' * 40, 'repo': dict(REPOSITORY)},
+                   'merge_commit_sha': MAIN, 'head': {'sha': HEAD, 'ref': 'feature', 'repo': dict(REPOSITORY)}, 'base': {'ref': 'main', 'sha': 'c' * 40, 'repo': dict(REPOSITORY)},
                    'user': {'login': 'bijux'}}
         self.policy = merged_workflow_execution(self.inventory, self.repository)
         self.runs = [{'id': number, 'head_sha': HEAD, 'name': context,
-                      'app': {'id': 15368}, 'status': 'completed', 'conclusion': 'success'}
+                      'app': {'id': 15368}, 'status': 'completed', 'conclusion': 'success',
+                      'producer': producer_source(context, HEAD, main=MAIN, number=31)}
                      for number, context in enumerate(self.contexts, 1)]
 
     def evidence(self, *, main=None, prs=None, policy=None, runs=None, current=None):
-        manifest = {'repositories': [{'name': 'bijux-canon', 'workflow_execution_policy':
-                                      self.policy if policy is None else policy}]}
-        encoded = base64.b64encode(json.dumps(manifest).encode()).decode()
+        responses = manifest_response(self.policy if policy is None else policy)
+        observed_runs = copy.deepcopy(self.runs if runs is None else runs)
+        if runs is None and prs and len(prs) == 1 and isinstance(prs[0].get('head'), dict):
+            for row in observed_runs:
+                row['producer']['head_branch'] = prs[0]['head'].get('ref', 'feature')
         with patch.object(checks, 'gh_api_json', side_effect=[dict(REPOSITORY), self.main if main is None else main,
-                           [self.pr] if prs is None else prs, {'encoding': 'base64', 'content': encoded}, {'sha': MAIN} if current is None else current, dict(REPOSITORY)]), \
-                patch.object(checks, 'check_runs', return_value=self.runs if runs is None else runs) as observed:
+                           [self.pr] if prs is None else prs, responses, workflow_directory(), {'sha': MAIN} if current is None else current, dict(REPOSITORY)]), \
+                patch.object(checks, 'check_runs', return_value=observed_runs) as observed:
             receipt = checks.producer_evidence(self.inventory)
         return receipt, observed
 
@@ -130,3 +132,32 @@ class AcceptedVerificationTests(unittest.TestCase):
                 receipt, _ = self.evidence(current=current)
                 self.assertEqual(receipt['status'], 'producers-unverified')
                 self.assertIn('main changed', receipt['errors'][0])
+
+    def test_wrong_pr_event_branch_or_association_cannot_supply_accepted_checks(self):
+        for change in ({'event': 'push'}, {'event': 'pull_request_target'}, {'event': 'workflow_dispatch'},
+                       {'head_branch': 'other'}, {'pull_requests': []}, {'pull_requests': [32]},
+                       {'workflow_path': '.github/workflows/untrusted.yml'},
+                       {'workflow_blob_sha': 'f' * 40}, {'repository_id': 99}, {'run_attempt': True}):
+            with self.subTest(change=change):
+                runs = copy.deepcopy(self.runs)
+                runs[0]['producer'].update(change)
+                receipt, _ = self.evidence(runs=runs)
+                self.assertEqual(len(receipt['errors']), 1)
+                self.assertNotIn(runs[0]['name'], [row['context'] for row in receipt['repositories'][0]['checks']])
+
+    def test_missing_qualified_provenance_is_nonaccepting(self):
+        runs = copy.deepcopy(self.runs)
+        del runs[0]['producer']
+        receipt, _ = self.evidence(runs=runs)
+        self.assertEqual(len(receipt['errors']), 1)
+
+    def test_accepted_pr_head_repository_must_match_the_observed_workflow_source(self):
+        for repository in (None, {'id': 99, 'full_name': 'bijux/bijux-canon'},
+                           {'id': REPOSITORY['id'], 'full_name': 'foreign/repository'},
+                           {'id': True, 'full_name': 'bijux/bijux-canon'}):
+            pr = copy.deepcopy(self.pr)
+            pr['head']['repo'] = repository
+            with self.subTest(repository=repository):
+                receipt, _ = self.evidence(prs=[pr])
+                self.assertEqual(receipt['status'], 'producers-unverified')
+                self.assertEqual(receipt['repositories'][0]['checks'], [])

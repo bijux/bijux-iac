@@ -16,10 +16,18 @@ from scripts.io.json import strict_json
 from scripts.inventory.authority import GITHUB_IDENTITIES
 from scripts.github.identity import require_repository_identity
 from scripts.github.workflow_producers import qualify_workflow_producers, recheck_workflow_runs
+from scripts.github.workflow_sources import accepted_workflow_scope, require_accepted_producer_source
 
 PR_ONLY_CHECKS = {"policy / pr approval"}
 MAX_CHECK_PAGES = 10
 CHECK_PAGE_SIZE = 100
+
+
+class CheckObservationUnavailable(ValueError):
+    """Retain the complete observed population without admitting its producers."""
+    def __init__(self, message, checks):
+        super().__init__(message)
+        self.checks = checks
 
 
 class CheckObservation:
@@ -93,11 +101,14 @@ def check_runs(repository: str, commit: str) -> list[dict]:
     observation = CheckObservation(repository, commit)
     before = observation.snapshot()
     qualified = copy.deepcopy(before['runs'])
-    details = qualify_workflow_producers(observation, qualified, before['suites'])
-    after = observation.snapshot()
-    if before != after:
-        raise ValueError('accepted suite or run population changed during observation')
-    recheck_workflow_runs(observation, details)
+    try:
+        details = qualify_workflow_producers(observation, qualified, before['suites'])
+        after = observation.snapshot()
+        if before != after:
+            raise ValueError('accepted suite or run population changed during observation')
+        recheck_workflow_runs(observation, details)
+    except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+        raise CheckObservationUnavailable(str(error), before['runs']) from error
     return qualified
 
 
@@ -140,7 +151,7 @@ def accepted_merge(repository: str, main: dict, prs: list[dict]) -> dict:
     return pr
 
 
-def verify_remote_execution(repository: str, commit: str, expected: dict) -> None:
+def verify_remote_execution(repository: str, commit: str, expected: dict) -> dict:
     response = gh_api_json(f"repos/bijux/{repository}/contents/.github/standards/repo-config.manifest.json?ref={commit}")
     if not isinstance(response, dict) or response.get("encoding") != "base64":
         raise ValueError("accepted consumer workflow declaration is unavailable")
@@ -153,6 +164,7 @@ def verify_remote_execution(repository: str, commit: str, expected: dict) -> Non
         raise ValueError("accepted consumer workflow declaration is malformed")
     if any(entries[0]["workflow_execution_policy"].get(key) != value for key, value in expected.items()):
         raise ValueError("accepted consumer has not adopted the declared workflow execution policy")
+    return entries[0]
 
 
 def producer_evidence(inventory: dict) -> dict:
@@ -178,8 +190,9 @@ def producer_evidence(inventory: dict) -> dict:
             if not isinstance(prs, list) or not all(isinstance(pr, dict) for pr in prs):
                 raise ValueError("malformed accepted PR response")
             merged = accepted_merge(name, main_commit, prs)
-            if accepted_only:
-                verify_remote_execution(name, commit, execution)
+            declaration = verify_remote_execution(name, commit, execution)
+            directory = gh_api_json(f'repos/bijux/{name}/contents/.github/workflows?ref={commit}')
+            scope = accepted_workflow_scope(declaration, directory, existing_events=not accepted_only)
             pr_sha = merged["head"]["sha"]
             observation["verification_source"] = "accepted-pull-request" if accepted_only else "existing-events"
             observation["accepted_pr"] = {"number": merged["number"], "commit": pr_sha, "merge_commit": commit}
@@ -192,13 +205,22 @@ def producer_evidence(inventory: dict) -> dict:
                 if run is None or run.get("status") != "completed" or run.get("conclusion") != "success":
                     observation["errors"].append(f"no healthy accepted GitHub Actions producer for {context!r}")
                     continue
+                try:
+                    require_accepted_producer_source(name, run, scope, merged,
+                                                    main_source=not accepted_only and context not in PR_ONLY_CHECKS)
+                except ValueError as error:
+                    observation['errors'].append(f'no healthy accepted GitHub Actions producer for {context!r}: {error}')
+                    continue
                 observation["checks"].append({"context": context, "commit": run["head_sha"],
-                                              "check_run_id": run["id"], "app_id": run["app"]["id"]})
+                                              "check_run_id": run["id"], "app_id": run["app"]["id"],
+                                              "producer": run['producer']})
             current = gh_api_json(f"repos/bijux/{name}/commits/main")
             if not isinstance(current, dict) or current.get("sha") != commit:
                 raise ValueError("main changed while accepted verification evidence was collected")
             require_repository_identity(name, gh_api_json(f'repos/bijux/{name}'))
         except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+            if isinstance(error, CheckObservationUnavailable):
+                observation['observed_checks'] = error.checks
             observation["errors"].append(f"producer discovery unavailable: {error}")
         receipt["errors"].extend(f"{name}: {error}" for error in observation["errors"])
     receipt["status"] = "producers-unverified" if receipt["errors"] else "producers-verified"

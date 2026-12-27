@@ -70,10 +70,10 @@ def qualify_workflow_producers(observation, runs, suites):
         numbers[rank] = run['id']
         catalogue[key] = max(catalogue.get(key, 0), run['run_number'])
         details[run['id']] = run
-        resolved[suite_id] = run, None
+        resolved[suite_id] = run, None, None
     for check in latest.values():
         suite = check['check_suite']['id']
-        run, jobs = resolved[suite]
+        run, jobs, blob = resolved[suite]
         if run['run_number'] != catalogue[run['workflow_id'], run['event'], run['head_branch']]:
             raise ValueError('check belongs to a superseded Actions workflow run')
         if run.get('status') != 'completed' or run.get('conclusion') != 'success':
@@ -84,6 +84,11 @@ def qualify_workflow_producers(observation, runs, suites):
                     or workflow['id'] != run['workflow_id'] or workflow.get('path') != run['path']
                     or workflow.get('name') != run['name'] or workflow.get('state') != 'active'):
                 raise ValueError('Actions workflow identity is unavailable or conflicting')
+            source = observation.read(f"{base}/contents/{run['path']}?ref={observation.commit}")
+            if (not isinstance(source, dict) or source.get('type') != 'file'
+                    or source.get('path') != run['path'] or not isinstance(source.get('sha'), str)
+                    or not re.fullmatch(r'[0-9a-f]{40}', source['sha'])):
+                raise ValueError('Actions workflow source blob identity is unavailable')
             jobs = observation.collection(
                 f"{base}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", 'jobs')
             job_checks = {}
@@ -98,13 +103,14 @@ def qualify_workflow_producers(observation, runs, suites):
                 if not match or int(match[1]) in job_checks:
                     raise ValueError('ambiguous or foreign Actions job check identity')
                 job_checks[int(match[1])] = job
-            resolved[suite] = run, job_checks
-        run, jobs = resolved[suite]
+            resolved[suite] = run, job_checks, source['sha']
+        run, jobs, blob = resolved[suite]
         job = jobs.get(check['id'])
         if (job is None or job['name'] != check['name'] or job.get('status') != check.get('status')
                 or job.get('conclusion') != check.get('conclusion')):
             raise ValueError('check does not match a current Actions attempt job')
         check['producer'] = {'workflow_id': run['workflow_id'], 'workflow_path': run['path'],
+                             'workflow_blob_sha': blob,
                              'workflow_name': run['name'], 'run_id': run['id'], 'run_attempt': run['run_attempt'],
                              'job_id': job['id'], 'event': run['event'], 'head_branch': run['head_branch'],
                              'pull_requests': [pr['number'] for pr in run['pull_requests']],

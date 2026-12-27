@@ -49,10 +49,47 @@ and dependency notifications cannot borrow earlier successful verification.
 Before using pull request evidence, IaC reads the consumer's canonical workflow
 policy at the immutable main commit and requires its adopted policy to match the
 inventory. Required check runs must belong to GitHub Actions, match the exact
-head, and have a latest completed successful result. Failed, pending, skipped,
-foreign-head, and foreign-application results do not establish verification.
-Masterclass and Ontology retain their existing main verification selection; a failed main
-check cannot borrow a successful pull request result.
+head, and have a latest completed successful result. The reader enumerates the
+complete Actions check-suite population and each suite's checks twice. Each suite
+must resolve to one typed workflow run in the declared repository. Fresh run
+detail binds the workflow ID, source SHA, source repository, branch, event,
+run number and current attempt. A newer run of the same workflow on that event
+and branch supersedes an older run even before it emits check results.
+
+The selected check must match the exact check URL, name and outcome of one job
+in the current attempt's complete jobs collection. The workflow ID, name and
+path must agree with the active workflow, and its file blob at the tested head
+must equal the blob retained at accepted main. After collecting jobs and
+repeating the check census, the reader rereads current run details. A changed,
+failed, pending, cancelled, skipped, foreign or incomplete observation cannot
+establish verification. A complete initial check population can remain in
+`observed_checks` as diagnostics after qualification fails; those records do not
+admit any producer.
+
+Accepted-PR verification scopes paths to the adopted manifest's workflow
+allowlist and wrappers, including the implicit `bijux-std` and `automerge-pr`
+workflows. Existing-event verification also retains repository-authored workflow
+files present at exact accepted main. Additional required-check declarations
+bind their declared workflow name. These checks establish actual workflow and
+job identity within accepted source scope; they do not replace Std's workflow
+conformance validation or independently verify the reusable workflow closure.
+
+Pull request evidence requires the exact accepted PR association, head branch,
+canonical head repository and `pull_request` event. Fork or unavailable source
+identity remains unverified. Masterclass and Ontology retain current-main
+verification on `push`, `schedule` or `workflow_dispatch`, with `main` as the
+source branch. Missing or failed main results cannot borrow green PR results.
+Only `policy / pr approval` retains its explicit PR-only source in those
+profiles.
+
+Suite, check, Actions run, attempt jobs and workflow-blob reads share a limit of
+40 requests per repository and source SHA. Each paginated collection is limited
+to ten pages of 100 members; totals, IDs and page completeness must agree. The
+accepted workflow directory is read at an immutable commit and rejected at its
+1,000-entry API visibility limit. Exhausting a bound leaves qualification
+unavailable rather than accepting a partial population. Manifest and repository
+identity reads remain separate bounded requests. Local fixture contracts test
+these controls; actual hosted producer qualification still requires live evidence.
 
 GitHub updates its native dependency graph when supported dependency manifests
 change on the default branch. This does not require repeating the product test
