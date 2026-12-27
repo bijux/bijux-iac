@@ -18,7 +18,7 @@ class ApplicationBoundaryTests(unittest.TestCase):
                 patch.object(application, "git_head", return_value="a" * 40), \
                 patch.object(application, "input_digests", return_value={"inventory": "input-digest"}), \
                 patch.object(application, "write_receipt", side_effect=retain), \
-                patch.object(application, "PLAN") as plan, \
+                patch.object(application, "API_PLAN") as plan, \
                 patch.object(application, "RECEIPT") as receipt, \
                 patch.object(application, "preflight", side_effect=ValueError("missing accepted producer")), \
                 patch.object(application, "apply_settings") as settings_write, \
@@ -147,13 +147,15 @@ class ApplicationBoundaryTests(unittest.TestCase):
                 patch.object(application, "settings_plan", return_value={}), \
                 patch.object(application, "ruleset_snapshot", return_value={"bijux-canon": None}), \
                 patch.object(application, "write_receipt"), \
+                patch.object(application, "prepare_workspace") as prepare, \
                 patch.object(application, "terraform", return_value="{}") as terraform, \
                 patch.object(application, "require_representable_rulesets", side_effect=ValueError("cannot preserve API protections")), \
                 patch.object(application, "import_rulesets") as imports, \
                 patch.object(application, "apply_settings") as writes:
             with self.assertRaisesRegex(ValueError, "cannot preserve API protections"):
                 application.preflight(True)
-        terraform.assert_called_once_with("providers", "schema", "-json", capture=True)
+        self.assertEqual([call.args[0] for call in terraform.call_args_list], ["init", "validate", "providers"])
+        self.assertEqual(terraform.call_args.kwargs, {"capture": True, "workspace": prepare.return_value})
         imports.assert_not_called()
         writes.assert_not_called()
 
@@ -174,23 +176,24 @@ class ApplicationBoundaryTests(unittest.TestCase):
                 patch.object(application, "input_digests", return_value={}), \
                 patch.object(application, "settings_plan", return_value={}), \
                 patch.object(application, "write_receipt"), \
-                patch.object(application, "WORK_DIR") as work, \
-                patch.object(application, "PLAN") as plan, \
+                patch.object(application, "prepare_workspace") as prepare, \
                 patch.object(application, "terraform", side_effect=terraform) as calls, \
                 patch.object(application, "require_governance_main") as accepted, \
                 patch.object(application, "ruleset_snapshot") as snapshots, \
                 patch.object(application, "require_representable_rulesets") as preservation, \
                 patch.object(application, "import_rulesets"), \
                 patch.object(application, "apply_settings") as writes:
-            work.glob.return_value = []
-            plan.read_bytes.return_value = b"read-only plan"
+            prepare.return_value.plan.read_bytes.return_value = b"read-only plan"
+            prepare.return_value.record.return_value = {"schema": 1, "input_digests": {"main.tf": "reviewed"}}
             receipt = application.preflight(False)
         self.assertEqual(receipt["status"], "planned")
         self.assertIs(receipt["privileged"], False)
         self.assertIs(receipt["remote_writes"], False)
         self.assertNotIn("ruleset_before_images", receipt)
         self.assertNotIn("provider_schema_digest", receipt)
-        self.assertEqual([call.args[0] for call in calls.call_args_list], ["plan", "show"])
+        self.assertEqual([call.args[0] for call in calls.call_args_list], ["init", "validate", "plan", "show"])
+        self.assertTrue(all(call.kwargs["workspace"] is prepare.return_value for call in calls.call_args_list))
+        self.assertEqual(receipt["terraform_workspace"]["input_digests"], {"main.tf": "reviewed"})
         accepted.assert_not_called()
         snapshots.assert_not_called()
         preservation.assert_not_called()
@@ -203,10 +206,11 @@ class ApplicationBoundaryTests(unittest.TestCase):
         receipt = {"status": "planned", "privileged": True, "commit": "accepted", "input_digests": {},
                    "plan_digest": hashlib.sha256(b"reviewed plan").hexdigest()}
         with patch.object(application, "git_head", return_value="accepted"), \
-                patch.object(application, "input_digests", return_value={}), patch.object(application, "PLAN") as plan:
-            plan.read_bytes.return_value = b"reviewed plan"
+                patch.object(application, "input_digests", return_value={}), \
+                patch.object(application, "workspace_from_record") as context:
+            context.return_value.plan.read_bytes.return_value = b"reviewed plan"
             application.verify_receipt(receipt)
-            plan.read_bytes.return_value = b"replacement plan"
+            context.return_value.plan.read_bytes.return_value = b"replacement plan"
             with self.assertRaisesRegex(ValueError, "saved plan changed"):
                 application.verify_receipt(receipt)
 
@@ -242,18 +246,22 @@ class ApplicationBoundaryTests(unittest.TestCase):
                 settings_plan(inventory)
 
     def test_partial_apply_failure_preserves_operations_and_still_audits(self):
+        import hashlib
         import subprocess
         from unittest.mock import patch
         from scripts.execution.application import apply
         settings = {repository["name"]: {"before": {"has_wiki": False}, "after": {"has_wiki": True}}
                     for repository in load_inventory()["repositories"] if repository["name"] not in {"bijux-iac", "bijux-std"}}
-        receipt = {"settings": settings, "ruleset_before_images": {}, "completed": []}
+        receipt = {"settings": settings, "ruleset_before_images": {}, "completed": [],
+                   "plan_digest": hashlib.sha256(b"reviewed plan").hexdigest()}
         with patch("scripts.execution.application.require_governance_main"), patch("scripts.execution.application.verify_receipt"), \
                 patch("scripts.execution.application.settings_plan", return_value=settings), \
                 patch("scripts.execution.application.require_ruleset_snapshot"), \
                 patch("scripts.execution.application.write_receipt"), patch("scripts.execution.application.apply_settings"), \
+                patch("scripts.execution.application.workspace_from_record") as context, \
                 patch("scripts.execution.application.terraform", side_effect=subprocess.CalledProcessError(1, ["terraform"])), \
                 patch("scripts.execution.application.audit", return_value=["bijux-pollenomics: incomplete ruleset"]) as live_audit:
+            context.return_value.plan.read_bytes.return_value = b"reviewed plan"
             with self.assertRaises(subprocess.CalledProcessError):
                 apply(receipt)
         live_audit.assert_called_once()

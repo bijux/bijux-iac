@@ -15,7 +15,10 @@ from scripts.github.checks import require_producers
 from scripts.github.settings import apply_settings
 from scripts.github.rulesets import require_ruleset_snapshot, ruleset_snapshot
 from scripts.github.ruleset_transport import API_VERSION, api_plan, apply_api_operation
-from scripts.terraform.imports import import_rulesets, WORK_DIR
+from scripts.terraform.imports import import_rulesets
+from scripts.terraform.workspace import (
+    TerraformWorkspace, prepare_workspace, run_terraform, workspace_from_record,
+)
 from scripts.terraform.plans import require_representable_rulesets, validate_ruleset_plan
 from scripts.inventory.repositories import ROOT, validated_inventory, merged_repository_settings, validate_owner
 from scripts.inventory.authority import validated_authority
@@ -23,7 +26,6 @@ from scripts.inventory.roles import github_development_inventory, GITLAB_DEVELOP
 
 ARTIFACTS = ROOT / "artifacts/governance"
 RECEIPT = ARTIFACTS / "receipt.json"
-PLAN = WORK_DIR / "governance.tfplan"
 API_PLAN = ARTIFACTS / "rulesets.json"
 TERRAFORM_VERSION = "1.16.5"
 
@@ -75,11 +77,8 @@ def require_governance_main() -> None:
     require_accepted_main()
 
 
-def terraform(*arguments: str, capture: bool = False) -> str:
-    environment = {**os.environ, "TF_DATA_DIR": str(ROOT / "artifacts/terraform/data")}
-    result = subprocess.run(["terraform", f"-chdir={WORK_DIR}", *arguments], env=environment,
-                            check=True, text=True, stdout=subprocess.PIPE if capture else None)
-    return result.stdout if capture else ""
+def terraform(*arguments: str, workspace: TerraformWorkspace, capture: bool = False) -> str:
+    return run_terraform(workspace, *arguments, capture=capture)
 
 
 def settings_plan(inventory: dict, *, require_complete: bool = True) -> dict:
@@ -157,17 +156,19 @@ def preflight(privileged: bool, transport: str = "terraform") -> dict:
         receipt["producer_evidence"] = producers
         receipt["ruleset_before_images"] = ruleset_snapshot(inventory)
     write_receipt(receipt)
-    subprocess.run(["make", "contract-tests", "terraform-validate"], cwd=ROOT, check=True)
+    subprocess.run(["make", "contract-tests"], cwd=ROOT, check=True)
+    workspace = prepare_workspace(inventory)
+    receipt["terraform_workspace"] = workspace.record()
+    write_receipt(receipt)
+    terraform("init", "-backend=false", "-input=false", "-lockfile=readonly", workspace=workspace)
+    terraform("validate", workspace=workspace)
     if privileged:
-        schema = json.loads(terraform("providers", "schema", "-json", capture=True))
+        schema = json.loads(terraform("providers", "schema", "-json", capture=True, workspace=workspace))
         require_representable_rulesets(receipt["ruleset_before_images"], schema)
         receipt["provider_schema_digest"] = hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()
-    # Each execution rebuilds state from authoritative discovery, including retries.
-    for state in WORK_DIR.glob("terraform.tfstate*"):
-        state.unlink()
-    import_rulesets()
-    terraform("plan", "-input=false", f"-out={PLAN}")
-    plan = json.loads(terraform("show", "-json", str(PLAN), capture=True))
+    import_rulesets(inventory, workspace)
+    terraform("plan", "-input=false", f"-out={workspace.plan}", workspace=workspace)
+    plan = json.loads(terraform("show", "-json", str(workspace.plan), capture=True, workspace=workspace))
     changes = plan.get("resource_changes", [])
     validate_ruleset_plan(plan, inventory)
     if privileged:
@@ -180,7 +181,7 @@ def preflight(privileged: bool, transport: str = "terraform") -> dict:
         "before": {key: value for key, value in (c["change"].get("before") or {}).items() if key in fields},
         "after": {key: value for key, value in (c["change"].get("after") or {}).items() if key in fields},
     } for c in changes if c.get("mode") == "managed"]
-    receipt["plan_digest"] = hashlib.sha256(PLAN.read_bytes()).hexdigest()
+    receipt["plan_digest"] = hashlib.sha256(workspace.plan.read_bytes()).hexdigest()
     receipt["status"] = "planned"
     write_receipt(receipt)
     return receipt
@@ -224,7 +225,8 @@ def verify_receipt(receipt: dict) -> None:
             raise ValueError("API saved plan differs from its complete inventory-bound before-images")
         plan_bytes = API_PLAN.read_bytes()
     elif receipt.get("transport", "terraform") == "terraform":
-        plan_bytes = PLAN.read_bytes()
+        workspace = workspace_from_record(receipt.get("terraform_workspace"))
+        plan_bytes = workspace.plan.read_bytes()
     else:
         raise ValueError("unknown ruleset transport")
     if receipt.get("plan_digest") != hashlib.sha256(plan_bytes).hexdigest():
@@ -268,7 +270,10 @@ def apply(receipt: dict) -> None:
                 receipt["outstanding"].remove(name)
                 write_receipt(receipt)
         else:
-            terraform("apply", "-input=false", str(PLAN))
+            workspace = workspace_from_record(receipt.get("terraform_workspace"))
+            if hashlib.sha256(workspace.plan.read_bytes()).hexdigest() != receipt["plan_digest"]:
+                raise ValueError("saved plan changed immediately before application")
+            terraform("apply", "-input=false", str(workspace.plan), workspace=workspace)
         receipt["status"] = "applied"
     except Exception as error:
         receipt["status"] = "failed"
@@ -308,7 +313,7 @@ def main() -> None:
     else:
         write_receipt({"status": "preflight", "commit": git_head(),
                        "input_digests": input_digests(), "remote_writes": False})
-        for plan in (PLAN, API_PLAN):
+        for plan in (API_PLAN,):
             if plan.exists():
                 plan.unlink()
         try:

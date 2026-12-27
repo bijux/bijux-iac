@@ -7,7 +7,8 @@ Live governance applications and publications have separate execution receipts.
 
 - Reconcile planned resource membership against the accepted repository projection and require exact repository identities.
 - Require unchanged prior-state evidence when a resource operation is omitted, preserving GitLab mirror refusals and protections outside the authored surface.
-- Verify the source contracts and Terraform configuration locally; live provider-plan and isolated-input qualification remain outstanding while GitLab retains authority.
+- Prepare fresh allowlisted Terraform inputs, provider data and state for every execution; bind copied input hashes to the plan receipt and refuse stale overrides or provider reattachment.
+- Verify source contracts and Terraform configuration locally; live provider-plan and accepted default-branch qualification remain outstanding while GitLab retains authority.
 
 ### [!6](https://gitlab.com/bijux-oss/bijux-iac/-/merge_requests/6) — Canonical mirror review titles
 
