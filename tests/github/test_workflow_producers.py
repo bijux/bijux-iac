@@ -7,7 +7,7 @@ from unittest.mock import patch
 from scripts.github import checks
 from scripts.inventory.repositories import load_inventory
 from scripts.inventory.workflows import merged_workflow_execution
-from tests.github.workflow_fixtures import manifest_response, workflow_directory
+from tests.github.workflow_fixtures import manifest_response, pr_association, workflow_directory
 
 SHA = 'a' * 40
 REPOSITORY = {'id': 1200062971, 'full_name': 'bijux/bijux-canon'}
@@ -22,7 +22,7 @@ class WorkflowProducerTests(unittest.TestCase):
         self.run = {'id': 21, 'workflow_id': 31, 'check_suite_id': 11, 'run_attempt': 2, 'run_number': 2,
                     'name': 'bijux standards', 'path': PATH, 'head_sha': SHA, 'head_branch': 'feature',
                     'event': 'pull_request', 'repository': dict(REPOSITORY),
-                    'head_repository': dict(REPOSITORY), 'pull_requests': [{'number': 7}],
+                    'head_repository': dict(REPOSITORY), 'pull_requests': [pr_association(7, SHA, 'd' * 40)],
                     'status': 'completed', 'conclusion': 'success'}
         self.workflow = {'id': 31, 'name': 'bijux standards', 'path': PATH, 'state': 'active'}
         self.job = {'id': 41, 'run_id': 21, 'run_attempt': 2, 'head_sha': SHA,

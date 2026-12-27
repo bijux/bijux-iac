@@ -72,7 +72,7 @@ class RepositoryIdentityTests(unittest.TestCase):
             def runs(name, sha, *, required_contexts):
                 return [{'id': number, 'name': context, 'head_sha': sha, 'app': {'id': 15368},
                          'status': 'completed', 'conclusion': 'success',
-                         'producer': producer_source(context, sha, main=MAIN, number=9)}
+                         'producer': producer_source(context, sha, main=MAIN, number=9, base=BASE)}
                         for number, context in enumerate(self.contexts, 1)]
             with self.subTest(changed_at=changed_at), patch.object(checks, 'gh_api_json', side_effect=api), \
                     patch.object(checks, 'check_runs', side_effect=runs):

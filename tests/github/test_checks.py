@@ -110,6 +110,7 @@ class AcceptedProducerTests(unittest.TestCase):
         newer = {"number": 2, "merged_at": "2026-10-10T12:00:00Z", "head": {"sha": PR, "ref": "feature", "repo": dict(REPOSITORY)}, "merge_commit_sha": MAIN, "base": {"ref": "main", "sha": "d" * 40, "repo": dict(REPOSITORY)}, "state": "closed", "user": {"login": "bijux"}}
         approval = run("policy / pr approval", PR)
         approval['producer']['pull_requests'] = [2]
+        approval['producer']['pull_request_sources'][0]['number'] = 2
         receipt = self.evidence([run(context) for context in self.contexts], [approval], [older, newer])
         self.assertEqual(receipt["repositories"][0]["accepted_pr"]["number"], 2)
         self.assertFalse(receipt["errors"])

@@ -12,12 +12,18 @@ def positive_id(value):
     return type(value) is int and value > 0
 
 
+def pull_request_sources(run):
+    return [{'number': pr['number'], **{side: {'sha': pr[side]['sha'], 'ref': pr[side]['ref'],
+                      'repo': {'id': pr[side]['repo']['id']}} for side in ('head', 'base')}}
+            for pr in run['pull_requests']]
+
+
 def run_signature(run):
     keys = ('id', 'workflow_id', 'check_suite_id', 'run_attempt', 'run_number', 'name', 'path',
             'head_sha', 'head_branch', 'event', 'status', 'conclusion')
     return ({key: run.get(key) for key in keys},
             [(run[key].get('id'), run[key].get('full_name')) for key in ('repository', 'head_repository')],
-            sorted(pr['number'] for pr in run['pull_requests']))
+            sorted(pull_request_sources(run), key=lambda pr: pr['number']))
 
 
 def workflow_run_identity(repository, commit, suite, run):
@@ -37,6 +43,17 @@ def workflow_run_identity(repository, commit, suite, run):
     for pr in run['pull_requests']:
         if not isinstance(pr, dict) or not positive_id(pr.get('number')):
             raise ValueError('malformed Actions workflow pull request identity')
+        for side in ('head', 'base'):
+            source = pr.get(side)
+            if (not isinstance(source, dict) or not isinstance(source.get('sha'), str)
+                    or not re.fullmatch(r'[0-9a-f]{40}', source['sha'])
+                    or not isinstance(source.get('ref'), str) or not source['ref']
+                    or not isinstance(source.get('repo'), dict)
+                    or not positive_id(source['repo'].get('id'))
+                    or source['repo']['id'] != GITHUB_IDENTITIES[repository]
+                    or source['repo'].get('name') != repository
+                    or source['repo'].get('url') != 'https://api.github.com/repos/bijux/' + repository):
+                raise ValueError('malformed Actions workflow recorded pull request source')
     if len({pr['number'] for pr in run['pull_requests']}) != len(run['pull_requests']):
         raise ValueError('ambiguous Actions workflow pull request identity')
 
@@ -116,6 +133,7 @@ def qualify_workflow_producers(observation, runs, suites, required_contexts):
                              'workflow_name': run['name'], 'run_id': run['id'], 'run_attempt': run['run_attempt'],
                              'job_id': job['id'], 'event': run['event'], 'head_branch': run['head_branch'],
                              'pull_requests': [pr['number'] for pr in run['pull_requests']],
+                             'pull_request_sources': pull_request_sources(run),
                              'repository_id': run['repository']['id']}
     return details
 

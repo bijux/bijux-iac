@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.github import checks
+from tests.github.workflow_fixtures import pr_association
 
 SHA = 'a' * 40
 
@@ -63,7 +64,7 @@ class CheckPopulationTests(unittest.TestCase):
                         'head_sha': SHA, 'head_branch': 'feature', 'event': 'pull_request',
                         'repository': {'id': 1200062971, 'full_name': 'bijux/bijux-canon'},
                         'head_repository': {'id': 1200062971, 'full_name': 'bijux/bijux-canon'},
-                        'pull_requests': [{'number': 7}], 'status': 'completed', 'conclusion': 'success'}
+                        'pull_requests': [pr_association(7, SHA, 'd' * 40)], 'status': 'completed', 'conclusion': 'success'}
         def read(path):
             if '/actions/runs?' in path:
                 return {'total_count': 1, 'workflow_runs': [workflow_run]}

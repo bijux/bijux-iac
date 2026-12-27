@@ -9,7 +9,7 @@ HEAD = 'b' * 40
 ENTRY = {'workflow_allowlist': ['github-policy', 'pr-approval-policy'],
          'workflow_wrappers': {'verify': {'name': 'repo / verify'}},
          'additional_required_status_checks': [{'context': 'verification-ready', 'workflow': 'repo / verify'}]}
-PR = {'number': 1, 'head': {'sha': HEAD, 'ref': 'feature', 'repo': {'id': 1200062971, 'full_name': 'bijux/bijux-canon'}}}
+PR = {'number': 1, 'base': {'sha': 'd' * 40, 'ref': 'main', 'repo': {'id': 1200062971}}, 'head': {'sha': HEAD, 'ref': 'feature', 'repo': {'id': 1200062971, 'full_name': 'bijux/bijux-canon'}}}
 
 
 class WorkflowSourceTests(unittest.TestCase):

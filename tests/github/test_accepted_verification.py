@@ -26,7 +26,7 @@ class AcceptedVerificationTests(unittest.TestCase):
         self.policy = merged_workflow_execution(self.inventory, self.repository)
         self.runs = [{'id': number, 'head_sha': HEAD, 'name': context,
                       'app': {'id': 15368}, 'status': 'completed', 'conclusion': 'success',
-                      'producer': producer_source(context, HEAD, main=MAIN, number=31)}
+                      'producer': producer_source(context, HEAD, main=MAIN, number=31, base='c' * 40)}
                      for number, context in enumerate(self.contexts, 1)]
 
     def evidence(self, *, main=None, prs=None, policy=None, runs=None, current=None):
@@ -35,6 +35,7 @@ class AcceptedVerificationTests(unittest.TestCase):
         if runs is None and prs and len(prs) == 1 and isinstance(prs[0].get('head'), dict):
             for row in observed_runs:
                 row['producer']['head_branch'] = prs[0]['head'].get('ref', 'feature')
+                row['producer']['pull_request_sources'][0]['head']['ref'] = row['producer']['head_branch']
         with patch.object(checks, 'gh_api_json', side_effect=[dict(REPOSITORY), self.main if main is None else main,
                            [self.pr] if prs is None else prs, responses, workflow_directory(), {'sha': MAIN} if current is None else current, dict(REPOSITORY)]), \
                 patch.object(checks, 'check_runs', return_value=observed_runs) as observed:
@@ -171,3 +172,17 @@ class AcceptedVerificationTests(unittest.TestCase):
                 receipt, _ = self.evidence(prs=[pr])
                 self.assertEqual(receipt['status'], 'producers-unverified')
                 self.assertEqual(receipt['repositories'][0]['checks'], [])
+
+    def test_recorded_pr_base_and_head_must_match_the_accepted_merge_source(self):
+        for side, change in (('base', {'sha': 'f' * 40}), ('head', {'sha': 'f' * 40}),
+                             ('base', {'ref': 'other'}), ('head', {'ref': 'other'}),
+                             ('base', {'repo': {'id': 99}}), ('head', {'repo': {'id': 99}})):
+            runs = copy.deepcopy(self.runs)
+            association = {'number': 31,
+                'head': {'sha': HEAD, 'ref': 'feature', 'repo': {'id': REPOSITORY['id']}},
+                'base': {'sha': 'c' * 40, 'ref': 'main', 'repo': {'id': REPOSITORY['id']}}}
+            association[side].update(change)
+            runs[0]['producer']['pull_request_sources'] = [association]
+            with self.subTest(side=side, change=change):
+                receipt, _ = self.evidence(runs=runs)
+                self.assertEqual(len(receipt['errors']), 1)
