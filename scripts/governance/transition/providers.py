@@ -46,7 +46,12 @@ class InvocationBudget:
         self.calls,self.bytes,self.mutations=0,0,0
 
     def __call__(self,argv,**keywords):
-        require(self.clock()-self.started<self.seconds,'Operator transport elapsed budget exhausted')
+        remaining=self.seconds-(self.clock()-self.started)
+        require(remaining>0,'Operator transport elapsed budget exhausted')
+        timeout=keywords.get('timeout',remaining)
+        require(isinstance(timeout,(int,float)) and not isinstance(timeout,bool) and timeout>0,
+                'Finite operator process timeout required')
+        keywords['timeout']=min(timeout,remaining)
         api=len(argv)>1 and argv[1]=='api'
         if api:
             require(self.calls<self.maximum_calls,'Operator transport API invocation budget exhausted')

@@ -54,3 +54,19 @@ class ProcessBudgetTests(unittest.TestCase):
         self.broker.write_enabled=True
         with self.assertRaises(ValueError):self.process.maintained(types.SimpleNamespace(verify=verifier),'subject.json')
         self.assertEqual(self.calls,[])
+
+
+class SharedInvocationDeadlineTests(unittest.TestCase):
+    def test_all_cli_processes_use_remaining_shared_deadline_including_settings_calls(self):
+        now=[0.];calls=[]
+        def execute(argv,**kwargs):
+            calls.append(kwargs);return subprocess.CompletedProcess(argv,0,b'{}',b'')
+        budget=InvocationBudget(execute=execute,clock=lambda:now[0])
+        now[0]=299.75
+        budget(['/pinned/gh','api','--method','GET','repos/bijux/bijux-iac'],timeout=30)
+        self.assertEqual(calls[-1]['timeout'],.25)
+        budget(['/pinned/gh','config','get','api_host'],timeout=30)
+        self.assertEqual(calls[-1]['timeout'],.25)
+        now[0]=300
+        with self.assertRaises(ValueError):budget(['/pinned/gh','--version'],timeout=30)
+        self.assertEqual(len(calls),2)
