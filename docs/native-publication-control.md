@@ -140,6 +140,21 @@ access refusal remains unavailable. The actual producing token's controller
 artifact access must be qualified before activation; public repository metadata
 or an owner's CLI access does not prove that capability.
 
+The executable-image route uses positive current archival and disabled-CI
+observations for the four retired GitLab sources. It records historical execution
+queues and controller receipts as unavailable, and does not reconstruct them as
+empty or successful histories. Current GitHub controller history, unresolved
+dispatches and package claims retain their separate complete accounting.
+
+A first registry namespace may remain unavailable before any image exists. That
+result grants no version-tag permission or empty-catalogue claim. After accepted
+source admission and durable publisher custody, the source publisher can upload
+only the exact tested OCI content by immutable digest. It must then obtain a
+complete authenticated namespace/tag readback before planning version promotion.
+Known conflicting content or tags refuse; a version tag is never written from a
+404, an incomplete listing or an unavailable read. The controller performs no
+registry copy itself, and retained App/package grants are not called revoked.
+
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
 selected `--operation dispatch`. Without the argument it reads
