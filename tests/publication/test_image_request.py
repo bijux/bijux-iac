@@ -1,11 +1,30 @@
 """IaC binds image requests while Std owns the dispatch value interpretation."""
 import copy
+import hashlib
 import json
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
 from scripts.publication.images.request import ImageRequest
+
+
+def identity_api(contract):
+    """Represent the owning identity API without duplicating its validation."""
+    def identity(subject):
+        inputs = dict(operation=subject['operation'], accepted_commit=subject['source_revision'],
+            release_tag=subject['release_tag'], candidate_run='', candidate_attempt='',
+            image_digest='', platform_manifests_json='', candidate_evidence_sha256='')
+        if subject['operation'] == 'promote':
+            inputs.update(candidate_run=str(subject['candidate_run']), candidate_attempt=str(subject['candidate_attempt']),
+                image_digest=subject['image_digest'], candidate_evidence_sha256=subject['candidate_evidence_sha256'],
+                platform_manifests_json=json.dumps(subject['platform_manifests'], sort_keys=True, separators=(',', ':')))
+        return dict(schema_version=1, repository=subject['repository'].split('/')[1],
+                    workflow=contract.WORKFLOW, inputs=inputs, subject=subject)
+    contract.request_identity = identity
+    contract.request_sha256 = lambda subject: hashlib.sha256(
+        json.dumps(identity(subject), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    return contract
 
 
 class ImageRequestTests(unittest.TestCase):
@@ -25,9 +44,9 @@ class ImageRequestTests(unittest.TestCase):
             'candidate_evidence_sha256': 'e' * 64}
         # Only the owning API response is controlled here. The separate real
         # contract integration controls must qualify its schema interpretation.
-        self.contract = SimpleNamespace(WORKFLOW='release-foundation-image',
+        self.contract = identity_api(SimpleNamespace(WORKFLOW='release-foundation-image',
             profile=Mock(side_effect=lambda *args: copy.deepcopy(self.owned)),
-            inputs=Mock(side_effect=lambda *args, **kwargs: copy.deepcopy(self.checked)))
+            inputs=Mock(side_effect=lambda *args, **kwargs: copy.deepcopy(self.checked))))
 
     def bind(self):
         return ImageRequest.bind('bijux-std', self.inputs, contract=self.contract)

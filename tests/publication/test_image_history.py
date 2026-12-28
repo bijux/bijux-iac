@@ -9,6 +9,7 @@ from scripts.publication.controller import Request
 from scripts.publication import requests
 from scripts.publication.images import history
 from scripts.publication.images.request import ImageRequest
+from tests.publication.test_image_request import identity_api
 
 
 def represented_contract():
@@ -27,7 +28,7 @@ def represented_contract():
                 image_digest=value['image_digest'], platform_manifests=json.loads(value['platform_manifests_json']),
                 candidate_evidence_sha256=value['candidate_evidence_sha256'])
         return subject
-    return SimpleNamespace(WORKFLOW='release-foundation-image', profile=profile, inputs=inputs)
+    return identity_api(SimpleNamespace(WORKFLOW='release-foundation-image', profile=profile, inputs=inputs))
 
 
 class ImageHistoryTests(unittest.TestCase):

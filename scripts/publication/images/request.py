@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import hashlib
 import json
 
 from scripts.inventory.authority import GITHUB_IDENTITIES
@@ -73,10 +72,12 @@ class ImageRequest:
 
     def identity(self, *, contract):
         subject = self.subject(contract=contract)
-        value = {'schema_version': 1, 'repository': self.repository,
-                 'workflow': contract.WORKFLOW, 'inputs': self.inputs(), 'subject': subject}
+        value = contract.request_identity(subject)
+        require(value['repository'] == self.repository and value['workflow'] == contract.WORKFLOW
+                and canonical(value['inputs']) == self.payload,
+                'Owning image identity differs from the bound dispatch bytes')
         return {'schema_version': 1, 'request': value,
-                'sha256': hashlib.sha256(canonical(value)).hexdigest()}
+                'sha256': contract.request_sha256(subject)}
 
     def release_key(self, *, contract):
         subject = self.subject(contract=contract)

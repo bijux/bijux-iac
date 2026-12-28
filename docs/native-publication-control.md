@@ -75,6 +75,16 @@ claims cannot be relabelled as executable images by changing workflow identity.
 These reductions do not establish provider provenance, current approval or
 registry contents; the caller must qualify those independently before dispatch.
 
+The executable-image API bridge acquires the exact accepted Std pin through the
+existing official-source reader. It compares captured shared files and execute
+intent to committed Git blob identities, verifies managed directory and workflow
+checksums, and executes only the captured verified loader. The factory receives
+an independently derived finite source hash map before compiling dependencies;
+a successful post-execution fingerprint comparison would be too late. Request
+identity and semantic hashing remain owned by that shared API. An older pin
+without the API refuses instead of importing a sibling checkout, changing Python
+module search paths or learning implementation trust from an image candidate.
+
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
 selected `--operation dispatch`. Without the argument it reads
