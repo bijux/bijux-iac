@@ -7,7 +7,7 @@ from pathlib import Path
 from scripts.io.json import strict_json
 from scripts.standards.source import commit_id,require
 from scripts.validation.github import collector,identity,source_inputs
-from scripts.validation.github.contracts import SOURCE
+from scripts.validation.github.contracts import SOURCE, PUBLIC_READ_AUTHENTICATION
 
 PATH='.github/workflows/infrastructure-common.yml'
 SIGNER='common / origin / execution origin'
@@ -28,8 +28,15 @@ def population(native,family,*,active_report=SIGNER):
     return family(expected,native,active_report=active_report)
 
 
-def completed(body,native,verified_origin,*,family):
+def completed(body,native,verified_origin,*,family,authentication='anonymous'):
     value=strict_json(body)
+    require(authentication in {'anonymous',PUBLIC_READ_AUTHENTICATION},
+            'Independent expected common public read mode is unavailable')
+    require(type(value.get('schema')) is int and (
+        authentication=='anonymous' and value['schema']==1 and 'public_read_authentication' not in value
+        or authentication==PUBLIC_READ_AUTHENTICATION and value['schema']==2
+            and value.get('public_read_authentication')==authentication),
+        'Common source read mode differs from independent admission')
     require(verified_origin.get('status')=='verified' and verified_origin.get('closure',{}).get('status')=='verified'
         and verified_origin.get('subject_sha256')==hashlib.sha256(body).hexdigest()
         and value.get('role')=='infrastructure-common-qualification' and value.get('scope')=='isolated-qualification-only'
@@ -64,16 +71,19 @@ def collect(api,environment,config,*,modules,event=None):
     owners=population(before,modules[0])
     require(next(row for row in owners if row['owner']==SIGNER)['status']=='pending',
         'Common signer is not its actual current running execution')
-    inputs=source_inputs.observe(api,tested)
+    inputs=source_inputs.observe(api,tested,authentication=config.get('public_read_authentication','anonymous'))
     refreshed,after=identity.execution(environment,api,config,event,root_path=PATH)
     require(refreshed==observed and before==after and population(after,modules[0])==owners,
         'Common producer execution changed during collection')
     signer=next(row for row in owners if row['owner']==SIGNER)
-    return {'schema':1,'role':'infrastructure-common-qualification','scope':'isolated-qualification-only',
+    result={'schema':1,'role':'infrastructure-common-qualification','scope':'isolated-qualification-only',
         'validation':'passed','native':observed,'tested_source':{**SOURCE,'revision':tested},
         'native_owners':[row for row in owners if row['owner']!=SIGNER], 'input_digests':inputs,
         'signer':signer,'observation':api.observation(),'application_ready':False,'remote_writes':False,
         'production_admission':False}
+    if config['schema']==2:
+        result.update(schema=2,public_read_authentication=config['public_read_authentication'])
+    return result
 
 
 def signed_main():

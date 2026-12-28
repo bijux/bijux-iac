@@ -11,7 +11,7 @@ from scripts.inventory.repositories import ROOT
 from scripts.standards.runtime import neutral_runtime
 from scripts.standards.source import clean_checkout, require
 from scripts.terraform import installer
-from scripts.validation.github.contracts import DUTIES, COMMANDS
+from scripts.validation.github.contracts import DUTIES, COMMANDS, PUBLIC_READ_AUTHENTICATION
 from scripts.validation.github import identity, planning, receipts
 
 
@@ -54,7 +54,8 @@ def run(duty,environ,*,observe=identity.observe,execute=subprocess.run,runtime=N
             def launch(argv,**keywords):
                 result=command(COMMANDS[duty][0],logs,keywords['env'],execute);value['commands'].append(result)
                 if result['returncode']:raise subprocess.CalledProcessError(result['returncode'],argv)
-            value['plan']=plan(native,child,execute=launch,runtime=record)
+            value['plan']=plan(native,child,execute=launch,runtime=record,
+                               native_token=environ.get('BIJUX_NATIVE_READ_TOKEN'))
         else:
             for argv in COMMANDS[duty]:
                 result=command(argv,folder,child,execute);value['commands'].append(result)
@@ -62,7 +63,7 @@ def run(duty,environ,*,observe=identity.observe,execute=subprocess.run,runtime=N
         require(input_digests()==initial and observe(ROOT,environ,DUTIES[duty])==native,
                 'Duty source inputs or native ownership changed during execution')
         clean_checkout(ROOT,native['tested_source']['revision'])
-        value['status']='passed';receipts.validate(value,duty,native)
+        value['status']='passed';receipts.validate(value,duty,native,authentication=PUBLIC_READ_AUTHENTICATION)
     except Exception as error:
         value.update(status='failed',error_type=type(error).__name__)
         path.write_text(json.dumps(value,indent=2)+'\n')

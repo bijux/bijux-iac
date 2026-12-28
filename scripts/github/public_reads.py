@@ -1,4 +1,4 @@
-"""One bounded anonymous GitHub snapshot shared by Python and Terraform reads."""
+"""One bounded public GitHub snapshot shared by credential-free child readers."""
 from __future__ import annotations
 
 import hashlib
@@ -67,7 +67,16 @@ def http_failure(status: int, headers) -> dict:
 class ReadGateway:
     """Serve only accepted repository reads; retain a receipt, never credentials."""
     def __init__(self, repositories: set[str], evidence_path: Path, *, opener=None,
-                 request_limit: int = 45, max_seconds: int = 180):
+                 request_limit: int = 45, max_seconds: int = 180,
+                 authentication: str = 'anonymous', token: str | None = None):
+        if authentication not in {'anonymous', 'native-job-token-public-read'}:
+            raise ValueError('unsupported explicit public read authentication')
+        if authentication == 'anonymous' and token is not None:
+            raise ValueError('anonymous reads cannot accept a credential')
+        if authentication != 'anonymous' and (not isinstance(token, str) or not token
+                or not token.isascii() or any(ord(char) <= 32 or ord(char) == 127 for char in token)):
+            raise ValueError('explicit native read-only job token is unavailable')
+        self.authentication, self.token = authentication, token
         self.repositories = repositories
         self.evidence_path = evidence_path
         self.opener = opener or urllib.request.build_opener(
@@ -76,7 +85,8 @@ class ReadGateway:
         self.max_seconds = max_seconds
         self.cache: dict[str, tuple[int, bytes]] = {}
         self.lock = threading.Lock()
-        self.receipt = {'version': 1, 'authentication': 'anonymous', 'remote_writes': False,
+        self.receipt = {'version': 1 if authentication == 'anonymous' else 2,
+                        'authentication': authentication, 'remote_writes': False,
                         'request_limit': request_limit, 'max_seconds': max_seconds,
                         'upstream_requests': 0, 'cache_hits': 0, 'failures': 0, 'requests': []}
 
@@ -115,17 +125,19 @@ class ReadGateway:
     def fetch(self, route: str) -> tuple[int, bytes]:
         with self.lock:
             if time.monotonic() >= self.deadline:
-                raise ValueError('anonymous read snapshot exceeded its time budget')
+                raise ValueError('public read snapshot exceeded its time budget')
             if route in self.cache:
                 self.receipt['cache_hits'] += 1
                 return self.cache[route]
             for attempt in range(3):
                 remaining = self.deadline - time.monotonic()
                 if self.receipt['upstream_requests'] >= self.request_limit or remaining <= 0:
-                    raise ValueError('anonymous read request/time budget exhausted')
+                    raise ValueError('public read request/time budget exhausted')
                 request = urllib.request.Request('https://api.github.com' + route, headers={
                     'Accept': 'application/vnd.github+json', 'User-Agent': 'bijux-iac-read-plan',
                     'X-GitHub-Api-Version': '2022-11-28'})
+                if self.token is not None:
+                    request.add_header('Authorization', 'Bearer ' + self.token)
                 self.receipt['upstream_requests'] += 1
                 status, body, headers = 0, b'', {}
                 try:
@@ -148,17 +160,21 @@ class ReadGateway:
                         if retryable and attempt < 2:
                             time.sleep(min(2, int(retry_after)) if retry_after.isdecimal() else 1)
                             continue
-                        raise ValueError(f'anonymous GitHub GET failed ({status}); no authenticated fallback') from None
+                        raise ValueError(f'public GitHub GET failed ({status}); authentication fallback is forbidden') from None
                 if status not in {200, 404} or len(body) > 1024 * 1024:
-                    raise ValueError('unexpected response status or oversized anonymous JSON')
-                strict_json(body)
+                    raise ValueError('unexpected response status or oversized public JSON')
+                value = strict_json(body)
+                if self.token is not None and re.fullmatch(r'/repos/bijux/[^/?]+', route):
+                    if (not isinstance(value, dict) or value.get('private') is not False
+                            or value.get('full_name') != route[len('/repos/'):]):
+                        raise ValueError('native public read requires an observed public repository')
                 self.receipt['requests'].append({'path': route, 'status': status,
                                                 'sha256': hashlib.sha256(body).hexdigest(),
                                                 'bytes': len(body),
                                                 'rate_limit_remaining': headers.get('X-RateLimit-Remaining')})
                 self.cache[route] = status, body
                 return status, body
-            raise ValueError('anonymous GitHub retry budget exhausted')
+            raise ValueError('public GitHub retry budget exhausted')
 
     def __enter__(self):
         gateway = self
@@ -169,7 +185,7 @@ class ReadGateway:
             def do_GET(self):
                 try:
                     if any(self.headers.get(key) for key in ('Authorization', 'Proxy-Authorization', 'Cookie')):
-                        raise ValueError('credentials are forbidden at the anonymous gateway')
+                        raise ValueError('credentials are forbidden at the child read gateway')
                     status, body = gateway.fetch(gateway.route(self.path))
                 except (ValueError, OSError, urllib.error.URLError) as error:
                     gateway.receipt['failures'] += 1
@@ -182,7 +198,7 @@ class ReadGateway:
 
             def denied(self):
                 gateway.receipt['failures'] += 1
-                self.send_error(405, 'anonymous governance planning permits GET only')
+                self.send_error(405, 'public governance planning permits GET only')
 
             do_POST = do_PUT = do_PATCH = do_DELETE = do_CONNECT = do_HEAD = do_OPTIONS = denied
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)

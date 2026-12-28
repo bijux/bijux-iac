@@ -14,16 +14,32 @@ The root `.github/workflows/github-governance-plan.yml` executes five duties:
 | Terraform formatting | `iac / terraform format` | `make terraform-format-check` |
 | Read-only provider initialization and validation | `iac / terraform validation` | `make terraform-validate` |
 | Exact accepted standards | `iac / pinned standards` | `make bijux-std-checks` |
-| Anonymous twelve-repository planning | `iac / plan` | `scripts.execution.application plan` |
+| Read-only public twelve-repository planning | `iac / plan` | `scripts.execution.application plan` |
 
 Every duty uses the same reviewed Terraform installer and immutable neutral runtime
 as the existing validation route. Archive and executable identities are verified
 before use. The owned checkout and HOME avoid ambient Git trust or credentials.
-Subprocess environments contain only reviewed runtime paths and anonymous planner
-configuration; repository, App and provider tokens are excluded. The planner uses
-the existing public read gateway and interpretation of the same twelve-repository
-inventory. Hidden fields remain unavailable. Only successful sanitized JSON
+Subprocess environments contain only reviewed runtime paths and credential-free
+planner configuration; repository, App and provider tokens are excluded. The
+native parent uses the job's existing read-only token for fixed GitHub API GETs
+through the public read gateway. The explicit `native-job-token-public-read`
+mode has a version-2 receipt and cannot borrow an anonymous receipt. This does
+not add an App grant or an authenticated fallback. Metadata must still identify
+the admitted public repository. Both Python and Terraform children use the same
+bounded loopback snapshot without receiving its token; mutating methods and
+caller-supplied credentials are refused. The existing twelve-repository inventory,
+nonprivileged plan interpretation and application prohibition are unchanged.
+Hidden fields remain unavailable. Only successful sanitized JSON
 receipts are admitted; command logs, state and credentials are not uploaded.
+
+Legacy GitLab planning retains its exact anonymous default and version-1 receipt.
+Missing native tokens, authorization refusals or exhausted service quotas fail
+the selected mode; neither mode silently switches credentials. The native
+collector embeds a schema-2 contract that binds its expected authentication and
+rejects cross-mode proof. Historical schema-1 contracts retain anonymous meaning.
+Immutable public source API reads use the same native read-only token when that
+contract selects it. No token follows a redirect or reaches the separate public
+codeload storage origin. Existing request, elapsed-time and byte limits remain.
 
 The `iac / governance` job runs after all prerequisites, including when they fail
 or are cancelled. It independently reads native jobs, checks and original receipt

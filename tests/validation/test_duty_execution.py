@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 from scripts.inventory.repositories import ROOT
 from scripts.validation.github import duties
-from scripts.validation.github.contracts import DUTIES,COMMANDS
+from scripts.validation.github.contracts import DUTIES,COMMANDS,PUBLIC_READ_AUTHENTICATION
 from tests.validation.fixtures import checkout
 
 
@@ -28,10 +28,13 @@ class DutyExecutionTests(unittest.TestCase):
     def execute(self,argv,**keywords):
         self.calls.append((argv,keywords['env']));self.assertFalse(any(value=='forbidden' for value in keywords['env'].values()))
         keywords['stdout'].write(b'controlled command\n');return SimpleNamespace(returncode=self.code)
-    def plan(self,native,environment,*,execute,runtime):
+    def plan(self,native,environment,*,execute,runtime,native_token):
+        self.assertEqual(native_token,self.environment['BIJUX_NATIVE_READ_TOKEN'])
         execute(COMMANDS['plan'][0],env=environment)
         scope=['project-'+str(i) for i in range(12)]
-        return dict(github_authentication='anonymous',scope=scope,public_reads={'failures':0},application_ready=False,remote_writes=False,
+        return dict(github_authentication=PUBLIC_READ_AUTHENTICATION,scope=scope,
+            public_reads={'version':2,'authentication':PUBLIC_READ_AUTHENTICATION,'failures':0,'remote_writes':False},
+            application_ready=False,remote_writes=False,
             plan=dict(status='planned',privileged=False,remote_writes=False,commit=self.sha,input_digests=self.inputs,
             authority_roles=dict(github_development=scope,gitlab_development=['bijux-iac','bijux-std'])))
     def invoke(self,duty):

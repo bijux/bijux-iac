@@ -9,7 +9,7 @@ import re
 from scripts.io.json import strict_json
 from scripts.standards.source import commit_id, ordinary, require
 from scripts.validation.github import evidence, identity
-from scripts.validation.github.contracts import GOVERNANCE, OWNERS, SIGNER, SOURCE
+from scripts.validation.github.contracts import GOVERNANCE, OWNERS, SIGNER, SOURCE, PUBLIC_READ_AUTHENTICATION
 
 OUTPUT = Path('artifacts/native-infrastructure/origin')
 
@@ -24,8 +24,12 @@ def embedded():
 def contract(config):
     keys={'schema','standard','events','owners','source','signer','plan_scope','terraform',
           'runtime_contract','required_contexts'}
+    if isinstance(config,dict) and type(config.get('schema')) is int and config['schema']==2:
+        keys.add('public_read_authentication')
+        require(config.get('public_read_authentication')==PUBLIC_READ_AUTHENTICATION,
+                'Embedded public read authentication differs')
     require(isinstance(config,dict) and set(config)==keys and type(config['schema']) is int
-        and config['schema']==1 and config['owners']==OWNERS and config['source']==SOURCE
+        and config['schema'] in {1,2} and config['owners']==OWNERS and config['source']==SOURCE
         and config['signer']==SIGNER and config['events']==['pull_request','workflow_dispatch'],
         'Embedded infrastructure source and owner contract differs')
     commit_id(config['standard'])

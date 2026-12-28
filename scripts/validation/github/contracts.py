@@ -14,6 +14,7 @@ COMMANDS={'contracts':[['make','contract-tests']], 'terraform-format':[['make','
           'plan':[['python3','-B','-m','scripts.execution.application','plan']]}
 GOVERNANCE = 'iac / governance'
 SIGNER = 'iac / origin / execution origin'
+PUBLIC_READ_AUTHENTICATION = 'native-job-token-public-read'
 OWNERS = {name:{'frontend':False,'timeout_seconds':1200} for name in [*DUTIES.values(),GOVERNANCE]}
 
 

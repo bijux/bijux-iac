@@ -5,6 +5,7 @@ from scripts.io.json import strict_json
 from scripts.standards.source import require
 from scripts.validation.github.collector import contract
 from scripts.validation.github.contracts import OWNERS,SIGNER,SOURCE
+from scripts.validation.github.receipts import validate_plan
 
 
 def completed(body,native,verified_origin,config,*,population):
@@ -25,6 +26,9 @@ def completed(body,native,verified_origin,config,*,population):
         and value.get('runtime_contract')==config['runtime_contract']
         and value.get('native',{}).get('standard')==config['standard'],
         'Authenticated executed checkout or reviewed runtime contract differs')
+    validate_plan({'plan':value.get('plan_summary'),'input_digests':value.get('input_digests')},
+        value['native'],plan_scope=config['plan_scope'],
+        authentication=config.get('public_read_authentication','anonymous'))
     execution=verified_origin.get('execution',{});run=native['run']
     require(execution.get('run_id')==value.get('native_run_id')==run.get('id')
         and execution.get('attempt')==value.get('native_attempt')==run.get('run_attempt')
