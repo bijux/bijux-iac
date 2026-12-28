@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import os
 from pathlib import Path
 import re
 
 from scripts.governance.transition import recovery_custody,requests
 from scripts.governance.transition.custody import IntentStore,encoded
 from scripts.governance.transition.decisions import DecisionLedger
-from scripts.governance.transition.execution import repository_lock
+from scripts.governance.transition.execution import CURRENT_CUSTODY,repository_lock
 from scripts.governance.transition.github.admission import require
 from scripts.governance.transition.journal import RequestStore,private_read
 from scripts.inventory.repositories import ROOT
@@ -53,25 +54,34 @@ def inspect(operator_root,request_sha256,repository,*,operator):
             'Uncertain operator custody must remain outside candidate checkout')
     with IntentStore(root),IntentStore(root/'intents') as store,DecisionLedger(root/'decisions') as ledger:
         with repository_lock(store,repository) as key:
-            marker=private_read(store,key+'.unresolved.json');marked=strict_json(marker)
-            require(isinstance(marked,dict)
-                    and set(marked)=={'state','descriptor','request_sha256'}
-                    and marked['state']=='unresolved' and marked['request_sha256']==request_sha256
-                    and encoded(marked)==marker,'Unresolved repository marker differs')
-            old,prior=recovery_custody.admitted_request(store,ledger,request_sha256,repository,
-                                                       operator=operator)
-            journal=RequestStore(store,old,now=old['issued_at'])
-            rows,completed,operation=pending(journal)
-            require(marked['descriptor']==operation,'Unresolved marker belongs to another operation')
-            intent=private_read(store,journal.descriptor(operation)['sha256']+'.intent.json')
-            require(private_read(store,key+'.unresolved.json')==marker
-                    and journal.observations()==rows,'Uncertain custody changed during inspection')
-            journal.require_intent(operation)
-            value={'schema':1,'kind':'unresolved-operation-custody','repository':repository,
-                   'request':old,'prior_decision':prior,'operation':operation,
-                   'completed_prefix':completed,'observations':rows,
-                   'marker_sha256':hashlib.sha256(marker).hexdigest(),
-                   'intent_sha256':hashlib.sha256(intent).hexdigest(),
-                   'status':'unresolved','retry_allowed':False,'application_ready':False,
-                   'claim':'historical custody only; no observed effect or renewed consent'}
-            return {**value,'sha256':requests.digest(value)}
+            return capture(store,ledger,request_sha256,repository,operator=operator,key=key)
+
+
+def capture(store,ledger,request_sha256,repository,*,operator,key):
+    """Keep inspection inside the caller's continuously held repository lock."""
+    context=CURRENT_CUSTODY.get();directory=os.fstat(store.directory)
+    require(isinstance(context,dict) and context.get('repository')==repository
+            and context.get('directory')==(directory.st_dev,directory.st_ino)
+            and key==hashlib.sha256(repository.encode()).hexdigest(),
+            'Actual process-held repository custody is required')
+    marker=private_read(store,key+'.unresolved.json');marked=strict_json(marker)
+    require(isinstance(marked,dict)
+            and set(marked)=={'state','descriptor','request_sha256'}
+            and marked['state']=='unresolved' and marked['request_sha256']==request_sha256
+            and encoded(marked)==marker,'Unresolved repository marker differs')
+    old,prior=recovery_custody.admitted_request(store,ledger,request_sha256,repository,operator=operator)
+    journal=RequestStore(store,old,now=old['issued_at'])
+    rows,completed,operation=pending(journal)
+    require(marked['descriptor']==operation,'Unresolved marker belongs to another operation')
+    intent=private_read(store,journal.descriptor(operation)['sha256']+'.intent.json')
+    require(private_read(store,key+'.unresolved.json')==marker
+            and journal.observations()==rows,'Uncertain custody changed during inspection')
+    journal.require_intent(operation)
+    value={'schema':1,'kind':'unresolved-operation-custody','repository':repository,
+           'request':old,'prior_decision':prior,'operation':operation,
+           'completed_prefix':completed,'observations':rows,
+           'marker_sha256':hashlib.sha256(marker).hexdigest(),
+           'intent_sha256':hashlib.sha256(intent).hexdigest(),
+           'status':'unresolved','retry_allowed':False,'application_ready':False,
+           'claim':'historical custody only; no observed effect or renewed consent'}
+    return {**value,'sha256':requests.digest(value)}

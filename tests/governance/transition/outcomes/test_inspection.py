@@ -4,7 +4,8 @@ import hashlib
 import unittest
 from unittest.mock import patch
 
-from scripts.governance.transition import dispositions,requests
+from scripts.governance.transition import requests
+from scripts.governance.transition.outcomes import inspection as dispositions
 from scripts.governance.transition.custody import encoded
 from scripts.governance.transition.execution import repository_lock
 from scripts.governance.transition.journal import RequestStore
@@ -82,6 +83,18 @@ class UnresolvedInspectionTests(unittest.TestCase):
         self.interrupt()
         with repository_lock(self.fixture.store,'bijux/bijux-iac'):
             with self.assertRaisesRegex(ValueError,'Another operator'):self.inspect()
+
+    def test_shared_inspection_cannot_borrow_a_missing_or_mismatched_process_lock(self):
+        self.interrupt();sha=self.fixture.request['sha256']
+        def capture(key):
+            return dispositions.capture(self.fixture.store,self.host_ledger,sha,'bijux/bijux-iac',
+                operator=self.fixture.current['operator'],key=key)
+        self.host_ledger=self.history.ledger
+        key=hashlib.sha256(b'bijux/bijux-iac').hexdigest()
+        with self.assertRaisesRegex(ValueError,'process-held'):capture(key)
+        with repository_lock(self.fixture.store,'bijux/bijux-iac'):
+            with self.assertRaisesRegex(ValueError,'process-held'):capture('0'*64)
+            self.assertEqual(capture(key)['status'],'unresolved')
 
     def test_a_fictional_success_after_unknown_is_not_reconciled(self):
         self.interrupt()

@@ -3,7 +3,8 @@ import copy
 import unittest
 from unittest.mock import patch
 
-from scripts.governance.transition import dispositions,requests
+from scripts.governance.transition import requests
+from scripts.governance.transition.outcomes import inspection as dispositions
 from scripts.governance.transition.github import native_creation,native_policy
 from tests.governance.transition import test_rehearsal as isolated
 from tests.governance.transition import test_recovery_custody as foundations
