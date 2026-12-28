@@ -1,8 +1,6 @@
 """Read positively retained historical custody without reusing expired consent."""
 from __future__ import annotations
 import copy
-import hashlib
-import os
 from pathlib import Path
 import re
 
@@ -41,12 +39,6 @@ def observe(operator_root,request_sha256,repository,*,operator):
                 'Actual historical external decision chronology required')
         prior=ledger.verify(old,operator=operator,now=decision['recorded_at'])
         require(prior==value['decision'],'Historical decision or its provenance changed')
-        key=hashlib.sha256(repository.encode()).hexdigest()+'.unresolved.json'
-        try:descriptor=os.open(key,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=store.directory)
-        except FileNotFoundError:pass
-        else:
-            os.close(descriptor)
-            raise ValueError('Unresolved repository disposition requires external reconciliation')
         journal=RequestStore(store,old,now=old['issued_at']);completed=journal.completed()
         name=repository.removeprefix('bijux/')
         require(name in RULESETS,'Only declared foundation recovery custody is admitted')
@@ -56,15 +48,19 @@ def observe(operator_root,request_sha256,repository,*,operator):
         require({row['type'] for row in original[0]['rules']}=={'pull_request','required_status_checks','update'}
                 and any(row['descriptor']['operation']=='freeze-admission' for row in completed),
                 'Historical request does not retain an observed legacy freeze')
-        environments={};native=None
+        runtime={};native=None
         for row in completed:
             descriptor=row['descriptor'];operation=descriptor['operation']
-            if operation=='fence-ci-runtime':environments[str(descriptor['project_id'])]=copy.deepcopy(descriptor['retained'])
+            if operation=='fence-ci-runtime':
+                runtime[str(descriptor['project_id'])]={'retained_environments':copy.deepcopy(descriptor['retained']),
+                                                       'drained_queue':copy.deepcopy(descriptor['queue'])}
             elif operation=='install-native-policy':native=copy.deepcopy(row['after'])
             elif operation=='remove-prospective-native-policy':native=None
-        require(environments,'Observed retained pre-disable environment custody is unavailable')
+        require(runtime,'Observed retained pre-disable environment custody is unavailable')
         result={'schema':1,'repository':repository,'source_request_sha256':request_sha256,
-                'retained_admission':copy.deepcopy(original[0]),'environments':environments,'native_policy':native,
+                'source_revisions':copy.deepcopy(old['sources']),
+                'retained_admission':copy.deepcopy(original[0]),'retained_gitlab':copy.deepcopy(old['before']['gitlab']),
+                'runtime_custody':runtime,'native_policy':native,
                 'completed_operations_sha256':requests.digest(completed),'prior_decision':prior,
                 'claim':'historical provider custody; not current state or renewed consent',
                 'application_ready':False,'writer_grants':False}

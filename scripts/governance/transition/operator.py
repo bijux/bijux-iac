@@ -51,7 +51,9 @@ def main(argv=None):
                 observe=lambda:preflight.observe(Census(broker),request['repository']['name'],
                     validation_source='validation_source' in request['before']
                         and request['before']['validation_source'].get('status')!='not-required-for-execution-disable',
-                    execution_disable_only=request['before'].get('validation_source',{}).get('status')=='not-required-for-execution-disable'),
+                    execution_disable_only=request['before'].get('validation_source',{}).get('status')=='not-required-for-execution-disable',
+                    operator_root=args.operator_root if 'retained_custody' in request['before'] else None,
+                    retained_request=request['before'].get('retained_custody',{}).get('source_request_sha256')),
                 runner=cli.runner,standard=standard,project_id=args.project_id,workflow_id=args.workflow_id,
                 observe_runtime=lambda identifier:runtime.observe(Census(broker),identifier),
                 observe_workflows=lambda repository:Census(broker).pages('github',

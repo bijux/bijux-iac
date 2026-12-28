@@ -80,6 +80,8 @@ def main(argv=None):
     parser.add_argument('--scope',required=True,choices=['foundation-qualification','foundation-transition','isolated-rehearsal'])
     parser.add_argument('--operation',action='append',required=True,choices=sorted(requests.OPERATIONS))
     parser.add_argument('--lifetime',type=int,default=3600)
+    parser.add_argument('--operator-root',type=Path)
+    parser.add_argument('--retained-request',help='original observed request digest; historical facts only')
     args=parser.parse_args(argv)
     try:
         selected_runner=runner()
@@ -92,7 +94,8 @@ def main(argv=None):
         census=Census(broker)
         staging=set(args.operation)&{'restrict-validation-permissions','enable-validation-workflow','enable-read-only-validation'}
         observed=preflight.observe(census,args.repository,validation_source=bool(staging),
-            execution_disable_only=not staging and 'disable-validation-execution' in args.operation)
+            execution_disable_only=not staging and 'disable-validation-execution' in args.operation,
+            operator_root=args.operator_root,retained_request=args.retained_request)
         try:
             packet=prepare(observed,selected_runner=selected_runner,standard=standard,
                            scope=args.scope,operations=args.operation,now=int(time.time()),lifetime=args.lifetime)

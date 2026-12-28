@@ -28,6 +28,36 @@ def owned_rules(snapshot):
             one(snapshot['github']['rulesets'],history))
 
 
+def retained_admission(request):
+    historical=request['before'].get('retained_custody')
+    if historical is None:return owned_rules(request['before'])[0]
+    return historical['retained_admission']
+
+
+def retained_gitlab(request):
+    historical=request['before'].get('retained_custody')
+    return request['before']['gitlab'] if historical is None else historical['retained_gitlab']
+
+
+def retained_runtime(request,project_id):
+    key=str(project_id);original=request['before']['gitlab'][key]
+    if original['project']['builds_access_level']!='disabled':
+        return (runtime.retain_environments(project_id,original['project'],original['environments']),
+                {'pipelines':original['pipelines'],'schedules':original['schedules']})
+    historical=request['before'].get('retained_custody',{}).get('runtime_custody',{}).get(key)
+    admission.require(isinstance(historical,dict) and set(historical)=={'retained_environments','drained_queue'},
+                      'Observed historical pre-disable custody is required; hidden environments are unavailable')
+    return historical['retained_environments'],historical['drained_queue']
+
+
+def require_legacy_history(request,current):
+    historical=request['before'].get('retained_custody')
+    repository=request['repository']['name']
+    original=request['sources'] if historical is None else historical['source_revisions']
+    admission.require(current['sources'][repository]['github']==original[repository]['github'],
+                      'GitHub history advanced; freeze native custody and preserve the new commit')
+
+
 def is_frozen(snapshot):
     selected,history=owned_rules(snapshot)
     admission.image(selected,snapshot['repository']);admission.image(history,snapshot['repository'])
@@ -163,7 +193,7 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
             and current['github']['actions'].get('enabled') is False,
             'Prospective native policy requires the surviving update and execution fences')
         require_gitlab_fenced(request,current,runtime_closed=True)
-        original,_=owned_rules(request['before'])
+        original=retained_admission(request)
         native=None
         if operation=='remove-prospective-native-policy':
             rows=[row for row in current['github']['rulesets'] if row.get('name')==native_policy.NAME]
@@ -183,11 +213,12 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
     admission.require(workflow_id is None,'This operation cannot select a workflow')
     if operation in {'freeze-admission','restore-admission'}:
         admission.require(project_id is None,'GitHub admission cannot alias a GitLab project')
-        original,_=owned_rules(request['before'])
+        original=retained_admission(request)
         if operation=='restore-admission':
+            require_legacy_history(request,current)
             admission.require(current['github']['actions'].get('enabled') is False,
                               'Legacy writer recovery requires GitHub execution disabled')
-            for key,retained in request['before']['gitlab'].items():
+            for key,retained in retained_gitlab(request).items():
                 admission.require(current['gitlab'][key]==retained,
                                   'Legacy admission recovery requires exact GitLab custody restored')
         return admission.plan(repository,request['repository']['id'],selected,history,
@@ -196,10 +227,11 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
     admission.require(type(project_id) is int and project_id in custody.PROJECTS
             and custody.PROJECTS[project_id]['repository']==repository,
             'GitLab operation belongs to another foundation')
-    project=current['gitlab'][str(project_id)];original=request['before']['gitlab'][str(project_id)]
+    project=current['gitlab'][str(project_id)];original=retained_gitlab(request)[str(project_id)]
     spec=custody.PROJECTS[project_id]
     if operation in {'freeze-gitlab-writers','restore-gitlab-writers'}:
         recovering=operation=='restore-gitlab-writers'
+        if recovering:require_legacy_history(request,current)
         admission.require(not recovering or current['github']['actions'].get('enabled') is False,
                           'GitLab writer recovery requires GitHub execution disabled')
         branch=one(project['branches'],'main',key='name')
@@ -212,11 +244,11 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
                       'Operation requires its separately qualified owning factory')
     require_gitlab_fenced(request,current)
     if operation=='restore-ci-runtime':
+        require_legacy_history(request,current)
         admission.require(current['github']['actions'].get('enabled') is False,
                           'Runtime recovery requires GitHub execution disabled')
-        return runtime.plan(project_id,project['project'],
-            restore=runtime.retain_environments(project_id,original['project'],original['environments']),
-            restored_queue={'pipelines':original['pipelines'],'schedules':original['schedules']})
+        retained,queue=retained_runtime(request,project_id)
+        return runtime.plan(project_id,project['project'],restore=retained,restored_queue=queue)
     return runtime.plan(project_id,project['project'],environments=project.get('environments'),
                         queue={'pipelines':project.get('pipelines'),'schedules':project.get('schedules')})
 
@@ -228,9 +260,7 @@ def require_gitlab_fenced(request,current,*,runtime_closed=False):
         custody.branch_image(branch,declared,0)
         if declared['kind']=='personal':custody.key_image(one(value['deploy_keys'],declared['key']),declared,False)
         if runtime_closed:
-            original=request['before']['gitlab'][key]
-            retained=(runtime.retain_environments(int(key),original['project'],original['environments'])
-                      if declared['kind']=='canonical' else None)
+            retained=retained_runtime(request,int(key))[0] if declared['kind']=='canonical' else None
             runtime.closed_custody(int(key),value['project'],retained=retained)
 
 

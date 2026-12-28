@@ -130,7 +130,8 @@ def capture(census, repository):
             'application_ready':False,'claim':'read-only before-image; no operator decision'}
 
 
-def observe(census,repository,*,validation_source=False,execution_disable_only=False):
+def observe(census,repository,*,validation_source=False,execution_disable_only=False,
+            operator_root=None,retained_request=None):
     value=census.stable(lambda reader:capture(reader,repository))
     if validation_source:
         from scripts.governance.transition.github.validation_source import observe as source
@@ -140,4 +141,9 @@ def observe(census,repository,*,validation_source=False,execution_disable_only=F
             'Source or governed custody changed during workflow inspection')
     elif execution_disable_only:
         value['validation_source']={'status':'not-required-for-execution-disable'}
+    require((operator_root is None)==(retained_request is None),
+            'Historical custody requires its explicit operator root and original request digest')
+    if retained_request is not None:
+        from scripts.governance.transition.recovery_custody import observe as historical
+        value['retained_custody']=historical(operator_root,retained_request,repository,operator=value['operator'])
     return value
