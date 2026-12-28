@@ -3,6 +3,14 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#96](https://github.com/bijux/bijux-iac/pull/96) — source-bound GitHub authority handover
+
+- Require separate authentic user decisions for private production proof policies and exact retained-ID authority activation, preserving native PR parameters, independent history and later GitHub commits.
+- Reconcile supported uncertain native-creation effects through fresh observations and append-only custody without replaying POST or rewriting the original unknown outcome.
+- Bound proof, parser and maintained-verifier execution together with complete current PR/manual populations, review evidence and final source/role checks; keep proof transport read-only inside guarded settings callbacks.
+- Make standalone settings commands read-only, derive family capability facts from their sole inventory source and validate prospective native foundation ownership with both GitLab histories nonexecuting and synchronization off.
+- Preserve current live authority and all three existing signer closures. Actual protected handover, retirement, user decisions and operational acceptance remain pending their separate receipts.
+
 ### [#93](https://github.com/bijux/bijux-iac/pull/93) — protected authority rehearsal custody
 
 - Prepare expiring source-bound review packets and require authentic external user decisions, fresh complete source/role observations, repository exclusion and durable nonreplayable intent for protective settings operations.
