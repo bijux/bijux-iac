@@ -19,9 +19,11 @@ import hashlib
 CONSUMER_MODULES = ('__init__.py',)
 API_MODULES = ('__init__.py', 'contracts.py')
 RESOURCE_FILES = ('trust/root.jsonl',)
+EXTERNAL_FILES = ('bijux-gh/scripts/archive_release/tool.py', 'bijux-gh/scripts/archive_release/oras.lock.json')
 def load_api(shared_root, *, expected_source_files):
     files = ['bijux-checks/consumer/' + name for name in CONSUMER_MODULES]
     files += ['bijux-gh/scripts/foundation_image/' + name for name in (*API_MODULES, 'source.py', *RESOURCE_FILES)]
+    files += list(EXTERNAL_FILES)
     captured = {name: (Path(shared_root) / name).read_bytes() for name in files}
     observed = {name: hashlib.sha256(body).hexdigest() for name, body in captured.items()}
     if observed != expected_source_files:
@@ -45,6 +47,8 @@ class ImageSourceTests(unittest.TestCase):
             'bijux-gh/scripts/foundation_image/__init__.py': '',
             'bijux-gh/scripts/foundation_image/contracts.py': 'VALUE = "verified"\n',
             'bijux-gh/scripts/foundation_image/trust/root.jsonl': '{"kind":"represented public root"}\n',
+            'bijux-gh/scripts/archive_release/tool.py': '# represented approved registry tool\n',
+            'bijux-gh/scripts/archive_release/oras.lock.json': '{"kind":"represented approved registry lock"}\n',
             images.LOADER: LOADER,
         }.items():
             path = self.standard / 'shared' / relative;path.parent.mkdir(parents=True, exist_ok=True);path.write_text(body)
@@ -79,6 +83,8 @@ class ImageSourceTests(unittest.TestCase):
         self.assertEqual(checkout, self.standard)
         self.assertEqual(api.contracts.value, 'verified')
         self.assertIn('bijux-gh/scripts/foundation_image/trust/root.jsonl', api.source_files)
+        self.assertIn('bijux-gh/scripts/archive_release/tool.py', api.source_files)
+        self.assertIn('bijux-gh/scripts/archive_release/oras.lock.json', api.source_files)
         self.assertEqual(sys.path, before)
 
     def test_supplied_official_checkout_is_reused_without_another_clone(self):
