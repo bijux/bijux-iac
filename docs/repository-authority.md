@@ -6,6 +6,21 @@ workflow execution and publication capabilities must match the exact accepted
 Bijux Std manifest. A local checkout or an unaccepted standards candidate cannot
 satisfy that dependency.
 
+Capability class, stack and documentation/package delivery facts are edited only
+in `inventory/repositories.json`. The compatible `FAMILY_REPOSITORIES` view
+derives its tuple values lazily from that inventory. Its ordered membership is
+independently fixed in source, and numeric provider identities remain separately
+approved in the authority validator. Editing delivery facts cannot admit an
+unknown repository or replace an immutable identity. Importing the shared root
+path and membership needs no inventory file, preserving checkout-free producer
+source packets. A delivery declaration is not live publication evidence.
+
+Every current row retains `settings: {}`. Per-repository settings overrides are
+unsupported because the complete family policy owns all setting values through
+`repository_settings_defaults`; equal and different overrides both refuse with
+that explicit policy reason. Canonical inventory roundtrips preserve the
+effective settings for all fourteen members.
+
 `inventory/repository-authority.json` records source ownership independently.
 Std and IaC have canonical GitLab development authority; the other twelve
 repositories retain GitHub development authority. The two hubs retain their
@@ -43,7 +58,8 @@ that projection. Each plan rebuilds artifact-owned local Terraform state from
 fresh discovery, so removing the two mirror addresses does not plan destruction
 of their existing protections. No historical shared state is adopted.
 
-Direct legacy settings and ruleset writers refuse std/iac. Saved Terraform plans
+Standalone repository settings writes are unsupported for every member; legacy
+ruleset writers also refuse std/iac. Saved Terraform plans
 also refuse their resource addresses or repository values, even if a caller
 supplies a permissive address allowlist. Privileged historical GitHub entrypoints
 remain blocked for GitLab-owned std/iac regardless of future publication status.

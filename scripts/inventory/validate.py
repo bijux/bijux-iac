@@ -13,7 +13,9 @@ from scripts.inventory.repositories import (
 )
 
 
-ALLOWED_CLASSES = {"foundation", "hubs", "python", "rust", "node"}
+CLASS_STACKS = {"foundation": {"terraform", "make"}, "hubs": {"docs"},
+                "python": {"python"}, "rust": {"rust"}, "node": {"node"}}
+ALLOWED_CLASSES = set(CLASS_STACKS)
 ALLOWED_DELIVERY_STATES = {"not-applicable", "planned", "published"}
 ALLOWED_VISIBILITIES = {"public"}
 REPOSITORY_SETTING_TYPES = {
@@ -63,6 +65,8 @@ def validate_repository_settings(
 ) -> None:
     if not isinstance(settings, dict):
         fail(f"{owner}: repository settings must be an object")
+    if not require_all_keys and settings:
+        fail(f"{owner}: repository settings overrides are unsupported; family defaults own the complete policy")
     unknown_keys = set(settings) - set(REPOSITORY_SETTING_TYPES)
     if unknown_keys:
         fail(f"{owner}: unknown repository settings keys: {sorted(unknown_keys)}")
@@ -149,25 +153,14 @@ def validate_inventory(inventory: object) -> None:
         if name not in FAMILY_REPOSITORIES:
             fail(f"{name}: repository is outside the governed Bijux family")
 
-        expected_class, expected_stack, expected_docs, expected_packages = (
-            FAMILY_REPOSITORIES[name]
-        )
-        if repo_class != expected_class:
-            fail(f"{name}: class must be {expected_class!r}")
-        if stack != expected_stack:
-            fail(f"{name}: stack must be {expected_stack!r}")
+        if not isinstance(repo_class, str) or repo_class not in ALLOWED_CLASSES:
+            fail(f"{name}: class must be one of {sorted(ALLOWED_CLASSES)}")
+        if not isinstance(stack, str) or stack not in CLASS_STACKS[repo_class]:
+            fail(f"{name}: stack must match the declared {repo_class!r} capability class")
 
         delivery = repo.get("delivery")
         validate_delivery(name, delivery)
-        if delivery["documentation"] != expected_docs:
-            fail(f"{name}: documentation delivery must be {expected_docs!r}")
-        if delivery["packages"] != expected_packages:
-            fail(f"{name}: package delivery must be {expected_packages!r}")
-
         validate_repository_settings(name, settings, require_all_keys=False)
-        for key, value in settings.items():
-            if value == repository_settings_defaults[key]:
-                fail(f"{name}: redundant settings override {key}")
         validate_common_settings(name, merged_repository_settings(inventory, repo))
         require_keys(f"{name}: governance", governance, {"branch_protection", "workflow_execution"})
         if not isinstance(governance, dict):

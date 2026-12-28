@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import unittest
-from collections import Counter
 
 from scripts.inventory.repositories import ROOT, FAMILY_REPOSITORIES, load_inventory, merged_repository_settings
 from scripts.terraform.render import render_payload
@@ -18,10 +17,9 @@ class InventoryContractTests(unittest.TestCase):
     def test_inventory_covers_the_complete_bijux_family(self) -> None:
         self.assertEqual(set(self.repositories), set(FAMILY_REPOSITORIES))
         self.assertEqual(len(self.repositories), 14)
-        self.assertEqual(
-            Counter(repository["class"] for repository in self.repositories.values()),
-            {"foundation": 2, "hubs": 2, "rust": 4, "python": 5, "node": 1},
-        )
+        for name, row in self.repositories.items():
+            self.assertEqual(FAMILY_REPOSITORIES[name],
+                             (row['class'], row['stack'], row['delivery']['documentation'], row['delivery']['packages']))
 
     def test_inventory_checks_match_accepted_standards_for_every_repository(self) -> None:
         import json
@@ -105,13 +103,10 @@ class InventoryContractTests(unittest.TestCase):
                     validate_inventory(inventory)
 
 
-    def test_unreleased_products_retain_planned_delivery(self) -> None:
-        planned = {
-            name
-            for name, repository in self.repositories.items()
-            if "planned" in repository["delivery"].values()
-        }
-        self.assertEqual(planned, {"bijux-genomics", "bijux-ro-crate-node", "bijux-ontology"})
+    def test_delivery_is_declared_once_with_closed_state_semantics(self) -> None:
+        for repository in self.repositories.values():
+            self.assertEqual(set(repository['delivery']), {'documentation', 'packages'})
+            self.assertLessEqual(set(repository['delivery'].values()), {'not-applicable', 'planned', 'published'})
 
     def test_merged_branches_are_deleted_for_every_repository(self) -> None:
         for name, repository in self.repositories.items():
