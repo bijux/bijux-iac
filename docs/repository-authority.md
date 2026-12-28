@@ -6,6 +6,21 @@ workflow execution and publication capabilities must match the exact accepted
 Bijux Std manifest. A local checkout or an unaccepted standards candidate cannot
 satisfy that dependency.
 
+Capability class, stack and documentation/package delivery facts are edited only
+in `inventory/repositories.json`. The compatible `FAMILY_REPOSITORIES` view
+derives its tuple values lazily from that inventory. Its ordered membership is
+independently fixed in source, and numeric provider identities remain separately
+approved in the authority validator. Editing delivery facts cannot admit an
+unknown repository or replace an immutable identity. Importing the shared root
+path and membership needs no inventory file, preserving checkout-free producer
+source packets. A delivery declaration is not live publication evidence.
+
+Every current row retains `settings: {}`. Per-repository settings overrides are
+unsupported because the complete family policy owns all setting values through
+`repository_settings_defaults`; equal and different overrides both refuse with
+that explicit policy reason. Canonical inventory roundtrips preserve the
+effective settings for all fourteen members.
+
 `inventory/repository-authority.json` records source ownership independently.
 Std and IaC have canonical GitLab development authority; the other twelve
 repositories retain GitHub development authority. The two hubs retain their
@@ -43,7 +58,8 @@ that projection. Each plan rebuilds artifact-owned local Terraform state from
 fresh discovery, so removing the two mirror addresses does not plan destruction
 of their existing protections. No historical shared state is adopted.
 
-Direct legacy settings and ruleset writers refuse std/iac. Saved Terraform plans
+Standalone repository settings writes are unsupported for every member; legacy
+ruleset writers also refuse std/iac. Saved Terraform plans
 also refuse their resource addresses or repository values, even if a caller
 supplies a permissive address allowlist. Privileged historical GitHub entrypoints
 remain blocked for GitLab-owned std/iac regardless of future publication status.
@@ -196,3 +212,21 @@ and verify both managed checksum contracts. Then run
 only these exact source bindings. Review the resulting inventory change and rerun
 repository contracts. This command preserves desired/observed/activated profiles;
 it cannot combine source refresh with a profile selection or activation.
+
+A later source authority change may declare a foundation's current and target
+identity as its exact GitHub repository only after its transition record has a
+positive `github-owned` activation generation. The source validator then requires
+both exact canonical and personal GitLab identities as nonexecuting historical
+records, with synchronization disabled completely: no publisher, branches or
+tags in `mirror_publication`. This is a source consistency check, not provider
+proof or permission to apply settings. Desired state alone cannot select this
+shape. A post-transfer frozen/read-only state retains GitHub ownership and the
+same historical records; it cannot re-enroll the old writer. The other twelve
+repository roles retain their current independent contracts.
+
+The narrow authority PR must also regenerate `authority-governance.json` with
+both foundation publication flags disabled, update contributor routing and attach
+the actual activation, no-reverse-publication and historical-restoration receipts.
+The current committed inventories remain on the existing route until those
+operations and their source review are complete. No active GitHub-to-GitLab
+synchronization is implied by retained historical identities.

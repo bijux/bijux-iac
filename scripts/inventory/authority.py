@@ -42,7 +42,7 @@ def validate_identity(owner: str, value: object, *, host: str, path: str, identi
         raise ValueError(f'{owner}: authority identity/provider differs from the approved route')
 
 
-def validate_authority(inventory: dict) -> None:
+def validate_authority(inventory: dict, *, transition=None) -> None:
     require_keys('authority inventory',inventory,{'version','repositories'})
     if type(inventory['version']) is not int or inventory['version'] != 1:
         raise ValueError('authority inventory version must be 1')
@@ -61,6 +61,13 @@ def validate_authority(inventory: dict) -> None:
         name = row['name']
         authority = row.get('authority')
         require_keys(name, authority, {'current', 'target', 'status', 'mirrors', 'mirror_publication'})
+        if name in GITLAB_PROJECTS and isinstance(authority['current'],dict) and authority['current'].get('host')=='github.com':
+            from scripts.inventory.foundation_authority import native
+            if transition is None:
+                from scripts.inventory.foundation_transition import transition_view
+                transition=transition_view()
+            native(name,authority,transition)
+            continue
         if name in GITLAB_PROJECTS:
             validate_identity(name + ' current', authority['current'], host='gitlab.com',
                               path='bijux-oss/' + name, identifier=GITLAB_PROJECTS[name], provider='gitlab-ci')

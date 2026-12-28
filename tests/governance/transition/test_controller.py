@@ -179,12 +179,13 @@ class AdmittedControllerTests(unittest.TestCase):
         self.assertEqual(len(list(Path(self.directory.name).glob('*.unresolved.json'))),1)
 
     def test_changed_reviewed_roles_before_final_request_are_not_hidden(self):
-        original=self.observe
-        def changed():
-            if self.observations==2:self.current['github']['collaborators']=[{'id':7,'role_name':'admin'}]
-            return original()
-        self.observe=changed
-        with self.assertRaises(ValueError):self.apply('freeze-admission')
+        original=self.store.claim
+        def changed(value):
+            claimed=original(value)
+            self.current['github']['collaborators']=[{'id':7,'role_name':'admin'}]
+            return claimed
+        with patch.object(self.store,'claim',side_effect=changed):
+            with self.assertRaises(ValueError):self.apply('freeze-admission')
         self.assertEqual(self.broker.writes,[])
 
     def test_recovery_with_github_execution_enabled_or_changed_effective_rule_refuses(self):

@@ -7,6 +7,27 @@ GitHub Actions App 15368 bindings, and the Pollenomics selector from explicit
 removal, missing managed ruleset, unrelated baseline protection drift, or
 repository settings drift.
 
+## Read-only repository settings
+
+`python3 -m scripts.github.settings plan` observes the existing current GitHub
+development projection. The default operation is also `plan`; neither form
+reads or replays an application receipt. `check` returns zero only for matching
+observed settings, one for drift and two for unavailable or invalid evidence.
+Plan retains drift without requesting a mutation. Both commands emit JSON with
+`remote_writes: false`, `application_ready: false` and
+`settings_writes_supported: false`. Reader-hidden fields remain explicitly
+unavailable; they are not treated as absent settings.
+
+This projection currently contains twelve development repositories and excludes
+the two foundation mirror roles. Numeric repository identity and visible-field
+types must match before comparing settings. These observations neither qualify
+prospective authority nor authorize applying settings. There is no standalone
+settings PATCH route: the retained `apply_settings` boundary refuses writes,
+and the reviewed check-only application route continues to refuse settings
+drift. Review arguments cannot enable an unsupported settings writer.
+
+## Ruleset plan and review
+
 The API transport retains each complete ruleset response as a before-image.
 It copies every rule and parameter into the request, including
 `require_extra_approval_for_unattributed_changes`, `required_reviewers`, and

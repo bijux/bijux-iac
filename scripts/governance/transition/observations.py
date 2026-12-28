@@ -7,6 +7,17 @@ import urllib.parse
 from scripts.governance.transition.github.admission import canonical, require
 
 
+def operator_census(broker):
+    """Share the existing invocation deadline without changing census population caps."""
+    from scripts.governance.transition.providers import InvocationBudget
+    budget=getattr(broker,'execute',None)
+    if isinstance(budget,InvocationBudget):
+        reader=Census(broker,seconds=300,clock=budget.clock)
+        reader.deadline=min(reader.deadline,budget.started+budget.seconds)
+        return reader
+    return Census(broker,seconds=300)
+
+
 class Census:
     """Budget read invocations and decoded bytes; never follow a returned URL.
 
