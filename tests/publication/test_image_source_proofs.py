@@ -256,3 +256,38 @@ class SourceProofTests(unittest.TestCase):
             source.admit(self.root, 'bijux-iac', SHA, True, 1, api=api, source_bytes=sources,
                 metadata=lambda name: {}, modules=(), parser=json.loads,
                 trusted_root=self.trust, trusted_root_sha256=self.trust_sha)
+
+    def prepared(self):
+        api, sources = self.fixture('bijux-iac')
+        def verified(*args, **kwargs):
+            self.invocations.append((args, kwargs))
+            return {'stable_subject_sha256': 'f' * 64, 'observation': {'requests': api.calls}}
+        with patch.object(source.infrastructure, 'verify', side_effect=verified), \
+             patch.object(source.common, 'observe', side_effect=verified):
+            value = source.prepare(self.root, 'bijux-iac', SHA, 10, 1, api=api, source_bytes=sources,
+                metadata=lambda name: {}, modules=(), parser=json.loads,
+                trusted_root=self.trust, trusted_root_sha256=self.trust_sha)
+        return value, api
+
+    def test_initial_signature_verification_is_reused_only_with_fresh_complete_native_roles(self):
+        value, api = self.prepared()
+        self.assertEqual(len(self.invocations), 2)
+        summary = value.summary()
+        self.assertEqual(value.fresh(), summary)
+        self.assertEqual(len(self.invocations), 2)
+        self.assertEqual(set(summary['proof_roles']), {'infrastructure', 'common'})
+        self.assertNotIn('observation', summary)
+        self.assertTrue(all(set(row) == {'run_id', 'attempt', 'workflow_id', 'root_path', 'proof_sha256'}
+                            for row in summary['proof_roles'].values()))
+        api.frames[10]['checks'] = {'changed': True}
+        with self.assertRaises(ValueError): value.fresh()
+
+    def test_reused_source_proof_refuses_newer_role_or_changed_trust_and_saved_construction(self):
+        value, api = self.prepared()
+        api.rows[101].append({**api.rows[101][0], 'id': 50, 'run_number': 50, 'conclusion': 'failure'})
+        with self.assertRaises(ValueError): value.fresh()
+        value, api = self.prepared()
+        self.trust.write_bytes(b'changed public roots')
+        with self.assertRaises(ValueError): value.fresh()
+        with self.assertRaisesRegex(ValueError, 'Saved source verdicts'):
+            source.VerifiedSource({}, {}, {}, api=api, trust=self.trust, trust_sha=self.trust_sha, token=object())

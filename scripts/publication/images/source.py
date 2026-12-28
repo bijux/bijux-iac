@@ -29,6 +29,7 @@ ROLES = {
                        '.github/workflows/infrastructure-origin.yml', 'iac / origin / execution origin'),
     'common': (common_contracts.ROOT_PATH, common_contracts.CALLEE_PATH, common_contracts.SIGNER),
 }
+_CAPABILITY = object()
 
 
 def positive(value):
@@ -177,7 +178,7 @@ def common_config(document):
 
 
 def admit(root, name, sha, run_id, attempt, *, api, source_bytes, metadata, modules, parser,
-          trusted_root, trusted_root_sha256):
+          trusted_root, trusted_root_sha256, _capture=None):
     """Verify complete current source roles; success grants no publisher authority."""
     require(name in REPOSITORIES and positive(run_id) and positive(attempt), 'Exact foundation source invocation required')
     commit_id(sha)
@@ -236,7 +237,49 @@ def admit(root, name, sha, run_id, attempt, *, api, source_bytes, metadata, modu
                 'Complete source family changed during independent role verification')
     require(hashlib.sha256(ordinary(trust).read_bytes()).hexdigest() == trusted_root_sha256,
             'Installed trust bytes changed during source verification')
-    return {'status': 'admitted', 'provider': 'github', 'scope': 'source', 'repository': repository,
+    result = {'status': 'admitted', 'provider': 'github', 'scope': 'source', 'repository': repository,
         'commit': sha, 'run_id': run_id, 'attempt': attempt, 'proof_roles': results,
         'observation': {'combined': api.observation(), 'roles': measurements}, 'application_ready': False, 'remote_writes': False,
         'publication_authorization': False}
+    if _capture is not None:
+        require(callable(_capture), 'Only the owning invocation may retain its native source frames')
+        _capture(copy.deepcopy(frames), copy.deepcopy(selected))
+    return result
+
+
+class VerifiedSource:
+    """Reuse immutable verification, while reobserving every mutable native fact."""
+    def __init__(self, result, frames, selected, *, api, trust, trust_sha, token):
+        require(token is _CAPABILITY, 'Saved source verdicts cannot construct live admission')
+        self.result = copy.deepcopy(result); self.frames = frames; self.selected = selected
+        self.api = api; self.trust = trust; self.trust_sha = trust_sha
+        from scripts.publication.images.request import canonical
+        self.value = {key: copy.deepcopy(body) for key, body in result.items() if key not in {'proof_roles', 'observation'}}
+        self.value['proof_roles'] = {role: {'run_id': frames[role]['run']['id'],
+            'attempt': frames[role]['run']['run_attempt'], 'workflow_id': frames[role]['run']['workflow_id'],
+            'root_path': ROLES[role][0], 'proof_sha256': hashlib.sha256(canonical(body)).hexdigest()}
+            for role, body in result['proof_roles'].items()}
+
+    def summary(self):
+        return copy.deepcopy(self.value)
+
+    def fresh(self):
+        repository = self.value['repository']; sha = self.value['commit']
+        current(self.api, repository, sha)
+        for role, (run_id, attempt, identifier, events) in self.selected.items():
+            require(workflow(self.api, ROLES[role][0]) == identifier
+                    and frame(self.api, repository, sha, run_id, attempt, ROLES[role][0], identifier, events) == self.frames[role],
+                    'Current source proof native family or highest role changed before publication')
+        require(hashlib.sha256(ordinary(self.trust).read_bytes()).hexdigest() == self.trust_sha,
+                'Independently installed source trust changed before publication')
+        return self.summary()
+
+
+def prepare(*args, **keywords):
+    """Run maintained verification once, then retain only invocation-local freshness."""
+    captured = {}
+    def collect(frames, selected): captured.update(frames=frames, selected=selected)
+    require('_capture' not in keywords, 'Source frame capture belongs to the owning verification invocation')
+    result = admit(*args, **keywords, _capture=collect)
+    return VerifiedSource(result, captured['frames'], captured['selected'], api=keywords['api'],
+        trust=keywords['trusted_root'], trust_sha=keywords['trusted_root_sha256'], token=_CAPABILITY)
