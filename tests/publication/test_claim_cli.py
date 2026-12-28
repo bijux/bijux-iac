@@ -230,7 +230,7 @@ class ClaimCLIIntegrationTests(unittest.TestCase):
         content = [b'archive', b'']
         response.read = lambda limit: content.pop(0); response.read1 = response.read
         transport = SimpleNamespace(open=lambda *args, **kwargs: nullcontext(response))
-        with patch.object(claims, 'build_opener', return_value=transport):
+        with patch.object(claims.registry_reads, 'build_opener', return_value=transport):
             result = self.invoke(purpose='release-receipt')
         self.assertEqual(result['status'], 'verified')
         self.assertTrue(calls)

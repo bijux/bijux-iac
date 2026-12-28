@@ -12,7 +12,6 @@ import re
 import selectors
 import sys
 import time
-from urllib.request import ProxyHandler, build_opener
 
 from scripts.governance.transition.qualification.process import Processes
 from scripts.governance.transition.providers import InvocationBudget
@@ -21,10 +20,9 @@ from scripts.io.json import strict_json
 from scripts.io.source import source_bytes
 from scripts.publication.credentials import require
 from scripts.publication.github import claim_reads
-from scripts.publication.images import claims as contract_claims, publisher, verification
+from scripts.publication.images import claims as contract_claims, publisher, verification, registry as registry_reads
 from scripts.publication.images.request import ImageRequest, canonical
 from scripts.standards import ci, images
-from scripts.standards.runtime import PublicRedirect
 from scripts.standards.source import clean_checkout, git
 
 _SESSION = object()
@@ -328,44 +326,8 @@ def promotion_readback(api, subject, target_api, publisher_identity, output, bro
             value = broker.execute.seconds - (broker.execute.clock() - broker.execute.started)
             require(value > 0, 'Shared live promotion verification deadline exhausted')
             return value
-        def command(argv, *, cwd, env, timeout, input_bytes=None):
-            # The owning API exports only read/public_pull methods and verifies
-            # approved tool bytes/lock before every call to this transport.
-            result = broker.execute(argv, cwd=cwd, env=env, input=input_bytes,
-                timeout=min(timeout, remaining()), capture_output=True, check=False)
-            require(isinstance(result.stdout, bytes) and isinstance(result.stderr, bytes)
-                    and len(result.stdout) + len(result.stderr) <= 32 * 1024 * 1024,
-                    'Read-only registry command response exceeds its byte bound')
-            return result.stdout, result.stderr, result.returncode
-        def version(argv, **keywords):
-            require(isinstance(argv, list) and len(argv) == 2 and argv[1] == 'version',
-                    'Only the accepted registry executable version may use the qualifier callback')
-            keywords['timeout'] = min(keywords.get('timeout', 15), remaining())
-            return broker.execute(argv, **keywords)
-        def fetch(url, limit):
-            require(url == 'https://github.com/oras-project/oras/releases/download/v1.2.3/oras_1.2.3_linux_amd64.tar.gz'
-                    and type(limit) is int and 0 < limit <= 32 * 1024 * 1024,
-                    'Registry tool acquisition left the fixed approved public release')
-            pieces = []; size = 0
-            with build_opener(ProxyHandler({}), PublicRedirect()).open(url, timeout=min(30, remaining())) as response:
-                require(response.status == 200, 'Approved public registry tool is unavailable')
-                while True:
-                    seconds = remaining()
-                    socket = getattr(getattr(getattr(response, 'fp', None), 'raw', None), '_sock', None)
-                    if socket is not None: socket.settimeout(min(30, seconds))
-                    body = getattr(response, 'read1', response.read)(min(65536, limit + 1 - size))
-                    if not body: break
-                    size += len(body); require(size <= limit, 'Approved registry tool response exceeds its source-owned bound')
-                    pieces.append(body)
-            broker.execute.bytes += size
-            require(broker.execute.bytes <= broker.execute.maximum_bytes,
-                    'Shared claim byte budget exhausted during registry tool acquisition')
-            remaining()
-            return b''.join(pieces)
         if registry is None:
-            executable = api.registry_reader.install_tool(output / 'oras-supply', fetch=fetch)
-            registry = api.registry_reader.open(subject, executable, output / 'registry-private',
-                token=token, actor=ACTOR, run_command=command, execute=version)
+            registry = registry_reads.open_reader(api, subject, broker=broker, output=output, token=token, actor=ACTOR)
         remaining()
         observed = registry.read(output / ('registry-observation-' + str(observations)))
         checked = api.promotion.verify_receipt(retained['value'], request=subject,
