@@ -13,6 +13,7 @@ from scripts.governance.transition.github.admission import require
 from scripts.governance.transition.github import proof_transport
 from scripts.governance.transition.github.native_policy import contract
 from scripts.governance.transition.qualification.parser import Parser
+from scripts.governance.transition.qualification.process import Processes
 from scripts.governance.transition.qualification.policy import Admitted,ROLES
 from scripts.inventory.repositories import ROOT
 from scripts.io.json import strict_json
@@ -92,7 +93,8 @@ class Proofs:
                         for row in role['closure']['nodes'] if row.get('kind')=='action'})
         self.api=proof_transport.Reader(self.repository,broker=broker,native_class=native.NativeAPI,
                                         closure=self.closure,actions=actions)
-        self.source=proof_transport.Sources(self.api);self.parse=Parser(self.policy['parser'])
+        self.source=proof_transport.Sources(self.api);self.processes=Processes(broker)
+        self.parse=Parser(self.policy['parser'],execute=self.processes.parser)
         self.trust=Path(trusted_root).absolute()
         require(self.trust.resolve()==self.trust and self.trust.is_file() and self.trust.stat().st_nlink==1
             and self.trust.stat().st_size<=1024*1024
@@ -240,7 +242,7 @@ class Proofs:
                     require(self.current(mode,name,frame)==(context,ref),'Production source relationship changed')
                     fresh=self.refreshed(frame)
                     return {key:fresh[key] for key in ('run','jobs','checks')}
-                origin=self.modules[1].verify(directory/'subject.json',directory/'attestation.sigstore.json',policy,
+                origin=self.processes.maintained(self.modules[1],directory/'subject.json',directory/'attestation.sigstore.json',policy,
                     run=run,jobs=frame['jobs'],checks=frame['checks'],metadata=self.api.metadata,
                     source_bytes=self.source,trusted_root=self.trust,reobserve=reobserve,parser=self.parse)
                 result=self.complete(name,members['subject.json'],subject,frame,origin,owned,context)

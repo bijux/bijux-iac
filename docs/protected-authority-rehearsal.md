@@ -334,3 +334,13 @@ and, after proof and broker latency, the independently captured complete final
 frame to that same request. A cached intermediate frame cannot replace this final
 binding. This avoids repeating fourteen source/actor API calls at every private
 ledger check while preserving the write-boundary source and role checks.
+
+Proof reads use a dedicated read-only broker with the exact settings broker's
+pins, environment and shared invocation budget. Arming a guarded settings write
+therefore never arms the proof reader. The accepted maintained verification
+function runs unchanged through a supplied subprocess adapter: its exact version
+and attestation commands resolve the pinned absolute `gh`, use the pinned broker
+environment and charge captured bytes and elapsed time to the same budget.
+Structural parser subprocesses also use that budget. Both clamp their timeout to
+the remaining shared deadline. No source-managed verifier is patched, no global
+module is replaced, and a verifier refusal still prevents activation.

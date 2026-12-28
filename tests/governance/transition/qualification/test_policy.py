@@ -26,7 +26,8 @@ class ProductionPolicyTests(unittest.TestCase):
         self.host=fixtures.ExternalDecisionTests();self.host.setUp();self.addCleanup(self.host.doCleanups)
         self.root=self.host.operator;(self.root/'policies').mkdir(mode=0o700)
         self.now=150;self.policy=candidate();payload=copy.deepcopy(self.host.request);payload.pop('sha256')
-        payload.update(before={'production_policy':self.policy},allowed_operations=[policy.OPERATION])
+        payload.update(before={'production_policy':self.policy},allowed_operations=[policy.OPERATION],
+                       standard={'repository':'bijux/bijux-std','revision':self.policy['standard']})
         self.request=requests.seal(payload,now=self.now);self.host.request=self.request
         self.host.record.update(request_sha256=self.request['sha256'])
         self.path=self.root/'policies'/'1223469411.policy.json'

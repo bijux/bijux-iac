@@ -106,7 +106,7 @@ class Admitted:
         now=int(self.clock())
         checked=requests.require_current(request,runner=runner,standard=standard,sources=sources,now=now)
         require(checked['repository']['name']==self.repository
-            and checked['scope']=='foundation-qualification' and checked['allowed_operations']==[OPERATION]
+            and checked['scope']=='foundation-qualification' and checked['standard']['revision']==value['standard'] and checked['allowed_operations']==[OPERATION]
             and checked['before']=={'production_policy':value},
             'Policy bytes are not bound to this exact independent admission request')
         decision=self.ledger.verify(checked,operator=operator,now=now)

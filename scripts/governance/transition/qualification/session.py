@@ -1,6 +1,6 @@
 """Bind proof observation to the same pinned operator transport and actual sources."""
 from scripts.governance.transition import cli,requests
-from scripts.governance.transition.providers import ACTORS,PROJECTS,TARGETS
+from scripts.governance.transition.providers import ACTORS,PROJECTS,TARGETS,Broker
 from scripts.governance.transition.github.admission import require
 from scripts.governance.transition.qualification.policy import Admitted
 from scripts.governance.transition.qualification.verification import Proofs
@@ -46,6 +46,11 @@ def standard():
 
 
 def collect(operator_root,repository,*,ledger,broker,runs,trusted_root,clock):
+    require(broker.write_enabled is False,'Production proof session must begin without settings write authority')
+    # The settings broker enables one guarded mutation before its final callback.
+    # Proof transport never receives that authority, even during the callback;
+    # both instances still share the identical finite invocation budget.
+    readonly=Broker(broker.pins,write_enabled=False,execute=broker.execute,environment=broker.environment)
     admitted=Admitted(operator_root,repository,ledger=ledger,runner=cli.runner,standard=standard,
-        sources=lambda:sources(broker),operator=lambda:actors(broker),clock=clock)
-    return Proofs(admitted,broker=broker,trusted_root=trusted_root,runs=runs).observe()
+        sources=lambda:sources(readonly),operator=lambda:actors(readonly),clock=clock)
+    return Proofs(admitted,broker=readonly,trusted_root=trusted_root,runs=runs).observe()
