@@ -247,6 +247,7 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
         check(prefix + ('.full_name' if role == 'github' else '.path_with_namespace'), identity['path'])
         check(prefix + '.default_branch', 'main')
     staging = row['desired'] in {'frozen', 'github-validation'}
+    native_custody = staging and row['activated']['profile'] == 'github-owned'
     check('github.actions.enabled', row['desired'] in {'github-owned', 'github-validation'})
     for provider in ('canonical', 'personal'):
         check(provider + '.project.builds_access_level', 'disabled')
@@ -255,11 +256,11 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
         check(provider + '.main.allow_force_push', False)
         check(provider + '.main.unprotect_access_levels', [])
         for operation in ('push', 'merge'):
-            dormant_key = legacy['personal_mirror']['deploy_key_id'] if staging and provider == 'personal' and operation == 'push' else None
+            dormant_key = legacy['personal_mirror']['deploy_key_id'] if staging and not native_custody and provider == 'personal' and operation == 'push' else None
             check(provider + '.main.' + operation + '_access_levels',
                   [{'access_level': 40 if dormant_key else 0, 'user_id': None,
                     'group_id': None, 'deploy_key_id': dormant_key}])
-    if staging:
+    if staging and not native_custody:
         check('personal.deploy_key.id', legacy['personal_mirror']['deploy_key_id'])
         check('personal.deploy_key.can_push', False)
     # Protected environments become unreadable once CI is disabled. Preserve
@@ -290,10 +291,36 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
                             'rules': [{'type': 'deletion'}, {'type': 'non_fast_forward'}]}.items():
         check('github.history_guard.' + field, expected)
     if staging:
-        for field, expected in {'id': legacy['github_mirror']['admission_ruleset_id'], 'target': 'branch', 'enforcement': 'active', 'bypass_actors': [],
-                                'conditions': selector, 'rules': [{'type': 'update'}]}.items():
-            check('github.freeze_guard.' + field, expected)
-    else:
+        retained_id = legacy['github_mirror']['admission_ruleset_id']
+        if native_custody:
+            from scripts.governance.transition.github.admission import image, equivalent
+            custody = observed.get('retained_custody')
+            native = custody.get('native_policy') if isinstance(custody, dict) else None
+            retained_id = None
+            if native is None:
+                unavailable.append('retained_custody.native_policy')
+            else:
+                try:
+                    image(native, 'bijux/' + name)
+                    if (native['id'] in {legacy['github_mirror']['admission_ruleset_id'], legacy['github_mirror']['history_ruleset_id']}
+                            or native['bypass_actors'] != [] or len(native['rules']) != 2
+                            or not all(isinstance(value, dict) for value in native['rules'])
+                            or {value.get('type') for value in native['rules']} != {'pull_request', 'required_status_checks'}):
+                        raise ValueError('Retained native custody differs')
+                    retained_id = native['id']
+                    github = observed.get('github')
+                    frozen = github.get('freeze_guard') if isinstance(github, dict) else None
+                    image(frozen, 'bijux/' + name)
+                    if not equivalent(frozen, {**native, 'bypass_actors': [], 'rules': [{'type': 'update'}]}):
+                        raise ValueError('Frozen native policy changed retained identity or fields')
+                except (ValueError, KeyError, TypeError):
+                    differences.append({'field': 'github.freeze_guard', 'expected': 'same positively retained native policy identity',
+                                        'actual': 'invalid or contradictory native freeze custody'})
+        fields = {'target': 'branch', 'enforcement': 'active', 'bypass_actors': [],
+                  'conditions': selector, 'rules': [{'type': 'update'}]}
+        if retained_id is not None: fields['id'] = retained_id
+        for field, expected in fields.items(): check('github.freeze_guard.' + field, expected)
+    if not staging or native_custody:
         github = observed.get('github')
         github = github if isinstance(github, dict) else {}
         pages = github.get('ruleset_pages')
@@ -310,27 +337,28 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
             if legacy['github_mirror']['admission_ruleset_id'] in identifiers:
                 differences.append({'field': 'github.ruleset_pages', 'expected': 'old publisher admission retired',
                                     'actual': 'old publisher admission remains'})
-            for role in ('history_guard', 'main_policy'):
+            for role in ('history_guard', 'freeze_guard' if staging else 'main_policy'):
                 detail = github.get(role)
                 if isinstance(detail, dict) and detail.get('id') not in identifiers:
                     differences.append({'field': 'github.ruleset_pages', 'expected': 'complete detailed policy custody',
                                         'actual': role + ' is absent from census'})
-        main = github.get('main_policy')
-        if not isinstance(main, dict):
-            unavailable.append('github.main_policy')
-        elif any(key not in main for key in ('id', 'source', 'source_type', 'rules', 'bypass_actors', 'conditions', 'enforcement', 'name', 'target')):
-            unavailable.extend('github.main_policy.' + key for key in ('id', 'source', 'source_type', 'rules', 'bypass_actors', 'conditions', 'enforcement', 'name', 'target') if key not in main)
-        else:
-            identifier = main['id']
-            if (type(identifier) is not int or identifier <= 0
-                    or identifier == legacy['github_mirror']['history_ruleset_id']):
-                differences.append({'field': 'github.main_policy.id',
-                                    'expected': 'positive integer distinct from the retained history guard',
-                                    'actual': identifier})
-            check('github.main_policy.source', 'bijux/' + name)
-            check('github.main_policy.source_type', 'Repository')
-            differences.extend({'field': 'github.main_policy', 'expected': 'exact native policy', 'actual': message}
-                               for message in ruleset_mismatches(name, contract['profiles']['github-owned']['required_contexts'], main))
+        if not staging:
+            main = github.get('main_policy')
+            if not isinstance(main, dict):
+                unavailable.append('github.main_policy')
+            elif any(key not in main for key in ('id', 'source', 'source_type', 'rules', 'bypass_actors', 'conditions', 'enforcement', 'name', 'target')):
+                unavailable.extend('github.main_policy.' + key for key in ('id', 'source', 'source_type', 'rules', 'bypass_actors', 'conditions', 'enforcement', 'name', 'target') if key not in main)
+            else:
+                identifier = main['id']
+                if (type(identifier) is not int or identifier <= 0
+                        or identifier == legacy['github_mirror']['history_ruleset_id']):
+                    differences.append({'field': 'github.main_policy.id',
+                                        'expected': 'positive integer distinct from the retained history guard',
+                                        'actual': identifier})
+                check('github.main_policy.source', 'bijux/' + name)
+                check('github.main_policy.source_type', 'Repository')
+                differences.extend({'field': 'github.main_policy', 'expected': 'exact native policy', 'actual': message}
+                                   for message in ruleset_mismatches(name, contract['profiles']['github-owned']['required_contexts'], main))
     if row['desired'] == 'github-validation':
         from scripts.governance.transition.github import validation, events
         github = observed.get('github', {})

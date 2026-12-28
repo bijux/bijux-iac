@@ -164,9 +164,12 @@ requires native Actions check bindings and a complete bounded `github.ruleset_pa
 population proving the old publisher admission is absent. It also requires actual
 nonexecuting GitLab projects, zero ordinary/deploy-key grants, disabled publication,
 and preserved history guards. Frozen readback requires an active update guard with
-no bypass. Frozen and `github-validation` rehearsal states preserve the personal
-mirror's dormant branch grant while the retained key has `can_push: false`; final
-GitHub-owned history separately requires removal of that branch grant. Canonical
+no bypass. Before transfer, frozen and `github-validation` rehearsal states preserve the
+personal mirror's dormant branch grant while the retained key has `can_push: false`.
+After activation, frozen/read-only custody preserves the positively retained native
+policy ID and the already-retired personal branch grant. Its complete census must
+prove the old legacy admission absent; it cannot recreate that ID or grant. Final
+GitHub-owned history separately requires removal of the personal branch grant. Canonical
 protected environments retain their actual pre-disable grant IDs and supported
 roles, together with the reviewed drained queue. Once CI is disabled, their live
 surface is recorded as unavailable, never as an invented zero-role grant.

@@ -140,6 +140,46 @@ class StagedReadbackTests(unittest.TestCase):
             with self.subTest(mutation=mutation):
                 self.assertNotEqual(reconcile('bijux-std', observed, transition=self.source('github-owned'))['status'], 'matched')
 
+    def native_frozen(self, profile='frozen'):
+        observed = self.observed('github-owned'); github = observed['github']
+        github['actions']['enabled'] = False
+        native = github.pop('main_policy')
+        native['name'] = 'bijux native validation'
+        native['rules'] = [row for row in native['rules'] if row['type'] in {'pull_request', 'required_status_checks'}]
+        observed['retained_custody'] = {'native_policy': copy.deepcopy(native)}
+        github['freeze_guard'] = {**copy.deepcopy(native), 'bypass_actors': [], 'rules': [{'type': 'update'}]}
+        if profile == 'github-validation':
+            extra = self.observed(profile)['github']
+            for key in ('actions', 'workflow_permissions', 'validation_source', 'source_revision', 'workflows', 'action_policies'):
+                github[key] = copy.deepcopy(extra[key])
+        document = load_transition(); row = document['repositories'][0]
+        row.update(desired=profile, activated={'profile': 'github-owned', 'generation': 1})
+        return observed, transition_view(document)
+
+    def test_post_native_freeze_preserves_native_identity_and_retired_personal_grant(self):
+        for profile in ('frozen', 'github-validation'):
+            observed, view = self.native_frozen(profile)
+            result = reconcile('bijux-std', observed, transition=view)
+            self.assertEqual(result['status'], 'matched', result)
+            self.assertFalse(result['application_ready'])
+            self.assertFalse(result['remote_writes'])
+            self.assertEqual(observed['personal']['main']['push_access_levels'][0]['access_level'], 0)
+            self.assertNotIn('deploy_key', observed['personal'])
+
+    def test_post_native_freeze_requires_positive_custody_and_complete_retired_legacy_census(self):
+        for mutation in ('missing', 'malformed', 'wrong-id', 'boolean-id', 'bad-rules', 'retired-legacy', 'missing-census', 'resurrected-key'):
+            observed, view = self.native_frozen()
+            if mutation == 'missing': observed.pop('retained_custody')
+            elif mutation == 'malformed': observed['retained_custody'] = []
+            elif mutation == 'bad-rules': observed['retained_custody']['native_policy']['rules'] = ['unexpected', 'shape']
+            elif mutation == 'wrong-id': observed['retained_custody']['native_policy']['id'] = 12346
+            elif mutation == 'boolean-id': observed['retained_custody']['native_policy']['id'] = True
+            elif mutation == 'retired-legacy': observed['github']['ruleset_pages'][0].append({'id': 15229269})
+            elif mutation == 'missing-census': observed['github'].pop('ruleset_pages')
+            else: observed['personal']['main']['push_access_levels'][0].update(access_level=40, deploy_key_id=22049447)
+            with self.subTest(mutation=mutation):
+                self.assertNotEqual(reconcile('bijux-std', observed, transition=view)['status'], 'matched')
+
     def test_freeze_denies_old_app_bypass_and_direct_update_grants(self):
         observed = self.observed('frozen')
         observed['github']['freeze_guard']['bypass_actors'] = [{'actor_id': 5768636, 'actor_type': 'Integration', 'bypass_mode': 'always'}]
