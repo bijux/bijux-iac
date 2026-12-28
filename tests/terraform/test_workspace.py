@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import sys
 from unittest.mock import patch
 
 from scripts.inventory.repositories import ROOT, load_inventory
@@ -103,13 +104,62 @@ class TerraformWorkspaceTests(unittest.TestCase):
 
     def test_anonymous_native_environment_keeps_inert_cli_configuration(self):
         from scripts.execution.gitlab_plan import anonymous_environment
-        environment = anonymous_environment({"PATH": os.environ["PATH"]}, "http://127.0.0.1:1234", self.root / "reader")
+        environment = anonymous_environment({"PATH": os.environ["PATH"]}, "http://127.0.0.1:1234/api/v3", self.root / "reader")
         workspace = prepare_workspace(self.inventory, self.root)
         with patch.dict(os.environ, environment, clear=True):
             admitted = execution_environment(workspace.data_directory)
         self.assertEqual(admitted["TF_CLI_CONFIG_FILE"], os.devnull)
         self.assertEqual(admitted["TF_DATA_DIR"], str(workspace.data_directory))
         self.assertEqual(admitted["TF_VAR_github_token"], "")
+
+    def test_actual_provider_child_receives_only_declared_inputs(self):
+        workspace = prepare_workspace(self.inventory, self.root)
+        binary = self.root / 'bin'
+        binary.mkdir()
+        output = self.root / 'child-environment.json'
+        executable = binary / 'terraform'
+        executable.write_text('#!' + sys.executable + '\nimport os,json,pathlib\n'
+                              + 'pathlib.Path(' + repr(str(output)) + ').write_text(json.dumps(dict(os.environ)))\n')
+        executable.chmod(0o700)
+        for mode in ('authenticated', 'anonymous'):
+            parent = {'PATH': str(binary) + os.pathsep + os.environ['PATH'], 'HOME': str(self.root),
+                      'TF_VAR_github_owner': 'bijux', 'TF_VAR_github_token': 'declared-test-token',
+                      'BIJUX_UNRELATED_SENTINEL': 'private-job-value', 'GH_TOKEN': 'unrelated-gh-token',
+                      'GITHUB_TOKEN': 'unrelated-github-token', 'TF_LOG': 'TRACE',
+                      'TF_IN_AUTOMATION': 'false', 'TF_INPUT': 'true',
+                      'GITHUB_BASE_URL': 'https://unrelated.invalid/'}
+            if mode == 'anonymous':
+                from scripts.execution.gitlab_plan import anonymous_environment
+                parent.update(anonymous_environment(parent, 'http://127.0.0.1:1234/api/v3', self.root / 'reader'))
+            with self.subTest(mode=mode), patch.dict(os.environ, parent, clear=True):
+                run_terraform(workspace, 'version')
+            observed = json.loads(output.read_bytes())
+            for name in ('BIJUX_UNRELATED_SENTINEL', 'GH_TOKEN', 'GITHUB_TOKEN', 'TF_LOG'):
+                self.assertNotIn(name, observed)
+            self.assertEqual(observed['TF_VAR_github_owner'], 'bijux')
+            self.assertEqual(observed['TF_VAR_github_token'], '' if mode == 'anonymous' else 'declared-test-token')
+            self.assertEqual(observed['TF_DATA_DIR'], str(workspace.data_directory))
+            self.assertEqual(observed['TF_CLI_CONFIG_FILE'], os.devnull)
+            self.assertEqual(observed['TF_IN_AUTOMATION'], 'true')
+            self.assertEqual(observed['TF_INPUT'], 'false')
+            if mode == 'anonymous':
+                self.assertEqual(observed['GITHUB_BASE_URL'], 'http://127.0.0.1:1234/api/v3/')
+                self.assertEqual(observed['GITHUB_LEGACY_CLIENT'], 'false')
+            else:
+                self.assertNotIn('GITHUB_BASE_URL', observed)
+
+    def test_anonymous_provider_route_cannot_receive_a_token_or_substitute_gateway(self):
+        from scripts.execution.gitlab_plan import anonymous_environment
+        workspace = prepare_workspace(self.inventory, self.root)
+        base = anonymous_environment({'PATH': os.environ['PATH']}, 'http://127.0.0.1:1234/api/v3', self.root / 'reader')
+        for changes in ({'TF_VAR_github_token': 'must-not-leave'}, {'GITHUB_BASE_URL': 'https://foreign.invalid/'},
+                        {'GITHUB_LEGACY_CLIENT': 'true'}, {'BIJUX_GITHUB_READ_URL': 'http://127.0.0.1:1234/other'},
+                        {'BIJUX_GITHUB_READ_URL': 'https://foreign.invalid/api/v3'}):
+            with self.subTest(changes=changes), patch.dict(os.environ, {**base, **changes}, clear=True), \
+                    patch('scripts.terraform.workspace.subprocess.run') as process:
+                with self.assertRaisesRegex(ValueError, 'loopback gateway'):
+                    run_terraform(workspace, 'plan')
+                process.assert_not_called()
 
     def test_source_extra_inputs_symlinks_and_mismatched_inventory_are_refused(self):
         extra = self.source / "other.auto.tfvars.json"

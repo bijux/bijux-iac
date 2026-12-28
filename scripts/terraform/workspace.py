@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import urllib.parse
 
 from scripts.inventory.repositories import ROOT, unique_keys, validated_inventory
 from scripts.io.source import source_bytes
@@ -43,7 +44,23 @@ def execution_environment(data_directory: Path) -> dict[str, str]:
                   or name in {"TF_WORKSPACE", "TF_REATTACH_PROVIDERS", "TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE"}]
     if unexpected:
         raise ValueError("Terraform execution refuses undeclared input overrides: " + ", ".join(sorted(unexpected)))
-    return {**os.environ, "TF_DATA_DIR": str(data_directory), "TF_CLI_CONFIG_FILE": os.devnull}
+    environment = {name: os.environ[name] for name in
+                   ('PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'SYSTEMROOT')
+                   if name in os.environ}
+    environment.update(TF_DATA_DIR=str(data_directory), TF_CLI_CONFIG_FILE=os.devnull,
+                       TF_IN_AUTOMATION='true', TF_INPUT='false', TF_VAR_github_owner='bijux',
+                       TF_VAR_github_token=os.environ.get('TF_VAR_github_token', ''))
+    gateway = os.environ.get('BIJUX_GITHUB_READ_URL')
+    if gateway:
+        parsed = urllib.parse.urlsplit(gateway)
+        if (parsed.scheme != 'http' or parsed.hostname != '127.0.0.1' or not parsed.port
+                or parsed.username or parsed.password or parsed.path != '/api/v3'
+                or parsed.query or parsed.fragment or environment['TF_VAR_github_token']
+                or os.environ.get('GITHUB_BASE_URL') != gateway + '/'
+                or os.environ.get('GITHUB_LEGACY_CLIENT') != 'false'):
+            raise ValueError('anonymous Terraform requires the explicit credential-free loopback gateway')
+        environment.update(GITHUB_BASE_URL=gateway + '/', GITHUB_LEGACY_CLIENT='false')
+    return environment
 
 
 @dataclass(frozen=True)
