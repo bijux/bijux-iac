@@ -62,6 +62,14 @@ claims can be reconciled independently of evidence retries. This typed value
 does not establish current source, approval, verified image contents or controller
 admission. It neither extends the active manual target map nor enables dispatch.
 
+The image control request model accepts the owning eight fields in one bounded
+JSON value. Its repository, source revision and release tag must agree with the
+separate controller headers. The source-validation run and attempt identify the
+foundation's native validation, independently of the candidate run and attempt
+inside the image request. Product candidate fields and GitLab pipeline selectors
+cannot substitute for either identity. Protected image control admits promotion;
+candidate construction remains a separate read-only producer operation.
+
 The image history reducer requires the provider's complete, physically bound
 receipt census. Retained image bytes are revalidated through the owning contract
 and tied to the independent controller source, tag, candidate and destination.
