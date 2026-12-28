@@ -8,9 +8,9 @@ from scripts.inventory.foundation_authority import OFF
 
 class NativeFoundationAuthorityTests(unittest.TestCase):
     def setUp(self):
-        self.authority=load_authority();self.transition=load_transition();self.transition['generation']=1
+        self.authority=load_authority();self.transition=load_transition()
         for row in self.transition['repositories']:
-            row.update(desired='github-owned',activated={'profile':'github-owned','generation':1})
+            row.update(desired='github-owned',activated={'profile':'github-owned','generation':self.transition['generation']})
         self.view=transition_view(self.transition)
         for row in self.authority['repositories']:
             name=row['name']
@@ -32,7 +32,9 @@ class NativeFoundationAuthorityTests(unittest.TestCase):
         altered=copy.deepcopy(self.transition)
         for row in altered['repositories']:row['activated']={'profile':'gitlab-owned','generation':0}
         with self.assertRaises(ValueError):validate_authority(self.authority,transition=transition_view(altered))
-        with self.assertRaises(ValueError):validate_authority(self.authority)
+        from unittest.mock import patch
+        with patch('scripts.inventory.foundation_transition.load_transition', return_value=altered), self.assertRaises(ValueError):
+            validate_authority(self.authority)
 
     def test_reverse_sync_new_identity_execution_or_missing_history_refuses(self):
         for mutate in [lambda value:value['mirror_publication'].update(enabled=True),

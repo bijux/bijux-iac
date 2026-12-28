@@ -1,22 +1,22 @@
 # bijux-iac
 
-Development, merge requests and CI live at
-[canonical GitLab](https://gitlab.com/bijux-oss/bijux-iac).
-[GitHub](https://github.com/bijux/bijux-iac) and
-[personal GitLab](https://gitlab.com/bijux/bijux-iac) are publication mirrors;
-send contributions to the canonical repository.
+Development, pull requests and CI live on
+[GitHub](https://github.com/bijux/bijux-iac). Send contributions there.
+The [canonical GitLab](https://gitlab.com/bijux-oss/bijux-iac) and
+[personal GitLab](https://gitlab.com/bijux/bijux-iac) repositories retain history;
+their CI, write paths and synchronization are stopped.
 
 `bijux-iac` owns repository governance for the Bijux family. Its capability
 inventory covers fourteen repositories. GitHub development governance renders
-settings and `main` rulesets for twelve; the two canonical GitLab control planes
-have a separate desired mirror policy and read-only reconciliation contract.
+settings and `main` rulesets for twelve through the legacy product projection.
+The two GitHub-owned foundations use their separate native producer and
+protection contracts, preserving independent deletion and non-fast-forward guards.
 
-An optional protected-main bridge delegates accepted mirror delivery to the
-shared native GitLab publisher. Operator readiness, scoped credentials and
-independent destination acknowledgements remain required. See
-[accepted mirror publication](docs/mirror-publication.md) for adoption and
-recorded activation; enabling mirrors never enables historical GitHub governance
-for the two canonical GitLab authorities.
+Foundation mirroring is disabled in both directions. The retained
+[mirror publication](docs/mirror-publication.md) implementation and receipts are
+historical recovery material, not a current delivery route. See
+[repository authority](docs/repository-authority.md) for current ownership and
+the remaining administrative reconciliation boundary.
 
 The repository is intentionally narrow. It owns live administration; it does
 not own product code, package release logic, or the shared files synchronized

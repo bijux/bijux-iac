@@ -1,5 +1,10 @@
 # Accepted mirror publication
 
+This is the retained historical publisher and receipt contract. Both foundation
+synchronization routes and GitLab CI are now disabled. Current delivery uses
+GitHub; restarting this bridge would require a separately reviewed authority
+decision and must not be inferred from its retained source or old receipts.
+
 IaC's `publish / mirrors` job is a downstream pipeline bridge after the
 successful `governance-plan` job. It runs only on the protected default branch
 when the operator has set `BIJUX_MIRROR_PUBLICATION_READY=true`. Merge-request

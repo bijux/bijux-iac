@@ -15,6 +15,10 @@ from scripts.inventory.roles import github_development_inventory, require_github
 class FoundationTransitionTests(unittest.TestCase):
     def setUp(self):
         self.document = load_transition()
+        # Historical staging controls start before either native transfer.
+        for row in self.document['repositories']:
+            row['desired'] = 'gitlab-owned'
+            row['activated'] = {'profile': 'gitlab-owned', 'generation': 0}
         self.inventory = load_inventory()
 
     def stages(self, std, iac):
@@ -78,7 +82,7 @@ class FoundationTransitionTests(unittest.TestCase):
                 document = copy.deepcopy(self.document); mutate(document)
                 with self.assertRaises(ValueError): transition_view(document)
         with self.assertRaisesRegex(ValueError, 'generation'):
-            transition_view(self.document, expected_generation=2)
+            transition_view(self.document, expected_generation=self.document['generation'] + 1)
 
     def test_unavailable_observation_is_not_matched_or_activated(self):
         view = self.stages('github-owned', 'gitlab-owned')
@@ -154,7 +158,7 @@ class FoundationTransitionTests(unittest.TestCase):
         view = transition_view(document)
         with self.assertRaisesRegex(ValueError, 'qualify activation'):
             require_github_development_repository('bijux-std', transition=view)
-        document['repositories'][0]['observed']['generation'] = 2
+        document['repositories'][0]['observed']['generation'] = document['generation'] + 1
         with self.assertRaises(ValueError): transition_view(document)
 
     def test_fresh_physical_workspace_binds_exact_stage_and_refuses_stale_generation(self):

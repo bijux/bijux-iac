@@ -22,8 +22,10 @@ that explicit policy reason. Canonical inventory roundtrips preserve the
 effective settings for all fourteen members.
 
 `inventory/repository-authority.json` records source ownership independently.
-Std and IaC have canonical GitLab development authority; the other twelve
-repositories retain GitHub development authority. The two hubs retain their
+Std and IaC now have GitHub development and integration authority, native
+verification, and synchronization disabled in both directions. Their exact
+canonical and personal GitLab identities remain nonexecuting historical records.
+The other twelve repositories retain GitHub development authority. The two hubs retain their
 existing publication backend and have no mirror routes. Ten other products have
 planned GitLab targets, which do not change their current development authority.
 
@@ -33,11 +35,11 @@ planned GitLab targets, which do not change their current development authority.
 | --- | --- |
 | `current` | Current canonical source identity and execution provider |
 | `target` | Intended canonical host/path, stable ID where verified, and provider |
-| `status` | `preparing` or desired `active` publication for std/iac, `planned` for ten product routes, `retained` for both hubs |
-| `mirrors` | Intended publication destinations with execution disabled |
-| `mirror_publication` | Publication enabled only with desired active control-plane status; approved main, immutable approved tags and protected publisher ownership |
+| `status` | `active` native authority for std/iac, `planned` for ten product routes, `retained` for both hubs |
+| `mirrors` | Nonexecuting GitLab history identities for native foundations; intended publication destinations for other planned routes |
+| `mirror_publication` | Completely disabled for both native foundations; planned product publication remains separate |
 
-Eight routes target `bijux-oss`: std, iac, core, atlas, canon, ontology,
+Six planned product routes target `bijux-oss`: core, atlas, canon, ontology,
 RO-Crate Node and GNSS. Four target `bijux-edu`: pollenomics, genomics,
 proteomics and phylogenetics. The documentation and Masterclass hubs retain
 GitHub, their Actions provider, protections and publication backend.
@@ -62,11 +64,14 @@ Standalone repository settings writes are unsupported for every member; legacy
 ruleset writers also refuse std/iac. Saved Terraform plans
 also refuse their resource addresses or repository values, even if a caller
 supplies a permissive address allowlist. Privileged historical GitHub entrypoints
-remain blocked for GitLab-owned std/iac regardless of future publication status.
-An authority status edit cannot reactivate that path. Hub publication keeps its
+remain blocked for std/iac even after their native GitHub transfer.
+An authority status edit cannot reactivate that legacy path. Hub publication keeps its
 existing independent admission boundary.
 
-`inventory/authority-governance.json` owns the separate desired policy:
+`inventory/authority-governance.json` retains the separate legacy publisher
+contract with `publication_enabled: false` for both foundations. Its historical
+identities and complete before-image parameters remain available for evidence
+and explicitly reviewed recovery; they do not describe an active publisher:
 
 | Surface | Desired contract |
 | --- | --- |
@@ -78,10 +83,11 @@ existing independent admission boundary.
 | Personal GitLab mirror | CI, shared/group runners and Auto DevOps disabled; only the exact declared deploy key may push `main`, no ordinary merge or force push |
 
 The policy binds stable project, repository, ruleset, App and deploy-key IDs.
-It declares `claim: desired` and enables publication for std and IaC as the
-approved target after operator readiness and merge, paired with `status: active`
-and `mirror_publication.enabled: true` in the authority inventory. The exact
-protection profiles remain mandatory and the two inventories must agree.
+It declares `claim: desired`; both legacy publication flags and both source
+synchronization routes are now disabled. The exact retained protection profiles
+remain immutable historical inputs, and the two inventories must agree about
+publication disablement. Native foundation protection comes from the versioned
+foundation contract, rather than replacing these old IDs in recovery records.
 Neither validation nor a matching readback authorizes infrastructure application.
 Plan input receipts bind the capability, authority and desired-policy digests.
 See [accepted mirror publication](mirror-publication.md) for the protected child,
@@ -143,7 +149,15 @@ Std revision and canonical source-owned contract digests. Its generation, exact
 project identities, desired profile, declared observation and declared activation
 are separate fields. A declaration is prospective: even a recorded matching
 observation does not authenticate provider state or grant application authority.
-The committed baseline remains GitLab-owned with observation unavailable.
+The committed generation declares both foundations GitHub-owned after live
+writer-state readback. Std retains native ruleset `30693258` and independent
+history guard `27309240`; IaC retains native ruleset `30692989` and history guard
+`27309246`. Native checks are bound to GitHub Actions App `15368`, with six Std
+contexts and ten IaC contexts. Legacy publisher admission is absent; the retained
+GitLab projects have CI and ordinary merge disabled and personal deploy keys are
+read-only. Complete administrative reconciliation and historical recovery remain
+separate unfinished acceptance, so the declared full observation stays
+`unavailable` rather than claiming an unsupported complete match.
 
 The staged development sets are the existing twelve GitHub repositories, those
 twelve plus Std, and all fourteen after IaC follows Std. Both hubs and every

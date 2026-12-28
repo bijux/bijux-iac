@@ -1,5 +1,10 @@
 # GitLab validation
 
+This document preserves the historical validation contract. Foundation CI and
+synchronization are stopped on GitLab; current contributions and native checks
+run on GitHub as described in [repository authority](repository-authority.md).
+The retained workflow source does not authorize restarting execution.
+
 The canonical validation project is `bijux-oss/bijux-iac` on GitLab.com.
 Its pipeline executes repository contracts, Terraform formatting, readonly
 provider initialization and module validation, the pinned shared standards
