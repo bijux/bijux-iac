@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#106](https://github.com/bijux/bijux-iac/pull/106) — deterministic proof deadline regression
+
+- Start the proof transport fixture at a fixed clock origin so its exact-deadline assertion is independent of floating-point cancellation at ambient monotonic origins.
+- Preserve all timeout and no-extra-invocation assertions, production timing code, hard limits and standards pins; qualify the original failing origin and related proof/budget controls.
+
 ### [#104](https://github.com/bijux/bijux-iac/pull/104) — terminal governance execution evidence
 
 - Persist post-review pre-operation refusals and inventory validation exits while retaining interrupt and uncertain-write semantics.
