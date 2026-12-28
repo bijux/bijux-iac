@@ -126,7 +126,9 @@ def endpoint(provider, method, path):
                 or re.fullmatch(r'actions/workflows/[1-9][0-9]*(?:/runs)?', suffix)
                 or re.fullmatch(r'actions/runs/[1-9][0-9]*(?:/jobs)?', suffix)
                 or re.fullmatch(r'pulls/[1-9][0-9]*', suffix)
-                or re.fullmatch(r'commits/(?:main|[a-f0-9]{40})', suffix))
+                or re.fullmatch(r'commits/(?:main|[a-f0-9]{40})', suffix)
+                or (match[1] in {'bijux/bijux-std-qualification', 'bijux/bijux-iac-qualification'}
+                    and suffix in {'git/ref/heads/authority-rehearsal', 'rules/branches/authority-rehearsal'}))
         write = ((method == 'PUT' and (suffix in {'actions/permissions', 'actions/permissions/workflow'}
                    or re.fullmatch(r'actions/workflows/[1-9][0-9]*/(?:disable|enable)', suffix)
                    or re.fullmatch(r'rulesets/[1-9][0-9]*', suffix)))

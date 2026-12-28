@@ -74,6 +74,21 @@ class OperatorCliTests(unittest.TestCase):
                 broker.read(provider, path)
         self.assertEqual(len(self.calls), 2)
 
+    def test_rehearsal_branch_reads_are_closed_to_the_two_isolated_targets(self):
+        suffixes = ['git/ref/heads/authority-rehearsal', 'rules/branches/authority-rehearsal']
+        for repository in ['bijux/bijux-std-qualification', 'bijux/bijux-iac-qualification']:
+            for suffix in suffixes:
+                transport.endpoint('github', 'GET', 'repos/' + repository + '/' + suffix)
+                with self.assertRaises(ValueError):
+                    transport.endpoint('github', 'POST', 'repos/' + repository + '/' + suffix)
+        for repository in ['bijux/bijux-std', 'bijux/bijux-iac']:
+            for suffix in suffixes:
+                with self.assertRaises(ValueError):
+                    transport.endpoint('github', 'GET', 'repos/' + repository + '/' + suffix)
+        for suffix in ['git/ref/heads/other', 'rules/branches/authority-rehearsal/other']:
+            with self.assertRaises(ValueError):
+                transport.endpoint('github', 'GET', 'repos/bijux/bijux-iac-qualification/' + suffix)
+
     def test_every_mutation_entrypoint_binds_actor_and_structured_stdin(self):
         broker = self.broker(write_enabled=True)
         body = {'rules': [{'type': 'update'}], 'bypass_actors': []}
