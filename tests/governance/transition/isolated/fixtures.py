@@ -10,7 +10,7 @@ class Provider:
     def __init__(self, repository='bijux/bijux-std-qualification'):
         self.repository = repository; self.prefix = 'repos/' + repository
         self.metadata = {'id': contracts.TARGETS[repository], 'full_name': repository,
-                         'owner': {'id': contracts.OWNER}, 'private': False, 'default_branch': 'main'}
+                         'owner': {'id': contracts.OWNER}, 'private': False, 'default_branch': 'main', 'archived': False, 'disabled': False}
         self.main = 'a' * 40; self.head = 'b' * 40
         self.rulesets = [{'id': 7, 'source': repository, 'source_type': 'Repository',
             'name': 'preserved main custody', 'target': 'branch', 'enforcement': 'active',

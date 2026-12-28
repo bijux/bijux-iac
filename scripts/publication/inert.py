@@ -1,4 +1,4 @@
-"""Qualify one inert receiver through the current canonical controller."""
+"""Retain inert-controller history without admitting retired destinations."""
 from __future__ import annotations
 import argparse
 import base64
@@ -21,16 +21,23 @@ WORKFLOW = 'publication-inert.yml'
 AUTHORITY = 'isolated-inert-qualification'
 
 
+class RetiredQualification(ValueError):
+    """The retained descriptor no longer admits a controller execution."""
+
+
 def policy(root):
     value = strict_json(native.ordinary(Path(root) / 'inventory/publication-qualification.json').read_bytes())
     native.require(isinstance(value, dict) and set(value) == {'schema', 'admission', 'repository', 'repository_id', 'owner_id', 'commit', 'workflow_sha256'}
-        and type(value['schema']) is int and value['schema'] == 1 and value['admission'] == AUTHORITY
+        and type(value['schema']) is int and value['schema'] == 1 and isinstance(value['admission'], str)
+        and value['admission'] in {AUTHORITY, 'retired'}
         and value['repository'] == 'bijux/bijux-std-qualification' and type(value['repository_id']) is int
         and value['repository_id'] == 1513781568 and type(value['owner_id']) is int and value['owner_id'] == 222414480,
         'Reviewed isolated qualification policy is unavailable')
     native.commit_id(value['commit'])
     body = native.ordinary(Path(root) / 'configs/publication/inert-receiver.yml').read_bytes()
     native.require(value['workflow_sha256'] == hashlib.sha256(body).hexdigest(), 'Qualification receiver source differs')
+    if value['admission'] == 'retired':
+        raise RetiredQualification('Isolated publication qualification is retired')
     return value
 
 
@@ -52,7 +59,7 @@ class Client(credentials.Client):
 
 def installation_client(selected, key, *, installation_id):
     name = selected['repository'].split('/')[1]
-    native.require(name not in GITHUB_IDENTITIES and selected['repository_id'] == 1513781568
+    native.require(selected.get('admission') == AUTHORITY and name not in GITHUB_IDENTITIES and selected['repository_id'] == 1513781568
         and name == 'bijux-std-qualification' and selected['owner_id'] == 222414480,
         'Inert qualification cannot select a production destination')
     return credentials.selected_installation_client(name, selected['repository_id'], key,
@@ -63,7 +70,8 @@ def target(root, selected, client):
     prefix = 'repos/' + selected['repository'];row = client.read(prefix)
     native.require(type(row.get('id')) is int and row['id'] == selected['repository_id']
         and row.get('full_name') == selected['repository'] and row.get('owner', {}).get('id') == selected['owner_id']
-        and row.get('owner', {}).get('login') == 'bijux' and row.get('default_branch') == 'main' and row.get('private') is False,
+        and row.get('owner', {}).get('login') == 'bijux' and row.get('default_branch') == 'main' and row.get('private') is False
+        and row.get('archived') is False and row.get('disabled') is False,
         'Public isolated qualification repository identity differs')
     native.require(client.read(prefix + '/commits/main').get('sha') == selected['commit'], 'Inert receiver current main changed')
     actor = client.read('users/' + credentials.ACTOR)
@@ -112,7 +120,10 @@ def retain(root, receipt):
 def execute(root, operation, environment, *, admit=native.admit_controller, factory=installation_client,
             history=controller_history, target_reader=target, selected=None, retain_receipt=None):
     native.require(operation in {'verify-credential', 'preflight', 'dispatch'}, 'Unknown inert operation')
-    selected = policy(root) if selected is None else selected
+    installed = policy(root)
+    selected = installed if selected is None else selected
+    native.require(json.dumps(selected, sort_keys=True, allow_nan=False) == json.dumps(installed, sort_keys=True, allow_nan=False),
+                   'Selected qualification differs from its installed source contract')
     destination = {'repository': selected['repository'], 'commit': selected['commit'], 'path': None}
     identity = operation_identity(Intent(operation, 'isolated-qualification:' + selected['repository'], selected['commit']), destination)
     receipt = {'version': 1, 'authority': AUTHORITY, 'operation': operation, 'operation_identity': identity,
@@ -176,6 +187,8 @@ def main():
     parser.add_argument('--operation', choices=['verify-credential', 'preflight', 'dispatch'], default='preflight')
     arguments = parser.parse_args()
     try:receipt = execute(ROOT, arguments.operation, dict(os.environ))
+    except RetiredQualification:
+        print(json.dumps({'authority': AUTHORITY, 'status': 'retired', 'remote_writes': False}));return 1
     except PublicationFailure as error:
         print(json.dumps({key: error.receipt[key] for key in ('authority', 'status', 'failed_stage', 'error_type', 'remote_writes')}));return 1
     except Exception:

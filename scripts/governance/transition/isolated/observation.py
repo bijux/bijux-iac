@@ -16,7 +16,8 @@ def capture(reader, repository):
             and metadata['id'] == expected['id'] and metadata.get('full_name') == repository
             and metadata.get('owner', {}).get('id') == contracts.OWNER
             and type(metadata['owner']['id']) is int and metadata.get('default_branch') == 'main'
-            and metadata.get('private') is False, 'Actual public qualification identity differs')
+            and metadata.get('private') is False and metadata.get('archived') is False
+            and metadata.get('disabled') is False, 'Actual public qualification identity or execution availability differs')
 
     def head(branch):
         value = reader.read('github', prefix + '/git/ref/heads/' + branch)
