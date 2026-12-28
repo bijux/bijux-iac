@@ -172,6 +172,19 @@ queues and controller receipts as unavailable, and does not reconstruct them as
 empty or successful histories. Current GitHub controller history, unresolved
 dispatches and package claims retain their separate complete accounting.
 
+Current image-controller history is selected from immutable workflow source
+that explicitly binds the typed foundation-image request. Each invocation
+recaptures the complete provider run population and every earlier current-route
+attempt. A started controller requires its exact retained final receipt and
+content-addressed original states; missing custody, active earlier attempts,
+changed artifacts or a final no-write result that erases an earlier possible
+write refuse. Cached artifact bytes remain bound to fresh provider metadata.
+The run census is repeated before returning. Pre-image workflow runs retain
+their IDs and source revisions as unavailable legacy accounting; they are never
+reported as successful, empty, or part of the complete current image history.
+The current archived-writer and authenticated registry boundary governs that
+legacy limitation. An uncertain current image operation is never waived by it.
+
 A first registry namespace may remain unavailable before any image exists. That
 result grants no version-tag permission or empty-catalogue claim. After accepted
 source admission and durable publisher custody, the source publisher can upload
