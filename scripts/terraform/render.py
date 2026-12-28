@@ -27,8 +27,9 @@ def render_payload(inventory: dict | None = None, *, transition=None) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--write", action="store_true", help="write the tfvars file")
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--write", action="store_true", help="write the tfvars file")
+    modes.add_argument(
         "--check",
         action="store_true",
         help="fail if the committed tfvars file does not match the rendered payload",
