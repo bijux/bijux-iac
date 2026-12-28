@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#99](https://github.com/bijux/bijux-iac/pull/99) — GitHub foundation source authority
+
+- Record Std and IaC as active GitHub-owned foundations after native check and writer-state verification, retaining both exact nonexecuting GitLab history identities.
+- Disable both legacy publisher declarations and synchronization directions while preserving historical publisher parameters and the separate twelve-product projection.
+- Keep full administrative reconciliation unavailable and operational recovery acceptance open; qualify current native declarations separately from historical publisher and staging fixtures.
+
 ### [#98](https://github.com/bijux/bijux-iac/pull/98) — bounded public GitHub retry windows
 
 - Honor validated seconds and HTTP-date retry delays and later quota resets without retrying before the observed boundary or increasing operation budgets.
