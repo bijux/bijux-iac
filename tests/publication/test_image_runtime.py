@@ -1,8 +1,9 @@
 """Qualify the narrow parser installation with harmless local supply bytes."""
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 import hashlib
 import importlib
 import io
+import json
 from pathlib import Path
 import tarfile
 import tempfile
@@ -71,3 +72,28 @@ class FoundationProofRuntimeTests(unittest.TestCase):
         result = self.invoke()
         (result['ruby'].parents[1] / 'unchecked.so').write_bytes(b'unreviewed loader')
         with self.assertRaisesRegex(ValueError, 'library tree differs'): self.invoke()
+
+    def test_verifier_only_cli_has_one_exact_json_report_and_no_std_or_parser_bootstrap(self):
+        executable = self.root / 'artifacts/publication/runtime/linux_amd64/gh'
+        executable.parent.mkdir(parents=True); executable.write_bytes(b'controlled pinned gh')
+        digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+        lock = {'platforms': {'linux_amd64': {'executable_sha256': digest}}}
+        output = io.StringIO()
+        with patch.object(runtime, 'ROOT', self.root), patch.object(runtime.runtime, 'release', return_value=lock), \
+             patch.object(runtime.runtime, 'target_platform', return_value='linux_amd64'), \
+             patch.object(runtime.runtime, 'install', return_value=executable) as install, \
+             patch.object(runtime, 'prepare', side_effect=AssertionError('portable parser is not needed')), \
+             patch.object(runtime.ci, 'load_ci', side_effect=AssertionError('Std checkout is not needed')), redirect_stdout(output):
+            runtime.main(['--verifier-only', '--offline'])
+        self.assertEqual(json.loads(output.getvalue()), {'schema_version': 1, 'status': 'verified',
+            'version': '2.107.0', 'executable': str(executable), 'executable_sha256': digest, 'writer_grants': False})
+        self.assertEqual(len(output.getvalue().splitlines()), 1)
+        install.assert_called_once_with(self.root, lock, 'linux_amd64', offline=True)
+
+    def test_verifier_only_refuses_a_changed_installed_binary_before_reporting_success(self):
+        executable = self.root / 'gh'; executable.write_bytes(b'changed')
+        with patch.object(runtime.runtime, 'release', return_value={'platforms': {
+                'linux_amd64': {'executable_sha256': 'f' * 64}}}), \
+             patch.object(runtime.runtime, 'target_platform', return_value='linux_amd64'), \
+             patch.object(runtime.runtime, 'install', return_value=executable), self.assertRaises(ValueError):
+            runtime.verifier(self.root)

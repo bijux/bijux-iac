@@ -20,6 +20,19 @@ def paths(root, bootstrap):
             'ruby': Path(root) / 'artifacts/publication/runtime/parser' / row['executable']}
 
 
+def verifier(root, *, offline=False):
+    """Install the one source-owned verifier without importing producer runtimes."""
+    root = Path(root).absolute()
+    lock = runtime.release(root / 'configs/publication/gh-runtime.json')
+    target = runtime.target_platform()
+    executable = runtime.install(root, lock, target, offline=offline)
+    digest = runtime.digest(executable, runtime.MAX_EXECUTABLE)
+    require(digest == lock['platforms'][target]['executable_sha256'],
+            'Installed verifier changed before its source-bound result')
+    return {'schema_version': 1, 'status': 'verified', 'version': runtime.VERSION,
+        'executable': str(executable.absolute()), 'executable_sha256': digest, 'writer_grants': False}
+
+
 def prepare(root, *, offline=False, modules=None):
     require(platform.system() == 'Linux' and platform.machine() in {'x86_64', 'amd64'},
             'Foundation controller proof runtime requires native Linux AMD64')
@@ -56,10 +69,14 @@ def prepare(root, *, offline=False, modules=None):
     return {'gh': executable, 'ruby': parser}
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--offline', action='store_true')
-    arguments = parser.parse_args()
+    parser.add_argument('--verifier-only', action='store_true', help='emit the fixed source-owned verifier result as JSON')
+    arguments = parser.parse_args(argv)
+    if arguments.verifier_only:
+        print(json.dumps(verifier(ROOT, offline=arguments.offline), sort_keys=True, separators=(',', ':')))
+        return
     prepare(ROOT, offline=arguments.offline)
     print('Verified source-owned foundation proof runtime; no publication authority granted')
 

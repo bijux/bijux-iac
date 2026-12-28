@@ -213,6 +213,15 @@ Parser archive, executable and complete library tree must match the accepted
 neutral runtime lock before execution. The image controller selects that exact
 ordinary executable, with isolated loader paths and no inherited credentials;
 a matching system Ruby version alone cannot replace the qualified distribution.
+An independently installed publisher may bootstrap just the verifier from its
+already verified IaC checkout with
+`python3 -E -s -B -m scripts.publication.images.runtime --verifier-only`.
+This requires no token, Std checkout or parser installation. It uses only the
+owning fixed verifier lock and artifact cache, validates archive/executable
+bytes before execution, and prints one JSON line with `schema_version: 1`,
+`status: verified`, version, absolute executable path, executable SHA256 and
+`writer_grants: false`. Missing or changed supply fails. The publisher must
+still perform its current source and claim verification before any write.
 
 The owning two-job `publication-control` workflow accepts one additional optional
 `foundation_image_request` JSON string for `release-foundation-image`; it contains
