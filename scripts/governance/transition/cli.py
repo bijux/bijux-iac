@@ -90,7 +90,9 @@ def main(argv=None):
         # This command has no switch that enables mutation or writes decisions.
         broker=Broker(ordinary_json(args.broker_pins),write_enabled=False)
         census=Census(broker)
-        observed=preflight.observe(census,args.repository)
+        staging=set(args.operation)&{'restrict-validation-permissions','enable-validation-workflow','enable-read-only-validation'}
+        observed=preflight.observe(census,args.repository,validation_source=bool(staging),
+            execution_disable_only=not staging and 'disable-validation-execution' in args.operation)
         try:
             packet=prepare(observed,selected_runner=selected_runner,standard=standard,
                            scope=args.scope,operations=args.operation,now=int(time.time()),lifetime=args.lifetime)

@@ -130,5 +130,14 @@ def capture(census, repository):
             'application_ready':False,'claim':'read-only before-image; no operator decision'}
 
 
-def observe(census,repository):
-    return census.stable(lambda reader:capture(reader,repository))
+def observe(census,repository,*,validation_source=False,execution_disable_only=False):
+    value=census.stable(lambda reader:capture(reader,repository))
+    if validation_source:
+        from scripts.governance.transition.github.validation_source import observe as source
+        value['validation_source']=source(repository,value['sources'][repository]['github'])
+        require(capture(census,repository)=={
+            key:item for key,item in value.items() if key!='validation_source'},
+            'Source or governed custody changed during workflow inspection')
+    elif execution_disable_only:
+        value['validation_source']={'status':'not-required-for-execution-disable'}
+    return value

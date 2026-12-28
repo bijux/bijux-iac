@@ -2,6 +2,7 @@
 import copy
 import json
 import unittest
+from unittest.mock import patch
 from scripts.governance.transition import preflight
 from scripts.governance.transition.observations import Census
 from scripts.governance.transition.providers import TransportError
@@ -93,3 +94,19 @@ class ReadOnlyPreflightTests(unittest.TestCase):
             return value
         broker.read_response=changed
         with self.assertRaises(ValueError):preflight.observe(Census(broker),'bijux/bijux-iac')
+
+    def test_native_source_inspection_has_a_final_independent_complete_read(self):
+        broker=Fixture();census=Census(broker)
+        source={'schema':1,'repository':'bijux/bijux-iac','revision':'a'*40}
+        with patch('scripts.governance.transition.github.validation_source.observe',return_value=source) as observe:
+            value=preflight.observe(census,'bijux/bijux-iac',validation_source=True)
+        self.assertEqual(value['validation_source'],source)
+        self.assertEqual(observe.call_args.args,('bijux/bijux-iac','a'*40))
+        self.assertLessEqual(census.receipt()['read_invocations'],160)
+
+    def test_source_change_during_inspection_cannot_seal_a_stale_packet(self):
+        broker=Fixture()
+        def changed(*unused):
+            broker.failure='repos/bijux/bijux-iac/git/ref/heads/main';return {'schema':1}
+        with patch('scripts.governance.transition.github.validation_source.observe',side_effect=changed),self.assertRaises(ValueError):
+            preflight.observe(Census(broker),'bijux/bijux-iac',validation_source=True)

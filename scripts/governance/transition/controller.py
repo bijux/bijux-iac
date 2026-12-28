@@ -7,6 +7,7 @@ from scripts.governance.transition import execution,requests,preflight
 from scripts.governance.transition.github import admission
 from scripts.governance.transition.github import workflows
 from scripts.governance.transition.github import native_policy
+from scripts.governance.transition.github import validation
 from scripts.governance.transition.gitlab import custody,runtime
 from scripts.governance.transition.journal import RequestStore
 from scripts.inventory.authority_governance import RULESETS
@@ -38,6 +39,18 @@ def is_frozen(snapshot):
     return frozen
 
 
+def require_global_fence(snapshot):
+    name=snapshot['repository'].split('/')[-1]
+    admission.require(name in RULESETS,'Only declared foundations may stage execution')
+    history=one(snapshot['github']['rulesets'],RULESETS[name][1])
+    native_policy.history_image(snapshot['repository'],history)
+    fences=[row for row in snapshot['github']['rulesets'] if row.get('id')!=history['id']
+            and row.get('rules')==[{'type':'update'}] and row.get('bypass_actors')==[]]
+    admission.require(fences,'A current zero-bypass global update fence is required')
+    for row in fences:
+        native_policy.frozen_image(snapshot['repository'],row);effective_matches(snapshot,row)
+
+
 def effective_matches(snapshot,selected):
     rows=[row for row in snapshot['github']['effective_rules'] if row.get('ruleset_id')==selected['id']]
     admission.require(all(row.get('ruleset_source')==snapshot['repository']
@@ -55,6 +68,19 @@ def expected(request,completed):
         admission.require(descriptor['repository']==request['repository']['name'],
                           'Historical operation belongs to another repository')
         if descriptor['provider']=='github':
+            if descriptor['operation'] in validation.OPERATIONS:
+                operation=descriptor['operation']
+                if operation=='enable-validation-workflow':
+                    resource=one(current['github']['workflows'],descriptor['workflow_id'])
+                    admission.require(resource==descriptor['before']
+                        and admission.equivalent(after,descriptor['after']),'Historical native workflow effect changed')
+                    resource.clear();resource.update(copy.deepcopy(after))
+                else:
+                    field='workflow_permissions' if operation=='restrict-validation-permissions' else 'actions'
+                    admission.require(current['github'][field]==descriptor['before'] and after==descriptor['after'],
+                                      'Historical validation rights or execution effect changed')
+                    current['github'][field]=copy.deepcopy(after)
+                continue
             if descriptor['operation']=='install-native-policy':
                 native_policy.created_image(current['repository'],after,descriptor['expected'])
                 admission.require(not any(row['id']==after['id'] for row in current['github']['rulesets']),
@@ -123,6 +149,14 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
     admission.require(operation in request['allowed_operations'],'Operation is outside reviewed scope')
     repository=request['repository']['name']
     admission.require(repository in requests.FOUNDATIONS,'Foundation route cannot select an isolated fixture')
+    if operation in validation.OPERATIONS:
+        admission.require(project_id is None,'Native validation cannot select a GitLab project')
+        require_global_fence(current)
+        if operation!='disable-validation-execution':require_gitlab_fenced(request,current,runtime_closed=True)
+        state={key:current['github'][key] for key in ('actions','workflow_permissions','workflows')}
+        admission.require('validation_source' in current,'Independent workflow source inspection required')
+        state['validation_source']=current['validation_source']
+        return validation.plan(repository,request['repository']['id'],state,operation,workflow_id=workflow_id)
     selected,history=owned_rules(current)
     if operation in {'install-native-policy','remove-prospective-native-policy'}:
         admission.require(project_id is None and workflow_id is None and is_frozen(current)
@@ -246,6 +280,12 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
             broker.write_enabled=False;broker.mutation_guard=None
     result=execution.execute(journal,planned,read=broker.read,write=write,admit=admitted,
         observe_runtime=observe_runtime,observe_workflows=observe_workflows,
-        observe_rulesets=lambda repository:observe()['github']['rulesets'])
+        observe_rulesets=lambda repository:observe()['github']['rulesets'],
+        observe_validation=lambda repository:validation_state(observe()))
     return {'request_sha256':request['sha256'],'operation_sha256':planned['sha256'],
             'operation':operation,'decision':decision,'after':result,'remote_writes':True}
+
+
+def validation_state(snapshot):
+    return {**{key:snapshot['github'][key] for key in ('actions','workflow_permissions','workflows')},
+            'validation_source':snapshot['validation_source']}

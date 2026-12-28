@@ -17,6 +17,8 @@ from scripts.inventory.repositories import ROOT
 SUPPORTED={'freeze-admission','restore-admission','freeze-gitlab-writers',
            'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows',
            'install-native-policy','remove-prospective-native-policy'}
+SUPPORTED|={'restrict-validation-permissions','enable-validation-workflow',
+            'enable-read-only-validation','disable-validation-execution'}
 
 
 def main(argv=None):
@@ -46,7 +48,10 @@ def main(argv=None):
             return {'repository':'bijux/bijux-std','revision':path.read_text().strip()}
         with IntentStore(root),IntentStore(root/'intents') as store,DecisionLedger(root/'decisions') as ledger:
             result=controller.apply(request,args.operation,store=store,ledger=ledger,broker=broker,
-                observe=lambda:preflight.observe(Census(broker),request['repository']['name']),
+                observe=lambda:preflight.observe(Census(broker),request['repository']['name'],
+                    validation_source='validation_source' in request['before']
+                        and request['before']['validation_source'].get('status')!='not-required-for-execution-disable',
+                    execution_disable_only=request['before'].get('validation_source',{}).get('status')=='not-required-for-execution-disable'),
                 runner=cli.runner,standard=standard,project_id=args.project_id,workflow_id=args.workflow_id,
                 observe_runtime=lambda identifier:runtime.observe(Census(broker),identifier),
                 observe_workflows=lambda repository:Census(broker).pages('github',

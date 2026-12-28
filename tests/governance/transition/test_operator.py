@@ -31,7 +31,7 @@ class OperatorCommandTests(unittest.TestCase):
         with patch.object(operator,'ROOT',self.candidate),patch.object(decisions,'ROOT',self.candidate),\
              patch.object(operator,'Broker',return_value=self.fixture.broker),\
              patch.object(operator.cli,'runner',return_value=self.fixture.request['runner']),\
-             patch.object(operator.preflight,'observe',side_effect=lambda *unused:self.fixture.observe()),\
+             patch.object(operator.preflight,'observe',side_effect=lambda *unused,**keywords:self.fixture.observe()),\
              contextlib.redirect_stdout(output):
             # Controller's injected clock is bound at definition, so provide
             # its fixed test time through a wrapper around the real entrypoint.
