@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#78](https://github.com/bijux/bijux-iac/pull/78) — explicit native public read authentication
+
+- Use the native job's existing read-only token for bounded public API reads while keeping planner children credential-free and legacy GitLab reads anonymous.
+- Bind versioned collector, gateway and completed-family evidence to independently expected authentication; reject cross-mode proof.
+- Pin the owning collector from its immutable source and preserve request limits, permissions and application prohibitions.
+- Keep current-source hosted qualification and foundation authority transfer separate from source delivery.
+
 ### [#76](https://github.com/bijux/bijux-iac/pull/76) — Native infrastructure validation producers
 
 - Bind five read-only validation duties to actual GitHub PR/manual source identities, complete receipts and failure-aware final governance.
