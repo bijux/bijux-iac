@@ -4,6 +4,7 @@ from __future__ import annotations
 from scripts.inventory.roles import github_development_inventory
 from scripts.github.api import gh_api_json, list_rulesets
 from scripts.github.audit import RULESET_NAME
+from scripts.github.identity import require_ruleset_identity
 
 
 def ruleset_snapshot(inventory: dict, *, transition=None) -> dict:
@@ -18,12 +19,11 @@ def ruleset_snapshot(inventory: dict, *, transition=None) -> dict:
             snapshots[name] = None
             continue
         identifier = matches[0]["id"]
+        if type(identifier) is not int or identifier <= 0:
+            raise ValueError(f"{name}: malformed managed ruleset identity")
         detail = gh_api_json(f"repos/bijux/{name}/rulesets/{identifier}")
-        if (not isinstance(detail, dict) or type(identifier) is not int or identifier <= 0
-                or detail.get("id") != identifier or detail.get("name") != matches[0]["name"]
-                or detail.get("target") != "branch"
-                or detail.get("source_type") != "Repository" or detail.get("source") != f"bijux/{name}"
-                or not isinstance(detail.get("conditions"), dict)
+        require_ruleset_identity(name, identifier, matches[0]["name"], detail)
+        if (not isinstance(detail.get("conditions"), dict)
                 or not isinstance(detail.get("rules"), list)
                 or not isinstance(detail.get("bypass_actors"), list)
                 or not isinstance(detail.get("enforcement"), str)):

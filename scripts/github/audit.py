@@ -6,7 +6,7 @@ import subprocess
 from scripts.inventory.roles import github_development_inventory
 from scripts.inventory.repositories import validated_inventory, merged_repository_settings
 from scripts.github.api import gh_api_json, list_rulesets
-from scripts.github.identity import require_repository_identity
+from scripts.github.identity import require_repository_identity, require_ruleset_identity
 
 RULESET_NAME = "main-branch-protection"
 STATUS_APP_ID = 15368
@@ -75,11 +75,13 @@ def compare_ruleset(repository: str, expected_checks: list[str], live_rulesets: 
     if len(matching) != 1:
         return [f"{repository}: expected one {RULESET_NAME} ruleset, found {len(matching)}"]
     identifier = matching[0].get("id")
-    if type(identifier) is not int:
+    if type(identifier) is not int or identifier <= 0:
         return [f"{repository}: malformed ruleset id"]
     detail = gh_api_json(f"repos/bijux/{repository}/rulesets/{identifier}")
-    if not isinstance(detail, dict):
-        return [f"{repository}: malformed ruleset detail"]
+    try:
+        require_ruleset_identity(repository, identifier, RULESET_NAME, detail)
+    except ValueError as error:
+        return [str(error)]
     return ruleset_mismatches(repository, expected_checks, detail)
 
 
