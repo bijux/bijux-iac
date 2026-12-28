@@ -47,7 +47,8 @@ class RetryDelayTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.calls = []
 
-    def gateway(self, responses, *, seconds=10, requests=45, latency=0):
+    def gateway(self, responses, *, seconds=10, requests=45, latency=0,
+                authentication='anonymous', token=None):
         selected = list(responses)
         def upstream(request, timeout):
             self.calls.append({'at': self.clock.elapsed, 'timeout': timeout,
@@ -61,7 +62,8 @@ class RetryDelayTests(unittest.TestCase):
                 raise urllib.error.HTTPError(request.full_url, status, 'represented refusal', headers, None)
             return Response(headers)
         gateway = ReadGateway({'bijux-iac'}, self.folder / 'reads.json', opener=upstream,
-                              max_seconds=seconds, request_limit=requests)
+                              max_seconds=seconds, request_limit=requests,
+                              authentication=authentication, token=token)
         gateway.deadline = self.clock.elapsed + seconds
         return gateway
 
@@ -164,6 +166,27 @@ class RetryDelayTests(unittest.TestCase):
         gateway = self.gateway([], seconds=0)
         with self.assertRaises(ValueError): self.fetch(gateway)
         self.assertEqual(self.calls, [])
+
+    def test_unknown_quota_holds_all_uncached_routes_in_both_authentication_modes(self):
+        for authentication, token in [('anonymous', None),
+                                     ('native-job-token-public-read', 'represented-native-token')]:
+            for status in (403, 429):
+                with self.subTest(authentication=authentication, status=status):
+                    self.calls.clear()
+                    gateway = self.gateway([(200, {}), (status, {'X-RateLimit-Remaining': '0'}), (200, {})],
+                                           authentication=authentication, token=token)
+                    expected = self.fetch(gateway)
+                    with self.assertRaises(ValueError): self.fetch(gateway, '/orgs/bijux')
+                    for route in ['/orgs/bijux', '/repos/bijux/bijux-iac/rulesets']:
+                        with self.assertRaisesRegex(ValueError, 'retry time is unknown'):
+                            self.fetch(gateway, route)
+                    self.assertEqual(self.fetch(gateway), expected)
+                    self.assertEqual(len(self.calls), 2)
+                    self.assertEqual(self.clock.sleeps, [])
+                    self.assertEqual([x['authorization'] for x in self.calls],
+                                     [None, None] if token is None else ['Bearer ' + token] * 2)
+                    self.assertIsNone(gateway.receipt['requests'][-1]['retry']['earliest_at_unix'])
+                    self.assertNotIn('represented-native-token', json.dumps(gateway.receipt))
 
     def test_wall_clock_jumps_do_not_advance_the_monotonic_retry(self):
         for jump in (-1000, 1000):

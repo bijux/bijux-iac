@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#98](https://github.com/bijux/bijux-iac/pull/98) — bounded public GitHub retry windows
+
+- Honor validated seconds and HTTP-date retry delays and later quota resets without retrying before the observed boundary or increasing operation budgets.
+- Retain known and unknown exhausted-quota holds across uncached routes and calls while preserving successful cached snapshots and explicit authentication modes.
+- Record sanitized quota metadata on success and refusal, with earliest retry times and bounded deferred outcomes.
+- Qualify controlled clocks, response latency, request exhaustion, malformed headers, cache behavior and both authentication modes without live rate-limit traffic.
+
 ### [#96](https://github.com/bijux/bijux-iac/pull/96) — source-bound GitHub authority handover
 
 - Require separate authentic user decisions for private production proof policies and exact retained-ID authority activation, preserving native PR parameters, independent history and later GitHub commits.

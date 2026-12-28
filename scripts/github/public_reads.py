@@ -105,6 +105,7 @@ class ReadGateway:
         self.cache: dict[str, tuple[int, bytes]] = {}
         self.not_before = 0.0
         self.retry_at_unix = None
+        self.quota_retry_unknown = False
         self.lock = threading.Lock()
         self.receipt = {'version': 1 if authentication == 'anonymous' else 2,
                         'authentication': authentication, 'remote_writes': False,
@@ -155,6 +156,9 @@ class ReadGateway:
                 remaining = self.deadline - now
                 if self.receipt['upstream_requests'] >= self.request_limit or remaining <= 0:
                     raise ValueError('public read request/time budget exhausted')
+                if self.quota_retry_unknown:
+                    raise ValueError('public GitHub GET refused; exhausted quota retry time is unknown; '
+                                     'authentication fallback is forbidden')
                 if now < self.not_before:
                     raise ValueError(f'public GitHub GET deferred until {self.retry_at_unix}; '
                                      'authentication fallback is forbidden')
@@ -190,6 +194,7 @@ class ReadGateway:
                             failure['retry'] = {'disposition': disposition, 'delay_seconds': delay,
                                                'earliest_at_unix': self.retry_at_unix}
                         elif failure['failure_reason'] == 'rate-limit-exhausted':
+                            self.quota_retry_unknown = True
                             failure['retry'] = {'disposition': 'refused', 'delay_seconds': None,
                                                'earliest_at_unix': None}
                         self.receipt['requests'].append(failure)
