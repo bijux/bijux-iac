@@ -19,6 +19,14 @@ owner-run manual run/attempt and physical caller, and fresh evidence that retain
 old CI/writers are disabled and drained. Hidden administrative fields or
 unavailable disabled-feature APIs refuse; an environment flag cannot activate it.
 
+Archived-source readback has a separate `observed-archived` result. Two complete
+authenticated observations bind all four retained project identities, disabled CI
+and exact protected-main revisions. This result does not assert an empty job or
+pipeline population, qualify controller receipts, or claim grant revocation.
+Those surfaces retain their own evidence requirements. The existing controller
+does not accept archival metadata as a substitute for its nonexecuting/history
+admission; hidden feature APIs are not empty histories.
+
 Both providers retain non-cancelling `publication-control` serialization. This
 is not a cross-provider lock. A reviewed transition must pass through a
 zero-writer interval and reconcile the previous owner before changing accepted
