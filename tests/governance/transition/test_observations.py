@@ -48,6 +48,21 @@ class ProviderCensusTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Census(Broker([result])).pages('gitlab','projects/88949971/pipelines')
 
+    def test_gitlab_navigation_only_empty_and_two_page_census(self):
+        def navigation(rows,page,next_page):
+            value=gitlab(rows,total=0,page=page,next_page=next_page)
+            del value['pagination']['x-total'];del value['pagination']['x-total-pages']
+            return value
+        self.assertEqual(Census(Broker([navigation([],1,None)])).pages(
+            'gitlab','projects/88949971/pipelines'),[])
+        first=[{'id':i} for i in range(1,101)]
+        rows=Census(Broker([navigation(first,1,2),navigation([{'id':101}],2,None)])).pages(
+            'gitlab','projects/88949971/pipelines')
+        self.assertEqual(len(rows),101)
+        for value in (navigation(first,1,None),navigation(first,1,3),navigation([],1,1)):
+            with self.subTest(value=len(value['body'])),self.assertRaises(ValueError):
+                Census(Broker([value])).pages('gitlab','projects/88949971/pipelines')
+
     def test_page_jump_loop_short_nonterminal_and_duplicate_refuse(self):
         rows=[{'id':i} for i in range(1,101)]
         cases=[[github(rows,[link(3)])],[github(rows,[link(1)])],

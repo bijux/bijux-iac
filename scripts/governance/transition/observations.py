@@ -63,21 +63,32 @@ class Census:
                     and all(isinstance(row,dict) for row in rows),
                     'Provider collection page is unavailable')
             if provider=='gitlab':
-                fields={'x-total','x-total-pages','x-page','x-per-page','x-next-page','x-prev-page'}
-                require(set(pagination)==fields and pagination['x-page']==page
+                navigation={'x-page','x-per-page','x-next-page','x-prev-page'}
+                counts={'x-total','x-total-pages'}
+                require(set(pagination) in (navigation,navigation|counts)
+                        and type(pagination['x-page']) is int and pagination['x-page']==page
+                        and type(pagination['x-per-page']) is int
                         and pagination['x-per-page']==100
-                        and type(pagination['x-total']) is int and pagination['x-total']>=0
-                        and type(pagination['x-total-pages']) is int
-                        and pagination['x-total-pages']==max(1,(pagination['x-total']+99)//100)
+                        and all(value is None or type(value) is int
+                                for value in (pagination['x-next-page'],pagination['x-prev-page']))
                         and pagination['x-prev-page']==(page-1 if page>1 else None),
                         'Complete GitLab pagination evidence is unavailable')
-                supplied=pagination['x-total']
-                current_pages=pagination['x-total-pages']
-                require(page_count in (None,current_pages),'Provider page count changed')
-                page_count=current_pages
                 next_page=pagination['x-next-page']
-                require(next_page==(page+1 if page<page_count else None),
-                        'GitLab pagination skipped, looped or omitted its terminal page')
+                if counts<=set(pagination):
+                    require(type(pagination['x-total']) is int and pagination['x-total']>=0
+                            and type(pagination['x-total-pages']) is int
+                            and pagination['x-total-pages']==max(1,(pagination['x-total']+99)//100),
+                            'GitLab collection counts are invalid')
+                    supplied=pagination['x-total'];current_pages=pagination['x-total-pages']
+                    require(page_count in (None,current_pages),'Provider page count changed')
+                    page_count=current_pages
+                    require(next_page==(page+1 if page<page_count else None),
+                            'GitLab pagination omitted its declared terminal page')
+                else:
+                    require(total is None and page_count is None,
+                            'GitLab collection stopped supplying its declared total')
+                    require(next_page in (None,page+1) and (next_page is not None or len(rows)<100),
+                            'GitLab navigation lacks a short explicit terminal page')
             else:
                 require(set(pagination)<={'link'}, 'Unexpected GitHub pagination evidence')
                 links=pagination.get('link',[])
