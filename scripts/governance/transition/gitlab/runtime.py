@@ -7,6 +7,7 @@ from scripts.governance.transition.gitlab.custody import PROJECTS, canonical, re
 CI_FIELDS=('builds_access_level','jobs_enabled','shared_runners_enabled',
            'group_runners_enabled','auto_devops_enabled')
 ENVIRONMENTS={88948041:{'publication'},88949971:{'publication','publication-control'}}
+ACTIVE_PIPELINES={'created','waiting_for_resource','preparing','pending','running','manual','scheduled'}
 
 
 def project_view(project, project_id):
@@ -79,3 +80,94 @@ def closed_custody(project_id, project, *, retained=None):
             'environment':{'status':'unavailable','reason':'no fresh environment evidence while CI is disabled',
                            'retained':copy.deepcopy(retained)},
             'claim':'runtime-fence-readback','application_ready':False}
+
+
+def quiet_queue(value):
+    require(isinstance(value,dict) and set(value)=={'pipelines','schedules'}
+            and isinstance(value['pipelines'],dict) and set(value['pipelines'])==ACTIVE_PIPELINES
+            and all(isinstance(rows,list) and not rows for rows in value['pipelines'].values())
+            and isinstance(value['schedules'],list)
+            and all(isinstance(row,dict) and row.get('active') is False
+                    for row in value['schedules']),
+            'Complete drained pipeline census and inactive schedules required')
+    return copy.deepcopy(value)
+
+
+def plan(project_id, project, *, environments=None, queue=None, restore=None):
+    require(project_id in ENVIRONMENTS,'Only canonical runtime custody may change')
+    before=project_view(project,project_id)
+    if restore is None:
+        retained=retain_environments(project_id,before,environments)
+        quiet_queue(queue)
+        after={**before,'builds_access_level':'disabled',
+               **{field:False for field in CI_FIELDS[1:]}}
+        operation='fence-ci-runtime'
+    else:
+        closed_custody(project_id,before,retained=restore)
+        require(environments is None and queue is None,
+                'Disabled CI cannot supply fresh environment or queue observations')
+        retained=copy.deepcopy(restore);after=copy.deepcopy(restore['project'])
+        operation='restore-ci-runtime'
+    value={'provider':'gitlab','operation':operation,'repository':PROJECTS[project_id]['repository'],
+           'project_id':project_id,'before':before,'after':after,'retained':retained,
+           'queue':copy.deepcopy(queue),'endpoint':'projects/'+str(project_id),
+           'method':'PUT','body':{field:after[field] for field in CI_FIELDS}}
+    return {**value,'sha256':hashlib.sha256(canonical(value)).hexdigest()}
+
+
+def observe(census,project_id):
+    prefix='projects/'+str(project_id)
+    current=project_view(census.read('gitlab',prefix),project_id)
+    if current['builds_access_level']=='disabled':
+        return {'project':current,'environments':None,'queue':None}
+    return {'project':current,
+            'environments':environment_view(project_id,census.pages('gitlab',prefix+'/protected_environments',identity='name')),
+            'queue':{'pipelines':{status:census.pages('gitlab',prefix+'/pipelines?status='+status)
+                                 for status in sorted(ACTIVE_PIPELINES)},
+                     'schedules':census.pages('gitlab',prefix+'/pipeline_schedules')}}
+
+
+def execute(proposal,*,read,write,observe_current,admit,claim,retain):
+    require(callable(observe_current),'Independent complete runtime observer required')
+    value=copy.deepcopy(proposal);claimed=value.pop('sha256',None)
+    require(claimed==hashlib.sha256(canonical(value)).hexdigest(),'Runtime descriptor changed')
+    recovering=value['operation']=='restore-ci-runtime'
+    regenerated=plan(value['project_id'],value['before'],
+                     environments=None if recovering else value['retained']['environments'],
+                     queue=value['queue'],restore=value['retained'] if recovering else None)
+    require(canonical(regenerated)==canonical(proposal),'Runtime descriptor exceeds its owned delta')
+
+    def unchanged():
+        current=observe_current(value['project_id'])
+        require(isinstance(current,dict) and set(current)=={'project','environments','queue'}
+                and canonical(current['project'])==canonical(value['before']),
+                'Fresh project runtime before-image changed')
+        if recovering:
+            require(current['environments'] is None and current['queue'] is None,
+                    'Disabled runtime observations cannot be inferred empty')
+        else:
+            require(canonical(current['environments'])==canonical(value['retained']['environments'])
+                    and canonical(quiet_queue(current['queue']))==canonical(value['queue']),
+                    'Retained environment or drained queue changed')
+    unchanged()
+    require(admit(copy.deepcopy(proposal)) is True,'Independent operator admission unavailable')
+    unchanged()
+    require(claim(copy.deepcopy(proposal)) is True,'Durable exclusive runtime intent unavailable')
+    retain({'state':'intent','descriptor':copy.deepcopy(proposal)})
+    try:
+        write(value['method'],value['endpoint'],copy.deepcopy(value['body']))
+        actual=project_view(read(value['endpoint']),value['project_id'])
+        require(canonical(actual)==canonical(value['after']),'Project runtime readback differs')
+        if recovering:
+            fresh=observe_current(value['project_id'])
+            require(canonical(fresh['project'])==canonical(actual)
+                    and canonical(fresh['environments'])==canonical(value['retained']['environments']),
+                    'Restored environment grants or identities differ')
+            quiet_queue(fresh['queue'])
+        else:
+            closed_custody(value['project_id'],actual,retained=value['retained'])
+    except BaseException:
+        retain({'state':'unknown','sha256':claimed,'retry_allowed':False})
+        raise
+    retain({'state':'observed','sha256':claimed,'after':copy.deepcopy(actual)})
+    return actual

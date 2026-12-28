@@ -11,6 +11,7 @@ from scripts.governance.transition.execution import execute, repository_lock
 from scripts.inventory.repositories import ROOT
 from tests.governance.transition import test_admission as fixtures
 from tests.governance.transition import test_gitlab_custody as gitlab_fixtures
+from tests.governance.transition import test_runtime_execution as runtime_fixtures
 
 
 class SerializedTransitionTests(unittest.TestCase):
@@ -108,6 +109,26 @@ class SerializedTransitionTests(unittest.TestCase):
             self.apply(admit=lambda proposal: False)
         self.assertEqual(list(Path(self.directory.name).glob('*.intent.json')), [])
         self.assertEqual(list(Path(self.directory.name).glob('*.unresolved.json')), [])
+
+    def test_runtime_fence_uses_repository_exclusion_and_retains_grants(self):
+        fixture=runtime_fixtures.RuntimeExecutionTests();fixture.setUp()
+        def read(provider,path):
+            self.assertEqual(provider,'gitlab');return fixture.current
+        def write(provider,method,path,body):
+            self.assertEqual(provider,'gitlab');return fixture.write(method,path,body)
+        result=execute(self.store,fixture.proposal(),read=read,write=write,
+                       admit=lambda value:True,observe_runtime=fixture.observe)
+        self.assertEqual(result['builds_access_level'],'disabled')
+        self.assertEqual(list(Path(self.directory.name).glob('*.unresolved.json')),[])
+        self.assertEqual(len(fixture.environments),2)
+
+    def test_missing_complete_runtime_observer_refuses_without_intent(self):
+        fixture=runtime_fixtures.RuntimeExecutionTests();fixture.setUp()
+        with self.assertRaises(ValueError):
+            execute(self.store,fixture.proposal(),read=lambda *args:fixture.current,
+                    write=lambda *args:self.fail('No runtime observer must refuse'),
+                    admit=lambda value:True)
+        self.assertEqual(list(Path(self.directory.name).glob('*.intent.json')),[])
 
 
 if __name__ == '__main__':
