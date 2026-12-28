@@ -37,6 +37,8 @@ Missing native tokens, authorization refusals or exhausted service quotas fail
 the selected mode; neither mode silently switches credentials. The native
 collector embeds a schema-2 contract that binds its expected authentication and
 rejects cross-mode proof. Historical schema-1 contracts retain anonymous meaning.
+Both modes retain the gateway's validated retry boundaries and bounded deferred
+outcomes described in [GitLab validation](gitlab-validation.md).
 Immutable public source API reads use the same native read-only token when that
 contract selects it. No token follows a redirect or reaches the separate public
 codeload storage origin. Existing request, elapsed-time and byte limits remain.

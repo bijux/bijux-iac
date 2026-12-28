@@ -64,6 +64,25 @@ def http_failure(status: int, headers) -> dict:
     return {'status': status, 'failure_reason': reason, 'response_headers': safe}
 
 
+def retry_delay(failure: dict, now: float) -> float | None:
+    """Use validated provider boundaries; an exhausted unknown quota cannot retry."""
+    status, headers = failure['status'], failure['response_headers']
+    advertised = headers.get('retry-after')
+    delay = None if advertised is None else (
+        advertised['seconds'] if 'seconds' in advertised else max(0, advertised['at_unix'] - now))
+    if status in {403, 429} and headers.get('x-ratelimit-remaining') == 0:
+        reset = headers.get('x-ratelimit-reset')
+        if reset is not None:
+            delay = max(delay or 0, reset - now, 0)
+        if delay is None:
+            return None
+    if status == 403:
+        return delay
+    if status in {429, 500, 502, 503, 504}:
+        return 1 if delay is None else delay
+    return None
+
+
 class ReadGateway:
     """Serve only accepted repository reads; retain a receipt, never credentials."""
     def __init__(self, repositories: set[str], evidence_path: Path, *, opener=None,
@@ -84,6 +103,8 @@ class ReadGateway:
         self.request_limit = request_limit
         self.max_seconds = max_seconds
         self.cache: dict[str, tuple[int, bytes]] = {}
+        self.not_before = 0.0
+        self.retry_at_unix = None
         self.lock = threading.Lock()
         self.receipt = {'version': 1 if authentication == 'anonymous' else 2,
                         'authentication': authentication, 'remote_writes': False,
@@ -130,9 +151,13 @@ class ReadGateway:
                 self.receipt['cache_hits'] += 1
                 return self.cache[route]
             for attempt in range(3):
-                remaining = self.deadline - time.monotonic()
+                now = time.monotonic()
+                remaining = self.deadline - now
                 if self.receipt['upstream_requests'] >= self.request_limit or remaining <= 0:
                     raise ValueError('public read request/time budget exhausted')
+                if now < self.not_before:
+                    raise ValueError(f'public GitHub GET deferred until {self.retry_at_unix}; '
+                                     'authentication fallback is forbidden')
                 request = urllib.request.Request('https://api.github.com' + route, headers={
                     'Accept': 'application/vnd.github+json', 'User-Agent': 'bijux-iac-read-plan',
                     'X-GitHub-Api-Version': '2022-11-28'})
@@ -153,13 +178,27 @@ class ReadGateway:
                             error.close()
                     else:
                         error.close()
-                        retry_after = headers.get('Retry-After', '')
-                        retryable = status in {429, 500, 502, 503, 504} or (
-                            status == 403 and retry_after.isdecimal() and int(retry_after) <= 2)
-                        self.receipt['requests'].append({'path': route, **http_failure(status, headers)})
-                        if retryable and attempt < 2:
-                            time.sleep(min(2, int(retry_after)) if retry_after.isdecimal() else 1)
+                        failure = {'path': route, **http_failure(status, headers)}
+                        now, wall = time.monotonic(), time.time()
+                        delay = retry_delay(failure, wall)
+                        if delay is not None:
+                            self.not_before = max(self.not_before, now + delay)
+                            self.retry_at_unix = wall + delay
+                            disposition = ('exhausted' if attempt == 2 or
+                                self.receipt['upstream_requests'] >= self.request_limit else
+                                'deferred' if self.not_before >= self.deadline else 'retry')
+                            failure['retry'] = {'disposition': disposition, 'delay_seconds': delay,
+                                               'earliest_at_unix': self.retry_at_unix}
+                        elif failure['failure_reason'] == 'rate-limit-exhausted':
+                            failure['retry'] = {'disposition': 'refused', 'delay_seconds': None,
+                                               'earliest_at_unix': None}
+                        self.receipt['requests'].append(failure)
+                        if delay is not None and disposition == 'retry':
+                            if delay: time.sleep(delay)
                             continue
+                        if delay is not None and disposition == 'deferred':
+                            raise ValueError('public GitHub GET deferred beyond its remaining operation budget; '
+                                             'authentication fallback is forbidden') from None
                         raise ValueError(f'public GitHub GET failed ({status}); authentication fallback is forbidden') from None
                 if status not in {200, 404} or len(body) > 1024 * 1024:
                     raise ValueError('unexpected response status or oversized public JSON')
@@ -168,10 +207,13 @@ class ReadGateway:
                     if (not isinstance(value, dict) or value.get('private') is not False
                             or value.get('full_name') != route[len('/repos/'):]):
                         raise ValueError('native public read requires an observed public repository')
+                quota = http_failure(status, headers)['response_headers']
                 self.receipt['requests'].append({'path': route, 'status': status,
                                                 'sha256': hashlib.sha256(body).hexdigest(),
                                                 'bytes': len(body),
-                                                'rate_limit_remaining': headers.get('X-RateLimit-Remaining')})
+                                                'response_headers': quota,
+                                                'rate_limit_remaining': (str(quota['x-ratelimit-remaining'])
+                                                    if 'x-ratelimit-remaining' in quota else None)})
                 self.cache[route] = status, body
                 return status, body
             raise ValueError('public GitHub retry budget exhausted')

@@ -111,9 +111,14 @@ class PublicReadsTests(unittest.TestCase):
             def unavailable(request, timeout):
                 calls.append(request)
                 raise urllib.error.HTTPError(request.full_url, 503, 'unavailable', {}, None)
-            with self.gateway(Path(directory), opener=unavailable) as gateway, patch('scripts.github.public_reads.time.sleep'):
-                with self.assertRaises(urllib.error.HTTPError):
-                    urllib.request.urlopen(gateway.url + '/repos/bijux/bijux-iac')
+            elapsed = [0]
+            def wait(seconds): elapsed[0] += seconds
+            gateway = self.gateway(Path(directory), opener=unavailable)
+            gateway.deadline = 180
+            with patch('scripts.github.public_reads.time.monotonic', side_effect=lambda: elapsed[0]), \
+                    patch('scripts.github.public_reads.time.sleep', side_effect=wait):
+                with self.assertRaises(ValueError):
+                    gateway.fetch('/repos/bijux/bijux-iac')
             self.assertEqual(len(calls), 3)
 
     def test_http_refusal_retains_only_validated_rate_diagnostics(self):
@@ -146,8 +151,12 @@ class PublicReadsTests(unittest.TestCase):
                         gateway.fetch('/repos/bijux/bijux-iac')
                 self.assertTrue(bodies and all(body.closed for body in bodies))
                 record = gateway.receipt['requests'][0]
-                self.assertEqual(record, {'path': '/repos/bijux/bijux-iac', 'status': status,
-                                         'failure_reason': reason, 'response_headers': expected})
+                self.assertEqual({key: value for key, value in record.items() if key != 'retry'},
+                    {'path': '/repos/bijux/bijux-iac', 'status': status,
+                     'failure_reason': reason, 'response_headers': expected})
+                if 'retry' in record:
+                    self.assertEqual(set(record['retry']), {'disposition', 'delay_seconds', 'earliest_at_unix'})
+                    self.assertIn(record['retry']['disposition'], {'retry', 'deferred', 'exhausted', 'refused'})
                 serialized = Path(directory, 'reads.json').read_text()
                 for marker in ('private-body-marker', 'credential-marker', 'cookie-marker',
                                'other-marker', 'raw-body-marker', 'Authorization', 'Set-Cookie'):
@@ -178,19 +187,22 @@ class PublicReadsTests(unittest.TestCase):
                 self.assertEqual(record['failure_reason'], 'forbidden-unclassified')
                 self.assertEqual(record['response_headers'], {})
 
-    def test_numeric_retry_after_diagnostics_preserve_bounded_backoff(self):
-        for value, calls, delay in [('2', 3, 2), ('3', 1, None)]:
+    def test_numeric_retry_after_diagnostics_preserve_the_advertised_backoff(self):
+        for value in ('2', '3'):
             with self.subTest(value=value), tempfile.TemporaryDirectory(dir=ROOT / 'artifacts') as directory:
                 def upstream(request, timeout):
                     raise urllib.error.HTTPError(request.full_url, 403, 'forbidden', {'Retry-After': value}, None)
-                with self.gateway(Path(directory), opener=upstream) as gateway, \
-                        patch('scripts.github.public_reads.time.sleep') as sleep:
+                elapsed = [0]
+                def wait(seconds): elapsed[0] += seconds
+                gateway = self.gateway(Path(directory), opener=upstream)
+                gateway.deadline = 180
+                with patch('scripts.github.public_reads.time.monotonic', side_effect=lambda: elapsed[0]), \
+                        patch('scripts.github.public_reads.time.sleep', side_effect=wait) as sleep:
                     with self.assertRaises(ValueError):
                         gateway.fetch('/repos/bijux/bijux-iac')
-                    self.assertEqual(gateway.receipt['upstream_requests'], calls)
-                    self.assertEqual(sleep.call_count, calls - 1)
-                    if delay is not None:
-                        sleep.assert_called_with(delay)
+                    self.assertEqual(gateway.receipt['upstream_requests'], 3)
+                    self.assertEqual(sleep.call_count, 2)
+                    sleep.assert_called_with(int(value))
                 self.assertTrue(all(row['response_headers'] == {'retry-after': {'seconds': int(value)}}
                                     for row in gateway.receipt['requests']))
 
