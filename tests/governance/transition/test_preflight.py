@@ -25,8 +25,10 @@ class Fixture:
             if not suffix:body=project(identifier,identifier in (88949531,88950131))
             elif suffix=='protected_environments':body=environments(identifier)
             else:body=[]
-        elif base=='repos/bijux/bijux-iac':
-            body={'id':1223469411,'full_name':'bijux/bijux-iac','default_branch':'main','owner':{'id':222414480}}
+        elif base in {'repos/bijux/bijux-iac','repos/bijux/bijux-std'}:
+            name=base[len('repos/'):]
+            body={'id':1223469411 if name.endswith('iac') else 1212849789,
+                  'full_name':name,'default_branch':'main','owner':{'id':222414480}}
         elif base.endswith('/actions/workflows'):body={'total_count':1,'workflows':[{'id':9,'path':'.github/workflows/known.yml','state':'disabled_manually'}]}
         elif base.endswith('/actions/runs'):body={'total_count':0,'workflow_runs':[]}
         elif base.endswith('/actions/permissions'):body={'enabled':False}
@@ -67,7 +69,7 @@ class ReadOnlyPreflightTests(unittest.TestCase):
         self.assertFalse(result['application_ready'])
 
     def test_source_ref_and_operator_identity_fail_closed(self):
-        for failure in ('repos/bijux/bijux-iac/git/ref/heads/main','user'):
+        for failure in ('repos/bijux/bijux-iac/git/ref/heads/main','user','repos/bijux/bijux-std'):
             broker=Fixture();broker.failure=failure
             with self.subTest(failure=failure),self.assertRaises(ValueError):
                 preflight.observe(Census(broker),'bijux/bijux-iac')

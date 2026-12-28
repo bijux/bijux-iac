@@ -57,19 +57,25 @@ def capture(census, repository):
         operator[provider]={'id':identifier,'login':login}
     sources={name:{} for name in ('bijux/bijux-std','bijux/bijux-iac')}
     for name in sources:
+        metadata=observe('github','repos/'+name)
+        require(isinstance(metadata,dict) and type(metadata.get('id')) is int
+                and metadata['id']==TARGETS[name] and metadata.get('full_name')==name
+                and metadata.get('default_branch')=='main'
+                and metadata.get('owner',{}).get('id')==222414480,
+                'Foundation source namespace was replaced or is unavailable')
         value=observe('github','repos/'+name+'/git/ref/heads/main')
         selected=value.get('object',{}).get('sha') if isinstance(value,dict) else None
         revision(selected);sources[name]['github']=selected
     projects={}
     for identifier,spec in PROJECTS.items():
         prefix='projects/'+str(identifier)
+        project=project_view(observe('gitlab',prefix),identifier)
         branch=observe('gitlab',prefix+'/repository/branches/main')
         selected=branch.get('commit',{}).get('id') if isinstance(branch,dict) else None
         revision(selected);sources[spec['repository']][spec['kind']]=selected
         if spec['repository']!=repository:continue
         # Never persist incidental runner tokens, import credentials or other
         # unrelated project metadata returned by GitLab's project endpoint.
-        project=project_view(observe('gitlab',prefix),identifier)
         current={'project':project,
                  'branches':observe('gitlab',prefix+'/protected_branches',collection=True,identity='name'),
                  'deploy_keys':observe('gitlab',prefix+'/deploy_keys',collection=True),
