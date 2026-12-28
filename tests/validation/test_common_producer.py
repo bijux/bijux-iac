@@ -90,6 +90,9 @@ class CommonProducerTests(unittest.TestCase):
             value = workflow.render('a' * 40, mode=mode,
                                     tested_revision='d' * 40 if mode.startswith('isolated') else None)
             self.assertEqual(set(value['jobs']), {'standard', 'policy', 'report', 'origin'})
+            self.assertEqual(value['jobs']['policy']['name'], 'policy / github')
+            self.assertIn("dependabot[bot]", value['jobs']['policy']['if'])
+            self.assertIn('automation/dependency-lock-refresh', value['jobs']['policy']['if'])
             self.assertIn("github.event_name == 'pull_request'", value['jobs']['policy']['if'])
             self.assertIn('policy.result', value['jobs']['origin']['if'])
             self.assertIn('skipped', value['jobs']['origin']['if'])

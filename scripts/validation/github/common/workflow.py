@@ -50,10 +50,15 @@ def render(callee_revision, *, root=ROOT, mode='production-qualification-only', 
         'permissions': {'contents': 'read', 'actions': 'read', 'pull-requests': 'read',
                         'id-token': 'write', 'attestations': 'write'},
         'with': {'tested-source-revision': tested}}
-    return dependency_projection({'name': 'read-only infrastructure common verification',
+    value = dependency_projection({'name': 'read-only infrastructure common verification',
         'on': {'pull_request': {'branches': ['main']}, 'workflow_dispatch': {}},
         'permissions': {'contents': 'read', 'actions': 'read', 'pull-requests': 'read'},
         'jobs': {'standard': standard_job, 'policy': policy, 'report': report, 'origin': origin}})
+    # GitHub retains an unevaluated dynamic name for an inapplicable job.
+    # Keep its physical policy identity literal while preserving every event
+    # and authored-proposal condition; PR collection still requires success.
+    value['jobs']['policy']['name'] = 'policy / github'
+    return value
 
 
 def packet(*, root=ROOT, mode='production-qualification-only', tested_revision=None):
