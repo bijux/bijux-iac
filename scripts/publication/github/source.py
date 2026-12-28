@@ -106,7 +106,10 @@ def verify_family(root, name, commit, run_id, attempt, profile, *, api, source_b
         run=initial['run'], jobs=initial['jobs'], checks=initial['checks'], metadata=metadata,
         source_bytes=source_bytes, trusted_root=trust, reobserve=reobserve, parser=parser)
     tested = acquire_std_source(root, commit)
-    result = family.completed(archive['files']['subject.json'], family.native_owners(tested), initial, verified_origin=origin)
+    expected = family.native_owners(tested, include_github_policy=True)
+    require(isinstance(expected, dict) and len(expected) == 85 and 'policy / github' in expected,
+            'Owning production Std workloads must include their complete GitHub policy family')
+    result = family.completed(archive['files']['subject.json'], expected, initial, verified_origin=origin)
     return {'status': 'admitted', 'scope': 'source', 'provider': 'github', 'repository': 'bijux/' + name,
             'commit': commit, 'run_id': run_id, 'attempt': attempt, 'artifact_id': meta['id'],
             'artifact_sha256': hashlib.sha256(body).hexdigest(), 'evidence': result, 'observation': api.observation()}

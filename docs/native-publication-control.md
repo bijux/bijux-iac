@@ -87,7 +87,10 @@ maintained verification and complete family/signer completion remain mandatory.
 GitLab source admission remains current and GitHub production proof is unavailable.
 Later reviewed qualification must install exact production policy/trust-root
 bytes and select the source provider. Frozen/retired providers refuse. Isolated
-qualification or candidate metadata cannot supply production trust. Std's 85-job
+qualification or candidate metadata cannot supply production trust. Production
+Std source interpretation requires its owning 85-workload population, including
+`policy / github`, followed by the separately verified signer. The historical
+84-workload shared qualification default is not that production contract. This
 family cannot replace IaC's separately qualified five-duty validation, and manual
 controller execution does not invent an infrastructure validation event.
 

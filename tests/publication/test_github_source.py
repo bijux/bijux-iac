@@ -58,6 +58,51 @@ class GitHubSourceConsumerTests(unittest.TestCase):
             github_source.verify_family(ROOT, 'bijux-iac', 'a' * 40, 9, 1, {},
                 api=Mock(), source_bytes=Mock(), metadata=Mock())
 
+    def consume_standard(self, owners):
+        """Represent signature success; retain real ZIP parsing and source routing."""
+        folder = ROOT / 'artifacts/publication-handover/tests';folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=folder) as directory:
+            root = Path(directory);(root / 'trust.json').write_text('{}')
+            with patch('scripts.standards.ci.acquire_std_source', return_value=ROOT / '.bijux'):
+                actual = github_source.owning_modules(ROOT)
+            origin = {'status': 'represented-maintained-verification'}
+            attestation = SimpleNamespace(verify=Mock(return_value=origin))
+            family = SimpleNamespace(native_owners=Mock(return_value=owners),
+                                     completed=Mock(return_value={'status': 'represented-completion'}))
+            modules = (actual[0], attestation, family, actual[3], actual[4])
+            policy = {'repository': 'bijux/bijux-std', 'repository_id': 1212849789,
+                      'owner_id': 222414480, 'role': 'existing-main',
+                      'source_ref': 'refs/heads/main', 'workflow_id': 7}
+            run = {'id': 9, 'run_attempt': 1, 'head_sha': 'a' * 40,
+                   'head_branch': 'main', 'event': 'workflow_dispatch', 'run_number': 9}
+            api = Mock();api.snapshot.return_value = {'run': run, 'jobs': {}, 'checks': {}}
+            api.request.return_value = {'sha': 'a' * 40}
+            api.pages.side_effect = [{'workflow_runs': [run]}, {'artifacts': [
+                {'id': 1, 'name': 'native-origin-9-1'}]}]
+            api.artifact.return_value = ({'id': 1}, zip_files({'subject.json': {},
+                'attestation.sigstore.json': {}, 'source-inputs.json': {}}))
+            with patch('scripts.publication.github.source.acquire_std_source', return_value=ROOT / '.bijux'):
+                result = github_source.verify_family(root, 'bijux-std', 'a' * 40, 9, 1,
+                    {'policy': policy, 'trusted_root': 'trust.json'}, api=api,
+                    source_bytes=Mock(), metadata=Mock(), modules=modules)
+            family.native_owners.assert_called_once_with(ROOT / '.bijux', include_github_policy=True)
+            family.completed.assert_called_once_with(b'{}', owners, api.snapshot.return_value,
+                                                     verified_origin=origin)
+            return result
+
+    def test_current_production_standard_includes_its_policy_workload(self):
+        owners = {f'std / represented {index}': {} for index in range(84)}
+        owners['policy / github'] = {}
+        self.assertEqual(self.consume_standard(owners)['status'], 'admitted')
+
+    def test_historical_or_missing_policy_populations_cannot_qualify_production(self):
+        cases = [{f'std / represented {index}': {} for index in range(84)},
+                 {f'std / represented {index}': {} for index in range(85)},
+                 {'policy / github': {}, **{f'std / represented {index}': {} for index in range(83)}}]
+        for owners in cases:
+            with self.subTest(owners=list(owners)), self.assertRaisesRegex(ValueError, 'production Std'):
+                self.consume_standard(owners)
+
     def test_corrupt_trust_bytes_reach_the_actual_owning_verifier_and_cannot_qualify(self):
         folder = ROOT / 'artifacts/publication-handover/tests';folder.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=folder) as directory:
