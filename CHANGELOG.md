@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#104](https://github.com/bijux/bijux-iac/pull/104) — terminal governance execution evidence
+
+- Persist post-review pre-operation refusals and inventory validation exits while retaining interrupt and uncertain-write semantics.
+- Admit complete receipt-sequence capacity before remote operations using unchanged JSON/history bounds and conservative sole-writer accounting.
+- Restrict Terraform provider processes to declared inputs, preserving explicit authentication and the credential-free paired loopback mode.
+- Qualify failure, capacity and environment boundaries with local regressions and an actual stub process; retain separate live governance and storage-failure limits.
+
 ### [#103](https://github.com/bijux/bijux-iac/pull/103) — complete execution source identities
 
 - Hash actual Make, standards, contract-test and module inputs consistently in local and immutable observations, excluding generated caches without hiding unexpected source.
