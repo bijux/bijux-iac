@@ -117,7 +117,7 @@ class Controller:
                 'remote_writes': False, 'remote_write_attempted': False}
             self.journal(result); return result
         target_broker = claim_reads.Broker(self.root, gh=self.broker.pins['github']['path'],
-            token=app._api._token, home=self.output / 'target-read-home', budget=self.budget)
+            token=environment.get('GH_TOKEN', ''), home=self.output / 'target-read-home', budget=self.budget)
         target = claim_reads.Reader(subject['repository'], broker=target_broker,
             native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
             actions=tuple(self.controller_api.actions))
@@ -127,7 +127,7 @@ class Controller:
             self.request.source_run_attempt, api=target, source_bytes=sources, metadata=target.metadata,
             modules=getattr(self, 'source_modules', self.modules), parser=self.parser, trusted_root=trust,
             trusted_root_sha256=self.capability.trust.ROOT_SHA256)
-        binary = artifacts.CandidateArtifacts(subject['repository'], app._api._token,
+        binary = artifacts.CandidateArtifacts(subject['repository'], environment.get('GH_TOKEN', ''),
             native_class=self.modules[-1].NativeAPI, budget=self.budget, account_http=self.reserve_http)
         prepared = candidate.prepare(image, capability=self.capability, api=target, binary=binary,
             source_root=self.checkout if image.repository == 'bijux-std' else self.root,

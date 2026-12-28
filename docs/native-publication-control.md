@@ -246,6 +246,11 @@ waits for that actual successful controller, avoiding a cyclic publisher wait.
 Missing installed publisher activation/source variables remain unavailable.
 Existing-tag recovery remains refused without an independently verified release;
 this route does not infer a no-op or completion from dispatch acknowledgment.
+Proof, public source graph and candidate payload reads use only the explicit
+built-in read-only job token. The existing selected App token stays within its
+fixed SDK identity, variable and dispatch operations, and is not supplied to
+signature/parser proof subprocesses or binary payload readers. Cross-repository
+read refusal remains unavailable; there is no alternate credential fallback.
 
 A first registry namespace may remain unavailable before any image exists. That
 result grants no version-tag permission or empty-catalogue claim. After accepted

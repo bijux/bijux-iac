@@ -81,11 +81,11 @@ class ImageApplicationTests(unittest.TestCase):
         context = self.context
         with ExitStack() as stack:
             stack.enter_context(patch.object(application.client, 'installation_client', return_value=self.app))
-            stack.enter_context(patch.object(application.claim_reads, 'Broker', return_value=context.broker))
+            self.proof_broker = stack.enter_context(patch.object(application.claim_reads, 'Broker', return_value=context.broker))
             stack.enter_context(patch.object(application.claim_reads, 'Reader', return_value=self.target))
             stack.enter_context(patch.object(application.source, 'prepare', return_value=self.proof))
             stack.enter_context(patch.object(application.candidate, 'prepare', return_value=self.candidate))
-            stack.enter_context(patch.object(application.artifacts, 'CandidateArtifacts', return_value=SimpleNamespace()))
+            self.binary_reader = stack.enter_context(patch.object(application.artifacts, 'CandidateArtifacts', return_value=SimpleNamespace()))
             stack.enter_context(patch.object(application.registry, 'open_reader', return_value=self.registry))
             stack.enter_context(patch.object(application.controller_history, 'History', return_value=self.history))
             stack.enter_context(patch.object(application.controller, 'admit',
@@ -98,6 +98,8 @@ class ImageApplicationTests(unittest.TestCase):
         result = self.run_control()
         self.assertEqual(result['status'], 'claim-issued'); self.assertEqual(len(self.posts), 1)
         self.assertEqual(len(self.issued), 1)
+        self.assertEqual(self.proof_broker.call_args.kwargs['token'], 'represented-owning-read-token')
+        self.assertEqual(self.binary_reader.call_args.args[1], 'represented-owning-read-token')
         last_registry = len(self.events) - 1 - self.events[::-1].index('registry')
         self.assertEqual(self.events[last_registry + 1:], ['source', 'controller', 'candidate'])
         states = [json.loads(path.read_bytes()) for path in (self.fixture.path.parent / 'receipt-history').glob('*.json')]
