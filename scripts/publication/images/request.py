@@ -1,0 +1,69 @@
+"""Bind the owning image input contract to one source-owned publisher request."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import json
+
+from scripts.inventory.authority import GITHUB_IDENTITIES
+from scripts.io.json import strict_json
+from scripts.publication.credentials import require
+
+FOUNDATIONS = frozenset({'bijux-std', 'bijux-iac'})
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+
+
+def _subject(repository, inputs, contract):
+    require(isinstance(repository, str) and repository in FOUNDATIONS,
+            'Executable image requests belong only to the two foundation publishers')
+    require(isinstance(inputs, dict), 'Explicit owning image dispatch inputs are required')
+    owned = contract.profile('bijux/' + repository, GITHUB_IDENTITIES[repository], 222414480)
+    checked = contract.inputs(inputs, 'bijux/' + repository,
+                              repository_id=GITHUB_IDENTITIES[repository])
+    require(checked.get('repository') == 'bijux/' + repository
+            and checked.get('repository_id') == GITHUB_IDENTITIES[repository]
+            and checked.get('owner_id') == 222414480
+            and checked.get('profile') == owned['profile']
+            and checked.get('destination') == owned['destination'],
+            'Owning executable image contract returned a foreign publisher identity')
+    return checked
+
+
+@dataclass(frozen=True)
+class ImageRequest:
+    repository: str
+    payload: bytes
+
+    @classmethod
+    def bind(cls, repository, inputs, *, contract):
+        # The source-owned module interprets its exact strings, package scope,
+        # platform population and candidate/promotion distinction. The request
+        # cannot supply that module or choose another destination.
+        checked = _subject(repository, inputs, contract)
+        normalized = dict(inputs)
+        if 'platform_manifests' in checked:
+            normalized['platform_manifests_json'] = canonical(checked['platform_manifests']).decode()
+        return cls(repository, canonical(normalized))
+
+    def inputs(self):
+        return strict_json(self.payload)
+
+    def subject(self, *, contract):
+        # Revalidation protects the immutable request bytes across callbacks;
+        # it does not assert current source, approval or execution admission.
+        return _subject(self.repository, self.inputs(), contract)
+
+    def identity(self, *, contract):
+        subject = self.subject(contract=contract)
+        value = {'schema_version': 1, 'repository': self.repository,
+                 'workflow': contract.WORKFLOW, 'inputs': self.inputs(), 'subject': subject}
+        return {'schema_version': 1, 'request': value,
+                'sha256': hashlib.sha256(canonical(value)).hexdigest()}
+
+    def release_key(self, *, contract):
+        subject = self.subject(contract=contract)
+        return {'repository_id': subject['repository_id'], 'destination': subject['destination'],
+                'release_tag': subject['release_tag']}

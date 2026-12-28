@@ -52,6 +52,16 @@ without another POST. Unknown writes or an interrupted `dispatching` receipt
 require independent downstream readback and prevent retry and ownership transfer.
 A matching Hub head, new run ID or repeated command cannot clear that uncertainty.
 
+Foundation executable requests have their own immutable typed value. The owning
+Std image contract interprets candidate and promotion strings; IaC binds the
+result to the exact foundation repository, numeric identity and source-owned
+package destination. Equivalent platform JSON maps have one canonical request
+identity. Candidate digest, attempt and evidence changes remain distinct request
+bytes, while the package/version release key remains the same so conflicting
+claims can be reconciled independently of evidence retries. This typed value
+does not establish current source, approval, verified image contents or controller
+admission. It neither extends the active manual target map nor enables dispatch.
+
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
 selected `--operation dispatch`. Without the argument it reads
