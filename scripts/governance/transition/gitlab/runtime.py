@@ -7,7 +7,7 @@ from scripts.governance.transition.gitlab.custody import PROJECTS, canonical, re
 CI_FIELDS=('builds_access_level','jobs_enabled','shared_runners_enabled',
            'group_runners_enabled','auto_devops_enabled')
 ENVIRONMENTS={88948041:{'publication'},88949971:{'publication','publication-control'}}
-ACTIVE_PIPELINES={'created','waiting_for_resource','preparing','pending','running','manual','scheduled'}
+ACTIVE_PIPELINES={'created','waiting_for_resource','preparing','pending','running','canceling','manual','scheduled'}
 
 
 def project_view(project, project_id):
@@ -93,10 +93,11 @@ def quiet_queue(value):
     return copy.deepcopy(value)
 
 
-def plan(project_id, project, *, environments=None, queue=None, restore=None):
+def plan(project_id, project, *, environments=None, queue=None, restore=None, restored_queue=None):
     require(project_id in ENVIRONMENTS,'Only canonical runtime custody may change')
     before=project_view(project,project_id)
     if restore is None:
+        require(restored_queue is None,'Fence cannot assert a hidden recovery queue')
         retained=retain_environments(project_id,before,environments)
         quiet_queue(queue)
         after={**before,'builds_access_level':'disabled',
@@ -107,10 +108,12 @@ def plan(project_id, project, *, environments=None, queue=None, restore=None):
         require(environments is None and queue is None,
                 'Disabled CI cannot supply fresh environment or queue observations')
         retained=copy.deepcopy(restore);after=copy.deepcopy(restore['project'])
+        quiet_queue(restored_queue)
         operation='restore-ci-runtime'
     value={'provider':'gitlab','operation':operation,'repository':PROJECTS[project_id]['repository'],
            'project_id':project_id,'before':before,'after':after,'retained':retained,
-           'queue':copy.deepcopy(queue),'endpoint':'projects/'+str(project_id),
+           'queue':copy.deepcopy(queue),'restored_queue':copy.deepcopy(restored_queue),
+           'endpoint':'projects/'+str(project_id),
            'method':'PUT','body':{field:after[field] for field in CI_FIELDS}}
     return {**value,'sha256':hashlib.sha256(canonical(value)).hexdigest()}
 
@@ -134,7 +137,8 @@ def execute(proposal,*,read,write,observe_current,admit,claim,retain):
     recovering=value['operation']=='restore-ci-runtime'
     regenerated=plan(value['project_id'],value['before'],
                      environments=None if recovering else value['retained']['environments'],
-                     queue=value['queue'],restore=value['retained'] if recovering else None)
+                     queue=value['queue'],restore=value['retained'] if recovering else None,
+                     restored_queue=value['restored_queue'])
     require(canonical(regenerated)==canonical(proposal),'Runtime descriptor exceeds its owned delta')
 
     def unchanged():
@@ -163,7 +167,8 @@ def execute(proposal,*,read,write,observe_current,admit,claim,retain):
             require(canonical(fresh['project'])==canonical(actual)
                     and canonical(fresh['environments'])==canonical(value['retained']['environments']),
                     'Restored environment grants or identities differ')
-            quiet_queue(fresh['queue'])
+            require(canonical(quiet_queue(fresh['queue']))==canonical(value['restored_queue']),
+                    'Restored queue or schedule census differs from reviewed custody')
         else:
             closed_custody(value['project_id'],actual,retained=value['retained'])
     except BaseException:

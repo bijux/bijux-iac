@@ -61,13 +61,19 @@ def expected(request,completed):
         else:
             project=current['gitlab'][str(descriptor['project_id'])]
             operation=descriptor['operation']
-            if operation=='fence-ci-runtime':
+            if operation in {'fence-ci-runtime','restore-ci-runtime'}:
                 admission.require(project['project']==descriptor['before']
                     and after==descriptor['after'],'Historical runtime effect changed')
                 project['project']=copy.deepcopy(after)
-                project.pop('environments');project.pop('pipelines');project.pop('schedules')
-                project['execution']={'status':'runtime-disabled','environment':'unavailable',
-                                      'queues':'unavailable','schedules':'unavailable'}
+                if operation=='fence-ci-runtime':
+                    project.pop('environments');project.pop('pipelines');project.pop('schedules')
+                    project['execution']={'status':'runtime-disabled','environment':'unavailable',
+                                          'queues':'unavailable','schedules':'unavailable'}
+                else:
+                    project.pop('execution')
+                    project.update(environments=copy.deepcopy(descriptor['retained']['environments']),
+                        pipelines=copy.deepcopy(descriptor['restored_queue']['pipelines']),
+                        schedules=copy.deepcopy(descriptor['restored_queue']['schedules']))
             else:
                 admission.require(operation in {'freeze','restore'},'Historical runtime recovery requires its owning factory')
                 spec=custody.PROJECTS[descriptor['project_id']]
@@ -125,12 +131,19 @@ def proposal(request,current,operation,*,project_id=None):
                  else one(original['deploy_keys'],spec['key'])) if recovering else None
         return custody.plan(project_id,before,protected_branch=None if spec['kind']=='canonical' else branch,
                             restore=restore)
-    admission.require(operation=='fence-ci-runtime','Operation requires its separately qualified owning factory')
+    admission.require(operation in {'fence-ci-runtime','restore-ci-runtime'},
+                      'Operation requires its separately qualified owning factory')
     for key,value in current['gitlab'].items():
         declared=custody.PROJECTS[int(key)]
         branch=one(value['branches'],'main',key='name')
         custody.branch_image(branch,declared,0)
         if declared['kind']=='personal':custody.key_image(one(value['deploy_keys'],declared['key']),declared,False)
+    if operation=='restore-ci-runtime':
+        admission.require(current['github']['actions'].get('enabled') is False,
+                          'Runtime recovery requires GitHub execution disabled')
+        return runtime.plan(project_id,project['project'],
+            restore=runtime.retain_environments(project_id,original['project'],original['environments']),
+            restored_queue={'pipelines':original['pipelines'],'schedules':original['schedules']})
     return runtime.plan(project_id,project['project'],environments=project.get('environments'),
                         queue={'pipelines':project.get('pipelines'),'schedules':project.get('schedules')})
 

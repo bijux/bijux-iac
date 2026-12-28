@@ -46,9 +46,14 @@ class Broker:
             resource.update(copy.deepcopy(body),updated_at='server-time')
         elif len(parts)==2:
             project=self.current['gitlab'][parts[1]];project['project'].update(body)
-            project.pop('environments');project.pop('pipelines');project.pop('schedules')
-            project['execution']={'status':'runtime-disabled','environment':'unavailable',
-                                  'queues':'unavailable','schedules':'unavailable'}
+            if body['builds_access_level']=='disabled':
+                project.pop('environments');project.pop('pipelines');project.pop('schedules')
+                project['execution']={'status':'runtime-disabled','environment':'unavailable',
+                                      'queues':'unavailable','schedules':'unavailable'}
+            else:
+                from tests.governance.transition.test_runtime import environments
+                from tests.governance.transition.test_runtime_execution import queue
+                project.pop('execution');project.update(environments=environments(int(parts[1])),**queue())
         elif parts[2]=='protected_branches':
             branch=controller.one(self.current['gitlab'][parts[1]]['branches'],'main',key='name')
             branch['merge_access_levels'][0].update(access_level=body['allowed_to_merge'][0]['access_level'],
@@ -79,7 +84,7 @@ class AdmittedControllerTests(unittest.TestCase):
         value=payload();self.current['sources']=copy.deepcopy(value['sources'])
         value['before']=copy.deepcopy(self.current)
         value['allowed_operations']=['freeze-admission','restore-admission','freeze-gitlab-writers',
-                                     'restore-gitlab-writers','fence-ci-runtime']
+                                     'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime']
         self.request=requests.seal(value,now=150)
         self.broker=Broker(self.current);self.ledger=Ledger();self.now=150;self.observations=0
 
@@ -154,3 +159,21 @@ class AdmittedControllerTests(unittest.TestCase):
         self.broker.pins['github']['sha256']='f'*64
         with self.assertRaises(ValueError):self.apply('freeze-admission')
         self.assertEqual(self.broker.writes,[])
+
+    def test_complete_recovery_retains_environment_rows_and_all_writer_custody(self):
+        original=copy.deepcopy(self.current['gitlab'])
+        self.apply('freeze-admission')
+        for identifier in (88949971,88950131):self.apply('freeze-gitlab-writers',project_id=identifier)
+        def observe_runtime(identifier):
+            value=self.current['gitlab'][str(identifier)]
+            return {'project':copy.deepcopy(value['project']),
+                'environments':copy.deepcopy(value.get('environments')),
+                'queue':None if 'execution' in value else
+                    {'pipelines':copy.deepcopy(value['pipelines']),'schedules':copy.deepcopy(value['schedules'])}}
+        self.apply('fence-ci-runtime',project_id=88949971,observe_runtime=observe_runtime)
+        self.assertNotIn('environments',self.current['gitlab']['88949971'])
+        self.apply('restore-ci-runtime',project_id=88949971,observe_runtime=observe_runtime)
+        for identifier in (88950131,88949971):self.apply('restore-gitlab-writers',project_id=identifier)
+        self.apply('restore-admission')
+        self.assertEqual(self.current['gitlab'],original)
+        self.assertEqual(len(self.broker.writes),8)

@@ -15,7 +15,7 @@ from scripts.governance.transition.providers import Broker,TransportError
 from scripts.inventory.repositories import ROOT
 
 SUPPORTED={'freeze-admission','restore-admission','freeze-gitlab-writers',
-           'restore-gitlab-writers','fence-ci-runtime'}
+           'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime'}
 
 
 def main(argv=None):

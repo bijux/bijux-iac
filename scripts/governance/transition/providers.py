@@ -73,7 +73,7 @@ def endpoint(provider, method, path):
                     or (key in {'includes_parents', 'include_retried'} and value in {'true', 'false'})
                     or (key == 'state' and value in {'open', 'closed', 'all'})
                     or (key == 'status' and value in {'created', 'waiting_for_resource', 'preparing',
-                        'pending', 'running', 'success', 'failed', 'canceled', 'skipped', 'manual', 'scheduled',
+                        'pending', 'running', 'canceling', 'success', 'failed', 'canceled', 'skipped', 'manual', 'scheduled',
                         'queued', 'in_progress', 'waiting', 'requested'})
                     or (key == 'source' and value in {'push', 'web', 'api', 'schedule',
                         'merge_request_event', 'parent_pipeline'})

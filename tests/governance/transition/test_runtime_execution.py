@@ -41,7 +41,7 @@ class RuntimeExecutionTests(unittest.TestCase):
         frozen=self.apply(proposal)
         self.assertEqual(frozen['builds_access_level'],'disabled')
         self.assertEqual(self.environments,original)
-        recovery=runtime.plan(self.identifier,self.current,restore=proposal['retained'])
+        recovery=runtime.plan(self.identifier,self.current,restore=proposal['retained'],restored_queue=proposal['queue'])
         restored=self.apply(recovery)
         self.assertEqual(restored,proposal['before'])
         self.assertEqual(self.environments,original)
@@ -49,9 +49,10 @@ class RuntimeExecutionTests(unittest.TestCase):
         self.assertNotIn('credential-marker',str(self.records))
 
     def test_active_queue_or_schedule_and_missing_population_refuse(self):
-        for mutation in ('pipeline','schedule','missing'):
+        for mutation in ('pipeline','canceling','schedule','missing'):
             self.queue=queue()
             if mutation=='pipeline':self.queue['pipelines']['running']=[{'id':9}]
+            elif mutation=='canceling':self.queue['pipelines']['canceling']=[{'id':9,'status':'canceling'}]
             elif mutation=='schedule':self.queue['schedules']=[{'id':9,'active':True}]
             else:del self.queue['pipelines']['pending']
             with self.subTest(mutation=mutation),self.assertRaises(ValueError):self.proposal()
@@ -84,7 +85,16 @@ class RuntimeExecutionTests(unittest.TestCase):
 
     def test_restore_refuses_changed_hidden_grant_after_reenable(self):
         proposal=self.proposal();self.apply(proposal)
-        recovery=runtime.plan(self.identifier,self.current,restore=proposal['retained'])
+        recovery=runtime.plan(self.identifier,self.current,restore=proposal['retained'],restored_queue=proposal['queue'])
         self.environments[0]['deploy_access_levels'][0]['id']+=1
+        with self.assertRaises(ValueError):self.apply(recovery)
+        self.assertEqual(self.records[-1]['state'],'unknown')
+
+    def test_restore_cannot_infer_hidden_queue_or_accept_changed_inactive_schedule(self):
+        proposal=self.proposal();self.apply(proposal)
+        with self.assertRaises(ValueError):
+            runtime.plan(self.identifier,self.current,restore=proposal['retained'])
+        recovery=runtime.plan(self.identifier,self.current,restore=proposal['retained'],restored_queue=proposal['queue'])
+        self.queue['schedules']=[{'id':7,'active':False}]
         with self.assertRaises(ValueError):self.apply(recovery)
         self.assertEqual(self.records[-1]['state'],'unknown')

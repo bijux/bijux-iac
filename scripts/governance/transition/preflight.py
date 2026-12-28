@@ -5,12 +5,12 @@ import re
 
 from scripts.governance.transition.providers import TARGETS, ACTORS, TransportError
 from scripts.governance.transition.gitlab.custody import PROJECTS
-from scripts.governance.transition.gitlab.runtime import project_view, environment_view
+from scripts.governance.transition.gitlab.runtime import project_view, environment_view, ACTIVE_PIPELINES
 from scripts.governance.transition.github.admission import require
 from scripts.governance.transition.requests import revision
 
 GITHUB_ACTIVE=('queued','in_progress','waiting','requested','pending')
-GITLAB_ACTIVE=('created','waiting_for_resource','preparing','pending','running','manual','scheduled')
+GITLAB_ACTIVE=tuple(sorted(ACTIVE_PIPELINES))
 
 
 def effective_identity(row):
