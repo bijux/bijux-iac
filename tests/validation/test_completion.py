@@ -4,7 +4,7 @@ import hashlib
 import json
 import unittest
 from scripts.validation.github import completion
-from scripts.validation.github.contracts import SIGNER
+from scripts.validation.github.contracts import SIGNER,PUBLIC_READ_AUTHENTICATION
 from tests.validation import test_collector
 
 
@@ -33,6 +33,20 @@ class CompletionTests(unittest.TestCase):
         for origin in [{},{'status':'verified'}]:
             self.origin=origin
             with self.assertRaises(ValueError):self.complete()
+
+    def test_completed_native_family_cannot_borrow_authenticated_legacy_plan(self):
+        self.fixture.config.update(schema=2,public_read_authentication=PUBLIC_READ_AUTHENTICATION)
+        with self.assertRaises(ValueError):self.complete()
+        self.value['plan_summary'].update(github_authentication=PUBLIC_READ_AUTHENTICATION,
+            public_reads={'version':2,'authentication':PUBLIC_READ_AUTHENTICATION,'remote_writes':False,'failures':0})
+        def bind():
+            self.body=json.dumps(self.value).encode()
+            self.origin['subject_sha256']=hashlib.sha256(self.body).hexdigest()
+        bind();self.assertEqual(self.complete()['validation'],'passed')
+        original=copy.deepcopy(self.value['plan_summary']['public_reads'])
+        for changes in [{'version':1},{'authentication':'anonymous'},{'failures':1},{'remote_writes':True}]:
+            self.value['plan_summary']['public_reads']={**original,**changes};bind()
+            with self.subTest(changes=changes),self.assertRaises(ValueError):self.complete()
 
     def test_failed_cancelled_queued_or_missing_signer_refuses(self):
         for conclusion in ['failure','cancelled',None]:

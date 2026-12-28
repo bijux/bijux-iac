@@ -7,7 +7,7 @@ from pathlib import Path
 from scripts.io.json import strict_json
 from scripts.standards.source import commit_id,require
 from scripts.validation.github import collector,identity,source_inputs
-from scripts.validation.github.contracts import SOURCE
+from scripts.validation.github.contracts import SOURCE, PUBLIC_READ_AUTHENTICATION
 
 PATH='.github/workflows/infrastructure-common.yml'
 SIGNER='common / origin / execution origin'
@@ -28,8 +28,15 @@ def population(native,family,*,active_report=SIGNER):
     return family(expected,native,active_report=active_report)
 
 
-def completed(body,native,verified_origin,*,family):
+def completed(body,native,verified_origin,*,family,authentication='anonymous'):
     value=strict_json(body)
+    require(authentication in {'anonymous',PUBLIC_READ_AUTHENTICATION},
+            'Independent expected common public read mode is unavailable')
+    require(type(value.get('schema')) is int and (
+        authentication=='anonymous' and value['schema']==1 and 'public_read_authentication' not in value
+        or authentication==PUBLIC_READ_AUTHENTICATION and value['schema']==2
+            and value.get('public_read_authentication')==authentication),
+        'Common source read mode differs from independent admission')
     require(verified_origin.get('status')=='verified' and verified_origin.get('closure',{}).get('status')=='verified'
         and verified_origin.get('subject_sha256')==hashlib.sha256(body).hexdigest()
         and value.get('role')=='infrastructure-common-qualification' and value.get('scope')=='isolated-qualification-only'

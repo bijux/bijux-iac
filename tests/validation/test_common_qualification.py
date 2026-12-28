@@ -11,6 +11,7 @@ from tests.validation import test_collector
 from tests.validation.qualification import common
 from tests.validation.qualification.common.workflow import render_origin
 from tests.validation import test_origin
+from scripts.validation.github.contracts import PUBLIC_READ_AUTHENTICATION
 
 
 class CommonQualificationTests(unittest.TestCase):
@@ -87,6 +88,15 @@ class CommonQualificationTests(unittest.TestCase):
             'tested_source':{**value['tested_source'],'relationship':'accepted-executed-root-checkout-contract'},
             'signer':{'job_id':signer['id'],'check_run_url':signer['check_run_url']}}
         self.assertEqual(common.completed(body,native,origin,family=self.fixture.modules[0])['status'],'verified')
+        with self.assertRaises(ValueError):
+            common.completed(body,native,origin,family=self.fixture.modules[0],authentication=PUBLIC_READ_AUTHENTICATION)
+        native_value={**value,'schema':2,'public_read_authentication':PUBLIC_READ_AUTHENTICATION}
+        native_body=json.dumps(native_value).encode()
+        native_origin={**origin,'subject_sha256':hashlib.sha256(native_body).hexdigest()}
+        self.assertEqual(common.completed(native_body,native,native_origin,family=self.fixture.modules[0],
+            authentication=PUBLIC_READ_AUTHENTICATION)['status'],'verified')
+        with self.assertRaises(ValueError):
+            common.completed(native_body,native,native_origin,family=self.fixture.modules[0])
         signer['conclusion']='failure'
         with self.assertRaises(ValueError):common.completed(body,native,origin,family=self.fixture.modules[0])
         with self.assertRaises(ValueError):common.completed(body,native,{},family=self.fixture.modules[0])
