@@ -12,7 +12,11 @@ from tests.governance.transition.test_runtime import project, environments
 
 class StagedReadbackTests(unittest.TestCase):
     def source(self, profile):
-        document = load_transition(); document['repositories'][0]['desired'] = profile
+        document = load_transition()
+        # Pre-transfer controls retain their original legacy activation baseline.
+        for row in document['repositories']:
+            row.update(desired='gitlab-owned', activated={'profile': 'gitlab-owned', 'generation': 0})
+        document['repositories'][0]['desired'] = profile
         return transition_view(document)
 
     def observed(self, profile):
@@ -152,7 +156,7 @@ class StagedReadbackTests(unittest.TestCase):
             extra = self.observed(profile)['github']
             for key in ('actions', 'workflow_permissions', 'validation_source', 'source_revision', 'workflows', 'action_policies'):
                 github[key] = copy.deepcopy(extra[key])
-        document = load_transition(); row = document['repositories'][0]
+        document = self.source('github-owned').data(); row = document['repositories'][0]
         row.update(desired=profile, activated={'profile': 'github-owned', 'generation': 1})
         return observed, transition_view(document)
 
