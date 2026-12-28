@@ -154,10 +154,10 @@ def source_closure(reader, parse, *, repository, revision, path):
 
 class StructuralParser:
     """Use the owning verified portable Ruby distribution with isolated loaders."""
-    def __init__(self, bootstrap, processes):
+    def __init__(self, bootstrap, processes, *, executable=None):
         self.bootstrap = bootstrap; self.processes = processes
         self.row = bootstrap.read_lock()['tools']['ruby']
-        executable = shutil.which('ruby')
+        executable = executable if executable is not None else shutil.which('ruby')
         require(executable is not None, 'The source-owned qualified structural parser is unavailable')
         self.executable = Path(executable).absolute()
         parts = Path(self.row['executable']).parts
@@ -166,7 +166,7 @@ class StructuralParser:
                 'Structural parser layout differs from its accepted runtime supply')
         self.validate()
         self.environment = bootstrap.tool_environment('ruby', self.root, self.row)
-        self.environment.update(HOME=str(processes.broker.home), TMPDIR=str(processes.broker.home))
+        self.environment.update(PATH='/usr/bin:/bin', HOME=str(processes.broker.home), TMPDIR=str(processes.broker.home))
 
     def validate(self):
         require(self.executable.resolve() == self.executable

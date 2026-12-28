@@ -207,6 +207,13 @@ reuses that immutable verification while rereading complete native candidate
 frames, artifacts, source bytes and highest attempt before dispatch. A saved
 candidate report cannot construct this live source-owned admission capability.
 
+The foundation workflow prepares only the pinned GitHub verifier and accepted
+portable Ruby parser through `python3 -B -m scripts.publication.images.runtime`.
+Parser archive, executable and complete library tree must match the accepted
+neutral runtime lock before execution. The image controller selects that exact
+ordinary executable, with isolated loader paths and no inherited credentials;
+a matching system Ruby version alone cannot replace the qualified distribution.
+
 A first registry namespace may remain unavailable before any image exists. That
 result grants no version-tag permission or empty-catalogue claim. After accepted
 source admission and durable publisher custody, the source publisher can upload
