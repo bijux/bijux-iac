@@ -109,7 +109,12 @@ The decision expires 24 hours after descriptor creation, including equality at
 the deadline. Material changes to baseline, intended effects, transport, source
 revision, input digests or API/provider representation require a new preflight
 and reviewed descriptor. Changing private binary plan bytes alone does not change
-the semantic decision. Expiry is checked again after each target's complete
+the semantic decision. Semantic comparison preserves nested JSON kinds: booleans
+cannot stand in for numbers, object key order is immaterial, arrays retain their
+order, and equal finite integer/decimal numbers remain equivalent. Non-finite,
+cyclic and non-JSON values are refused before descriptor publication or binding.
+The descriptor digest remains bound to its exact canonical JSON representation.
+Expiry is checked again after each target's complete
 ruleset before-image read, immediately before its possible PUT. Each target also
 rereads its repository identity and settings after earlier operations. API
 application remains limited to check additions and the retained selector; it

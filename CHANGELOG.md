@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#100](https://github.com/bijux/bijux-iac/pull/100) — typed reviewed JSON decisions
+
+- Distinguish nested JSON booleans from numbers before accepting reviewed governance scope, while preserving object reordering and equality between finite JSON numbers.
+- Refuse malformed JSON values and non-integer review-source identities without changing canonical descriptor digests, expiry or source bindings.
+- Exercise the actual preflight, review publication and apply boundaries with isolated positive and refusal controls; refused cases reach no operation callback.
+
 ### [#99](https://github.com/bijux/bijux-iac/pull/99) — GitHub foundation source authority
 
 - Record Std and IaC as active GitHub-owned foundations after native check and writer-state verification, retaining both exact nonexecuting GitLab history identities.
