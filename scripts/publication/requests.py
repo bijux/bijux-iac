@@ -115,9 +115,12 @@ def _reconcile_rows(matches):
     return {'status': 'not-dispatched', 'dispatch_allowed': True}
 
 
-
 def reconcile(identity, history):
-    """Reduce authenticated complete history; uncertainty never permits retry."""
+    """Reduce complete provider-authenticated history; uncertainty never permits retry.
+
+    Provider adapters own census completeness, artifact binding and exclusivity.
+    Missing receipt bytes cannot be represented as empty history by an adapter.
+    """
     require_identity(identity)
     groups = _history_index(history)
     group = groups.get(identity['sha256'])

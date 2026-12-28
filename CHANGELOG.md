@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#92](https://github.com/bijux/bijux-iac/pull/92) — historical intent admission and bounded drain checks
+
+- Validate the complete publication intent shape before accepting current or recorded digests through both provider adapters.
+- Preserve genuine canonical and legacy intent bytes, physical ownership and uncertain-outcome refusals.
+- Index complete controller history once so drain checks validate each physical record once at the admitted 1,000-record bound.
+
 ### [#90](https://github.com/bijux/bijux-iac/pull/90) — ruleset audit source identity
 
 - Bind standalone policy comparisons and retained snapshots to the exact requested repository, ruleset ID, source type, policy name and branch target.
