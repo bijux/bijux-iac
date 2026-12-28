@@ -45,6 +45,32 @@ class RulesetBeforeImageTests(unittest.TestCase):
             with self.subTest(detail=detail, discovery=discovery), self.assertRaises(ValueError):
                 self.capture(detail, discovery)
 
+    def test_requested_source_identity_is_shared_with_the_standalone_audit(self):
+        for change in ({"source": "bijux/bijux-core"}, {"source_type": "Organization"},
+                       {"id": 456}, {"id": True}, {"name": "another-policy"},
+                       {"target": "tag"}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "identity"):
+                self.capture({**DETAIL, **change})
+        for key in ("source", "source_type", "id"):
+            detail = {name: value for name, value in DETAIL.items() if name != key}
+            with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "identity"):
+                self.capture(detail)
+        with self.assertRaisesRegex(ValueError, "identity"):
+            self.capture(None)
+        legacy = {**DETAIL, "name": "main-pr-only-admin-bypass"}
+        self.assertEqual(self.capture(legacy, [{"id": 123, "name": legacy["name"], "target": "branch"}]),
+                         {"bijux-canon": legacy})
+
+    def test_invalid_discovery_identifier_never_requests_a_detail(self):
+        for identifier in (0, -1, True, "123", None):
+            discovery = [{"id": identifier, "name": DETAIL["name"], "target": "branch"}]
+            with self.subTest(identifier=identifier), \
+                    patch.object(rulesets, "list_rulesets", return_value=discovery), \
+                    patch.object(rulesets, "gh_api_json") as read:
+                with self.assertRaisesRegex(ValueError, "identity"):
+                    rulesets.ruleset_snapshot(INVENTORY)
+                read.assert_not_called()
+
     def test_old_or_incomplete_receipt_cannot_authorize_application(self):
         for expected in [None, {}, {"outside-family": DETAIL}]:
             with self.subTest(expected=expected), patch.object(rulesets, "ruleset_snapshot") as read:

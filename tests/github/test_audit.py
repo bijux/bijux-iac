@@ -54,5 +54,56 @@ class RulesetAuditTests(unittest.TestCase):
         self.assertTrue(any("bijux-gnss" in error for error in errors))
 
 
+class RulesetAuditIdentityTests(unittest.TestCase):
+    def detail(self):
+        return {**healthy_ruleset(), "id": 123, "source_type": "Repository",
+                "source": "bijux/bijux-canon"}
+
+    def compare(self, detail):
+        from unittest.mock import patch
+        from scripts.github import audit
+        with patch.object(audit, "gh_api_json", return_value=detail) as read, \
+                patch.object(audit, "ruleset_mismatches", wraps=audit.ruleset_mismatches) as policy:
+            result = audit.compare_ruleset("bijux-canon", ["example"],
+                [{"id": 123, "name": "main-branch-protection", "target": "branch"}])
+            read.assert_called_once_with("repos/bijux/bijux-canon/rulesets/123")
+            return result, policy.call_count
+
+    def test_matching_source_and_ruleset_identity_reaches_policy_comparison(self):
+        result, calls = self.compare(self.detail())
+        self.assertEqual(result, [])
+        self.assertEqual(calls, 1)
+
+    def test_foreign_missing_and_mismatched_identity_never_reaches_policy_comparison(self):
+        changes = [{"source": "bijux/bijux-core"}, {"id": 456},
+                   {"source_type": "Organization"}, {"name": "another-policy"},
+                   {"target": "tag"}, {"id": True}]
+        for change in changes:
+            with self.subTest(change=change):
+                result, calls = self.compare({**self.detail(), **change})
+                self.assertEqual(calls, 0)
+                self.assertEqual(len(result), 1)
+                self.assertIn("identity", result[0])
+        for missing in ("source", "source_type", "id"):
+            detail = self.detail(); del detail[missing]
+            with self.subTest(missing=missing):
+                result, calls = self.compare(detail)
+                self.assertEqual(calls, 0)
+                self.assertIn("identity", result[0])
+        result, calls = self.compare(None)
+        self.assertEqual(calls, 0)
+        self.assertIn("identity", result[0])
+
+    def test_invalid_discovery_identifier_refuses_before_detail_read(self):
+        from unittest.mock import patch
+        from scripts.github import audit
+        for identifier in (0, -1, True, "123", None):
+            with self.subTest(identifier=identifier), patch.object(audit, "gh_api_json") as read:
+                result = audit.compare_ruleset("bijux-canon", ["example"],
+                    [{"id": identifier, "name": "main-branch-protection"}])
+                self.assertTrue(result)
+                read.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
