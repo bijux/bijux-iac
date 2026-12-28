@@ -9,6 +9,7 @@ from collections.abc import Callable
 from scripts.inventory.roles import github_development_inventory, require_github_development_repository
 from scripts.github.api import gh_api_json
 from scripts.github.audit import RULESET_NAME, STATUS_APP_ID, ruleset_mismatches
+from scripts.github import protection
 
 API_VERSION = "2022-11-28"
 
@@ -23,6 +24,8 @@ def api_plan(inventory: dict, snapshots: dict, *, transition=None) -> list[dict]
     for repository in inventory["repositories"]:
         name = repository["name"]
         before = snapshots[name]
+        count = repository["governance"]["branch_protection"].get("required_approving_review_count", 0)
+        policy = protection.configuration(count)
         if (not isinstance(before, dict) or type(before.get("id")) is not int or before["id"] <= 0
                 or before.get("source") != f"bijux/{name}" or before.get("source_type") != "Repository"
                 or before.get("name") != RULESET_NAME or not isinstance(before.get("rules"), list)):
@@ -39,7 +42,7 @@ def api_plan(inventory: dict, snapshots: dict, *, transition=None) -> list[dict]
         if not isinstance(checks, list) or not all(isinstance(check, dict)
                 and set(check) == {"context", "integration_id"}
                 and isinstance(check["context"], str) and check["context"]
-                and type(check["integration_id"]) is int and check["integration_id"] == STATUS_APP_ID
+                and type(check["integration_id"]) is int and check["integration_id"] == policy["status_app_id"]
                 for check in checks):
             raise ValueError(f"{name}: existing check bindings must be explicit Actions producers")
         existing = [check["context"] for check in checks]
@@ -53,13 +56,13 @@ def api_plan(inventory: dict, snapshots: dict, *, transition=None) -> list[dict]
         if name == "bijux-pollenomics" and before.get("conditions") == old_selector:
             after["conditions"] = {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}
         baseline = copy.deepcopy(after)
-        errors = ruleset_mismatches(name, existing, baseline)
+        errors = ruleset_mismatches(name, existing, baseline, review_count=count)
         if errors:
             raise ValueError("API transport refuses unrelated baseline drift: " + "; ".join(errors))
         status_after = next(rule for rule in after["rules"] if rule["type"] == "required_status_checks")
         status_after["parameters"]["required_status_checks"].extend(
-            {"context": context, "integration_id": STATUS_APP_ID} for context in desired if context not in existing)
-        errors = ruleset_mismatches(name, desired, after)
+            {"context": context, "integration_id": policy["status_app_id"]} for context in desired if context not in existing)
+        errors = ruleset_mismatches(name, desired, after, review_count=count)
         if errors:
             raise ValueError("API plan does not match the inventory: " + "; ".join(errors))
         if (transition is not None and name in {'bijux-std', 'bijux-iac'}

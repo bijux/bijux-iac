@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#101](https://github.com/bijux/bijux-iac/pull/101) — complete saved protection plans
+
+- Require explicit complete/error/applyability facts, typed no-op and omitted-resource reconciliation, known critical controls and the complete owned protection envelope before Terraform preflight publishes a plan.
+- Share one protection policy between API audit, API planning and generated Terraform JSON, preserving current product addresses, review counts, producer bindings and provider lock while refusing generated-module drift.
+- Qualify reported contradictions through the real public/protected preflight CLI with terminal refusal receipts and no operation callbacks; retain explicit older-export, computed-metadata and provider limits.
+- Keep bypass additions/removals and Terraform batch application outside the supported writer scope; reviewed descriptors cannot broaden those capabilities.
+
 ### [#100](https://github.com/bijux/bijux-iac/pull/100) — typed reviewed JSON decisions
 
 - Distinguish nested JSON booleans from numbers before accepting reviewed governance scope, while preserving object reordering and equality between finite JSON numbers.

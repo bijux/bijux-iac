@@ -9,6 +9,8 @@ from scripts.terraform.plans import (
     validate_ruleset_changes, validate_ruleset_plan,
 )
 
+from tests.terraform.plan_fixtures import EXPORT, values as plan_values
+
 ADDRESS = 'github_repository_ruleset.main["bijux-canon"]'
 EXPECTED = {ADDRESS: "bijux-canon"}
 
@@ -91,10 +93,11 @@ class RulesetMembershipTests(unittest.TestCase):
         self.expected = expected_ruleset_repositories(self.inventory)
         self.resources = [
             {"address": address, "mode": "managed", "type": "github_repository_ruleset", "name": "main",
-             "values": {"repository": name, "rules": [{"deletion": True, "non_fast_forward": True}]}}
+             "values": plan_values(next(row for row in self.inventory["repositories"] if row["name"] == name))}
             for address, name in self.expected.items()
         ]
         self.plan = {
+            **EXPORT,
             "planned_values": {"root_module": {"resources": copy.deepcopy(self.resources)}},
             "prior_state": {"values": {"root_module": {"resources": copy.deepcopy(self.resources)}}},
             "resource_changes": [],
@@ -116,9 +119,11 @@ class RulesetMembershipTests(unittest.TestCase):
                                              "after": after, "after_unknown": {}}}
                 change.pop("values")
                 if before is None:
+                    plan['prior_state']['values']['root_module']['resources'] = [row for row in plan['prior_state']['values']['root_module']['resources'] if row['address'] != item['address']]
                     change["change"]["after"].update(id=None, node_id=None)
                     change["change"]["after_unknown"] = {"id": True, "node_id": True}
                 plan["resource_changes"] = [change]
+                plan["applyable"] = actions != ["no-op"]
                 validate_ruleset_plan(plan, self.inventory)
 
     def test_empty_missing_duplicate_and_unowned_census_refuse(self):
@@ -130,7 +135,7 @@ class RulesetMembershipTests(unittest.TestCase):
                 validate_ruleset_plan(plan, self.inventory)
         for plan in ({}, {"planned_values": {}}, {"planned_values": {"root_module": []}}):
             with self.subTest(plan=plan), self.assertRaises(ValueError):
-                validate_ruleset_plan(plan, self.inventory)
+                validate_ruleset_plan({**EXPORT, **plan}, self.inventory)
 
     def test_changed_or_missing_omitted_operation_is_not_an_unchanged_plan(self):
         for operation in ("changed", "missing", "no-prior"):
@@ -162,6 +167,7 @@ class RulesetMembershipTests(unittest.TestCase):
                 else:
                     values["rules"] = [{"deletion": True}]
                 plan["resource_changes"] = [change]
+                plan["applyable"] = True
                 validate_ruleset_plan(plan, {"repositories": [{"name": "bijux-canon"}]})
 
     def test_empty_or_duplicate_inventory_and_hidden_child_resources_refuse(self):

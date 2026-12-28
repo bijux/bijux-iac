@@ -28,6 +28,12 @@ drift. Review arguments cannot enable an unsupported settings writer.
 
 ## Ruleset plan and review
 
+`scripts/github/protection.py` owns the shared protection envelope for API audit,
+API planning and generated Terraform JSON. Required check integrations, merge
+parameters and status-check defaults have one source. Repository-specific review
+counts and contexts come from the validated inventory. Render and workspace
+admission reject a changed generated module or additional unowned `main.tf`.
+
 The API transport retains each complete ruleset response as a before-image.
 It copies every rule and parameter into the request, including
 `require_extra_approval_for_unattributed_changes`, `required_reviewers`, and
@@ -45,6 +51,27 @@ operation rereads its own complete before-image immediately before a write;
 no-op operations never write. Readback must match every retained field except
 the server-owned `updated_at` value. A failed write or readback keeps the
 operation outstanding even when a general policy audit passes.
+
+The [Terraform JSON](https://developer.hashicorp.com/terraform/internals/json-format) reader supports compatible format-major `1` exports only
+when `complete: true`, `errored: false` and a typed `applyable` flag are explicit.
+Older exports missing these flags remain unavailable; absence is never evidence
+of completion. A complete unchanged plan may be non-applyable. A mutating plan
+cannot claim that state. Unknown additional minor-version metadata is ignored.
+No-op and omitted operations must preserve the complete protection envelope with
+JSON scalar types intact. Omitted operations also need identical known prior
+protection. The locked provider's computed `id`, `node_id`, `ruleset_id` and
+`etag` metadata may vary; unknown enforcement, selectors, review controls,
+bypass grants and check integrations refuse admission. All planned resources
+must match the independently owned policy and inventory. JSON loading rejects
+duplicate members and non-finite numbers before summaries are published.
+
+The supported scope deliberately excludes both bypass additions and removals.
+The current source policy declares no bypass actors; the API writer omits that
+field and refuses a nonempty or unavailable baseline, while Terraform batch
+application remains unavailable. A matching review descriptor cannot expand this
+scope. Bypass edits require a separately reviewed owning policy and writer route.
+Check additions and explicitly declared review-count policy changes can still
+qualify for read-only planning within their supported protection envelope.
 
 The explicit `terraform` choice retains the locked provider schema guard and
 saved binary plan path for planning; application refuses because a batch cannot

@@ -4,6 +4,9 @@ from __future__ import annotations
 import json
 
 from scripts.inventory.roles import GITLAB_DEVELOPMENT_REPOSITORIES, github_development_inventory
+from scripts.io.json import strict_json
+from scripts.terraform.plan_envelope import (COMPUTED_FIELDS, canonical, contains_unknown,
+    export_status, protection_values, require_policy, unknown_metadata)
 
 OWNED_RULES = {"deletion", "non_fast_forward", "pull_request", "required_status_checks"}
 OWNED_PARAMETERS = {
@@ -121,16 +124,17 @@ def validate_ruleset_plan(plan: dict, inventory: dict, *, transition=None) -> No
     """Reconcile the full plan census with inventory and explicit operations."""
     if not isinstance(plan, dict):
         raise ValueError("saved plan must be an object")
+    export_status(plan)
     expected = expected_ruleset_repositories(inventory, transition=transition)
     census = ruleset_census(plan.get("planned_values"), expected, complete=True)
     changes = plan.get("resource_changes", [])
     validate_ruleset_changes(changes, expected, transition=transition)
     managed = {change["address"]: change["change"] for change in changes if change["mode"] == "managed"}
     for address, change in managed.items():
-        unknown_ids = {key for key in ("id", "node_id") if change.get("after_unknown", {}).get(key) is True}
+        unknown_ids = unknown_metadata(change.get("after_unknown", {}))
         after = {key: value for key, value in change["after"].items() if key not in unknown_ids}
         planned = {key: value for key, value in census[address].items() if key not in unknown_ids}
-        if after != planned:
+        if canonical(after) != canonical(planned):
             raise ValueError("planned values disagree with the resource operation")
     omitted = set(expected) - set(managed)
     if omitted:
@@ -138,17 +142,25 @@ def validate_ruleset_plan(plan: dict, inventory: dict, *, transition=None) -> No
         if not isinstance(prior, dict):
             raise ValueError("omitted operations require an authoritative unchanged prior state")
         previous = ruleset_census(prior.get("values"), expected, complete=False)
-        if any(previous.get(address) != census[address] for address in omitted):
+        if any(address not in previous or canonical(protection_values(previous[address])) != canonical(protection_values(census[address])) for address in omitted):
             raise ValueError("omitted resource operation is missing or changed from prior state")
+    repositories = {row['name']: row for row in github_development_inventory(inventory, transition=transition)['repositories']}
+    for address, values in census.items():
+        require_policy(values, repositories[expected[address]])
+    if plan['applyable'] is False and any(change['actions'] != ['no-op'] for change in managed.values()):
+        raise ValueError('unapplyable export contradicts its mutating resource operations')
+
+
+def load_ruleset_plan(body: bytes | str, inventory: dict, *, transition=None) -> dict:
+    """Decode the bounded export before exposing any admitted plan summaries."""
+    value = strict_json(body, max_bytes=16 * 1024 * 1024)
+    validate_ruleset_plan(value, inventory, transition=transition)
+    return value
 
 
 def contains_unknown_values(value) -> bool:
     """Frozen custody cannot rely on fields whose eventual values are unknown."""
-    if isinstance(value, dict):
-        return any(contains_unknown_values(item) for item in value.values())
-    if isinstance(value, list):
-        return any(contains_unknown_values(item) for item in value)
-    return value is not False and value is not None
+    return contains_unknown(value)
 
 
 def validate_ruleset_changes(changes: list, allowed: dict[str, str], *, transition=None) -> None:
@@ -197,12 +209,21 @@ def validate_ruleset_changes(changes: list, allowed: dict[str, str], *, transiti
         seen.add(address)
         before, after = change.get("before"), change.get("after")
         if ((before is not None and not isinstance(before, dict)) or not isinstance(after, dict)
-                or unowned_rules(before) != unowned_rules(after)):
+                or canonical(unowned_rules(before)) != canonical(unowned_rules(after))):
             raise ValueError("plan changes rules outside the authored protection surface")
         if (after.get("repository") != allowed[address]
                 or before is not None and before.get("repository") != allowed[address]
                 or (change["actions"] == ["create"]) != (before is None)):
             raise ValueError("plan operation has a missing or changed repository identity")
-        unknown = change.get("after_unknown", {})
-        if not isinstance(unknown, dict) or unknown.get("repository", False) is not False or unowned_rules(unknown):
-            raise ValueError("plan cannot prove preservation of unrelated rules")
+        unknown_metadata(change.get("after_unknown", {}))
+        if before is not None:
+            if change['actions'] == ['no-op'] and canonical(protection_values(before)) != canonical(protection_values(after)):
+                raise ValueError('no-op plan changes its complete protection envelope')
+            def unowned_top(value):
+                result = {key: member for key, member in value.items() if key not in
+                          COMPUTED_FIELDS | {'name', 'target', 'enforcement', 'conditions', 'rules'}}
+                if result.get('bypass_actors') is None:
+                    result['bypass_actors'] = []
+                return result
+            if canonical(unowned_top(before)) != canonical(unowned_top(after)):
+                raise ValueError('plan changes top-level fields outside the authored protection surface')

@@ -23,7 +23,7 @@ from scripts.terraform.imports import import_rulesets
 from scripts.terraform.workspace import (
     TerraformWorkspace, prepare_workspace, run_terraform, workspace_from_record,
 )
-from scripts.terraform.plans import require_representable_rulesets, validate_ruleset_plan
+from scripts.terraform.plans import require_representable_rulesets, validate_ruleset_plan, load_ruleset_plan
 from scripts.inventory.repositories import ROOT, validated_inventory, merged_repository_settings, validate_owner
 from scripts.github.identity import require_repository_identity
 from scripts.inventory.authority import validated_authority
@@ -172,9 +172,8 @@ def preflight(privileged: bool, transport: str = "terraform") -> dict:
         receipt["provider_schema_digest"] = hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()
     import_rulesets(inventory, workspace)
     terraform("plan", "-input=false", f"-out={workspace.plan}", workspace=workspace)
-    plan = json.loads(terraform("show", "-json", str(workspace.plan), capture=True, workspace=workspace))
+    plan = load_ruleset_plan(terraform("show", "-json", str(workspace.plan), capture=True, workspace=workspace), inventory)
     changes = plan.get("resource_changes", [])
-    validate_ruleset_plan(plan, inventory)
     if privileged:
         require_ruleset_snapshot(inventory, receipt["ruleset_before_images"])
     # Terraform JSON and binary plans contain sensitive variable values. Retain

@@ -8,6 +8,7 @@ import tempfile
 import json
 
 from scripts.inventory.repositories import load_inventory
+from tests.terraform.plan_fixtures import EXPORT, values as plan_values
 from scripts.inventory.foundation_transition import load_transition, transition_view
 from scripts.inventory.roles import github_development_inventory, require_github_development_repository
 
@@ -116,8 +117,8 @@ class FoundationTransitionTests(unittest.TestCase):
             expected = expected_ruleset_repositories(self.inventory, transition=view)
             self.assertEqual(set(expected.values()), names)
             resources = [{'address': a, 'mode': 'managed', 'type': 'github_repository_ruleset', 'name': 'main',
-                          'values': {'repository': n, 'rules': []}} for a, n in expected.items()]
-            plan = {'planned_values': {'root_module': {'resources': resources}},
+                          'values': plan_values(next(row for row in self.inventory['repositories'] if row['name'] == n))} for a, n in expected.items()]
+            plan = {**EXPORT, 'planned_values': {'root_module': {'resources': resources}},
                     'prior_state': {'values': {'root_module': {'resources': copy.deepcopy(resources)}}}, 'resource_changes': []}
             validate_ruleset_plan(plan, self.inventory, transition=view)
             broken = copy.deepcopy(plan); broken['planned_values']['root_module']['resources'].pop()
@@ -195,7 +196,7 @@ class FoundationTransitionTests(unittest.TestCase):
         view = transition_view(document)
         expected = expected_ruleset_repositories(self.inventory, transition=view)
         resources = [{'address': a, 'mode': 'managed', 'type': 'github_repository_ruleset', 'name': 'main',
-                      'values': {'repository': n, 'rules': [{'deletion': True}]}} for a, n in expected.items()]
+                      'values': plan_values(next(row for row in self.inventory['repositories'] if row['name'] == n))} for a, n in expected.items()]
         for mutation in ('changed-value', 'unknown-value'):
             planned = copy.deepcopy(resources)
             item = next(r for r in planned if r['values']['repository'] == 'bijux-std')
@@ -204,7 +205,7 @@ class FoundationTransitionTests(unittest.TestCase):
             change = {k: item[k] for k in ('address', 'mode', 'type', 'name')}
             change['change'] = {'actions': ['no-op'], 'before': before, 'after': copy.deepcopy(item['values']),
                                 'after_unknown': {'rules': [{'deletion': True}]} if mutation == 'unknown-value' else {}}
-            plan = {'planned_values': {'root_module': {'resources': planned}},
+            plan = {**EXPORT, 'planned_values': {'root_module': {'resources': planned}},
                     'prior_state': {'values': {'root_module': {'resources': copy.deepcopy(resources)}}},
                     'resource_changes': [change]}
             with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, 'frozen'):
