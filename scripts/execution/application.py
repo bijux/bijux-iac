@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from scripts.execution.receipts import persist_receipt
+from scripts.execution.receipts import persist_receipt, require_sequence_capacity
 from scripts.execution.decision_binding import bind_review, require_review_current
 from scripts.execution.workflow_review import read_review_artifact
 from scripts.execution.receipt_outcomes import prepare_outcomes, record_intent, record_convergence, record_failure
@@ -262,6 +262,9 @@ def apply(receipt: dict, *, reviewed_run: str = "", reviewed_attempt: str = "", 
         if any(compare_settings(name, settings["after"], settings["before"]) for name, settings in current.items()):
             raise ValueError("API check-only application refuses repository settings writes")
         require_ruleset_snapshot(inventory, receipt.get("ruleset_before_images"))
+        # Applying, one intent/readback pair per target, and one terminal result
+        # must all fit before any remote operation can begin.
+        require_sequence_capacity(RECEIPT, 2 * len(receipt['ruleset_plan']) + 2)
     except BaseException as error:
         receipt.update(status="application-refused" if isinstance(error, (Exception, SystemExit)) else "interrupted",
                        error=str(error), attempted=[], remote_writes=False)
