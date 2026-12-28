@@ -23,14 +23,15 @@ def capture(census, repository):
     require(repository in TARGETS,'Unadmitted preflight repository')
     unavailable=[]
 
-    def observe(provider,path,*,collection=False,member=None,identity='id'):
+    def observe(provider,path,*,collection=False,member=None,identity='id',required=True):
         try:
             return (census.pages(provider,path,member=member,identity=identity)
                     if collection else census.read(provider,path))
         except TransportError as error:
-            unavailable.append({'provider':provider,'path':path,'status':error.status,
-                                'reason':'authenticated read unavailable'})
-            return {'status':'unavailable'}
+            if required:
+                unavailable.append({'provider':provider,'path':path,'status':error.status,
+                                    'reason':'authenticated read unavailable'})
+            return {'status':'unavailable','http_status':error.status}
 
     operator={}
     for provider,(identifier,login) in ACTORS.items():
@@ -96,7 +97,9 @@ def capture(census, repository):
             'workflows':observe('github',prefix+'/actions/workflows',collection=True,member='workflows'),
             'collaborators':observe('github',prefix+'/collaborators',collection=True),
             'deploy_keys':observe('github',prefix+'/keys',collection=True),
-            'installation':observe('github',prefix+'/installation'),
+            'installation':{'scope':'authenticated-app-only','population_authority':False,
+                            'unknown_app_grants':True,
+                            'observation':observe('github',prefix+'/installation',required=False)},
             'pull_requests':observe('github',prefix+'/pulls?state=open',collection=True),
             'runs':{status:observe('github',prefix+'/actions/runs?status='+status,
                 collection=True,member='workflow_runs') for status in GITHUB_ACTIVE}}

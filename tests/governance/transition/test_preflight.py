@@ -49,10 +49,18 @@ class ReadOnlyPreflightTests(unittest.TestCase):
         self.assertFalse(any('88950131/protected_environments' in path for _,path in broker.paths))
         self.assertEqual(result['sources']['bijux/bijux-iac'],dict(github='a'*40,canonical='a'*40,personal='a'*40))
 
-    def test_forbidden_surface_is_unavailable_never_empty_or_ready(self):
+    def test_app_specific_read_does_not_claim_a_complete_installation_population(self):
         broker=Fixture();broker.failure='repos/bijux/bijux-iac/installation'
         result=preflight.observe(Census(broker),'bijux/bijux-iac')
-        self.assertEqual(result['github']['installation'],{'status':'unavailable'})
+        self.assertEqual(result['github']['installation']['observation'],{'status':'unavailable','http_status':403})
+        self.assertFalse(result['github']['installation']['population_authority'])
+        self.assertTrue(result['github']['installation']['unknown_app_grants'])
+        self.assertEqual(result['unavailable'],[])
+        self.assertFalse(result['application_ready'])
+
+    def test_required_role_surface_remains_unavailable_and_blocks_packet(self):
+        broker=Fixture();broker.failure='repos/bijux/bijux-iac/collaborators'
+        result=preflight.observe(Census(broker),'bijux/bijux-iac')
         self.assertEqual(result['unavailable'][0]['status'],403)
         self.assertFalse(result['application_ready'])
 
