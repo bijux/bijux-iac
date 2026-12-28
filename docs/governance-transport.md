@@ -52,6 +52,19 @@ no-op operations never write. Readback must match every retained field except
 the server-owned `updated_at` value. A failed write or readback keeps the
 operation outstanding even when a general policy audit passes.
 
+The [Terraform JSON](https://developer.hashicorp.com/terraform/internals/json-format) reader supports compatible format-major `1` exports only
+when `complete: true`, `errored: false` and a typed `applyable` flag are explicit.
+Older exports missing these flags remain unavailable; absence is never evidence
+of completion. A complete unchanged plan may be non-applyable. A mutating plan
+cannot claim that state. Unknown additional minor-version metadata is ignored.
+No-op and omitted operations must preserve the complete protection envelope with
+JSON scalar types intact. Omitted operations also need identical known prior
+protection. The locked provider's computed `id`, `node_id`, `ruleset_id` and
+`etag` metadata may vary; unknown enforcement, selectors, review controls,
+bypass grants and check integrations refuse admission. All planned resources
+must match the independently owned policy and inventory. JSON loading rejects
+duplicate members and non-finite numbers before summaries are published.
+
 The explicit `terraform` choice retains the locked provider schema guard and
 saved binary plan path for planning; application refuses because a batch cannot
 establish per-target freshness. Provider 6.13.0 cannot represent every active API

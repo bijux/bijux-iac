@@ -68,8 +68,13 @@ The complete planned-values census must contain exactly that roster, including
 unchanged resources. Every returned operation must retain its repository
 identity and agree with the census. An omitted operation requires identical
 prior-state values; absence of an operation alone is not evidence of no change.
-Unknown computed resource IDs are allowed for creation; unknown repository
-identity, duplicate membership and unrelated resources are refused.
+Complete format-major `1` exports must explicitly establish completion, lack of
+planning errors and applyability. Older exports without those flags remain
+unavailable. No-op protection values retain JSON types and match before/after;
+omitted operations require matching prior protection. Known computed resource
+IDs and etags may vary, while unknown selectors, enforcement, review controls,
+bypass actors and producer integrations refuse. The entire owned envelope must
+match its source policy, not only the nested rules.
 
 These structural checks do not establish live governance convergence.
 Protected preflight, source admission and live readback remain separate

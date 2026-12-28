@@ -169,13 +169,16 @@ class ApplicationBoundaryTests(unittest.TestCase):
         import json
         from unittest.mock import patch
         from scripts.execution import application
+        from tests.terraform.plan_fixtures import EXPORT, values as plan_values
+        repository = {'name': 'bijux-canon', 'governance': {'branch_protection': {
+            'required_approving_review_count': 0, 'required_status_checks': ['example']}}}
         def terraform(*arguments, **kwargs):
             values = {"root_module": {"resources": [{"address": 'github_repository_ruleset.main["bijux-canon"]',
                 "mode": "managed", "type": "github_repository_ruleset", "name": "main",
-                "values": {"repository": "bijux-canon", "rules": []}}]}}
-            return json.dumps({"resource_changes": [], "planned_values": values,
+                "values": plan_values(repository)}]}}
+            return json.dumps({**EXPORT, "resource_changes": [], "planned_values": values,
                                "prior_state": {"values": values}}) if arguments[0] == "show" else ""
-        with patch.object(application, "validated_inventory", return_value={"repositories": [{"name": "bijux-canon"}]}), \
+        with patch.object(application, "validated_inventory", return_value={"repositories": [repository]}), \
                 patch.object(application.subprocess, "check_output", return_value=json.dumps({"terraform_version": application.TERRAFORM_VERSION})), \
                 patch.object(application.subprocess, "run"), \
                 patch.object(application, "git_head", return_value="accepted"), \
@@ -190,7 +193,7 @@ class ApplicationBoundaryTests(unittest.TestCase):
                 patch.object(application, "import_rulesets"), \
                 patch.object(application, "apply_settings") as writes:
             prepare.return_value.plan.read_bytes.return_value = b"read-only plan"
-            prepare.return_value.record.return_value = {"schema": 1, "input_digests": {"main.tf": "reviewed"}}
+            prepare.return_value.record.return_value = {"schema": 1, "input_digests": {"main.tf.json": "reviewed"}}
             receipt = application.preflight(False)
         self.assertEqual(receipt["status"], "planned")
         self.assertIs(receipt["privileged"], False)
@@ -199,7 +202,7 @@ class ApplicationBoundaryTests(unittest.TestCase):
         self.assertNotIn("provider_schema_digest", receipt)
         self.assertEqual([call.args[0] for call in calls.call_args_list], ["init", "validate", "plan", "show"])
         self.assertTrue(all(call.kwargs["workspace"] is prepare.return_value for call in calls.call_args_list))
-        self.assertEqual(receipt["terraform_workspace"]["input_digests"], {"main.tf": "reviewed"})
+        self.assertEqual(receipt["terraform_workspace"]["input_digests"], {"main.tf.json": "reviewed"})
         accepted.assert_not_called()
         snapshots.assert_not_called()
         preservation.assert_not_called()
