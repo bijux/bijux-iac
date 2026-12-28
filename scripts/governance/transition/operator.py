@@ -15,7 +15,7 @@ from scripts.governance.transition.providers import Broker,TransportError
 from scripts.inventory.repositories import ROOT
 
 SUPPORTED={'freeze-admission','restore-admission','freeze-gitlab-writers',
-           'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime'}
+           'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows'}
 
 
 def main(argv=None):
@@ -25,6 +25,7 @@ def main(argv=None):
     apply.add_argument('--request',required=True,type=Path)
     apply.add_argument('--operation',required=True,choices=sorted(SUPPORTED))
     apply.add_argument('--project-id',type=int)
+    apply.add_argument('--workflow-id',type=int)
     apply.add_argument('--operator-root',required=True,type=Path)
     apply.add_argument('--broker-pins',required=True,type=Path)
     apply.add_argument('--output',required=True,type=Path)
@@ -45,8 +46,10 @@ def main(argv=None):
         with IntentStore(root),IntentStore(root/'intents') as store,DecisionLedger(root/'decisions') as ledger:
             result=controller.apply(request,args.operation,store=store,ledger=ledger,broker=broker,
                 observe=lambda:preflight.observe(Census(broker),request['repository']['name']),
-                runner=cli.runner,standard=standard,project_id=args.project_id,
-                observe_runtime=lambda identifier:runtime.observe(Census(broker),identifier))
+                runner=cli.runner,standard=standard,project_id=args.project_id,workflow_id=args.workflow_id,
+                observe_runtime=lambda identifier:runtime.observe(Census(broker),identifier),
+                observe_workflows=lambda repository:Census(broker).pages('github',
+                    'repos/'+repository+'/actions/workflows',member='workflows'))
         cli.retain_output(args.output,result)
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         value={'status':'unavailable','error_type':type(error).__name__,

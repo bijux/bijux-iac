@@ -5,6 +5,7 @@ import hashlib
 import os
 
 from scripts.governance.transition.github import admission as admission_transport
+from scripts.governance.transition.github import workflows as github_workflows
 from scripts.governance.transition.gitlab import custody as gitlab_custody
 from scripts.governance.transition.gitlab import runtime as gitlab_runtime
 from scripts.governance.transition.custody import encoded
@@ -27,7 +28,7 @@ def repository_lock(store, repository):
         os.close(descriptor)
 
 
-def execute(store, proposal, *, read, write, admit, observe_runtime=None):
+def execute(store, proposal, *, read, write, admit, observe_runtime=None, observe_workflows=None):
     """Retain unknown intent until separately reviewed reconciliation; never replay."""
     provider = proposal.get('provider')
     if provider not in {'github', 'gitlab'}:
@@ -56,7 +57,11 @@ def execute(store, proposal, *, read, write, admit, observe_runtime=None):
 
         arguments = {'read': lambda path: read(provider, path), 'admit': admit,
                      'claim': claim, 'retain': store.retain}
-        if provider == 'github':
+        if provider == 'github' and proposal.get('operation')=='quarantine-workflows':
+            result = github_workflows.execute(
+                proposal, write=lambda method,path,body:write('github',method,path,body),
+                observe_current=observe_workflows, **arguments)
+        elif provider == 'github':
             result = admission_transport.execute(
                 proposal, put=lambda path, body: write('github', 'PUT', path, body), **arguments)
         elif proposal.get('operation') in {'fence-ci-runtime','restore-ci-runtime'}:

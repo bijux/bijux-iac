@@ -5,6 +5,7 @@ import time
 
 from scripts.governance.transition import execution,requests,preflight
 from scripts.governance.transition.github import admission
+from scripts.governance.transition.github import workflows
 from scripts.governance.transition.gitlab import custody,runtime
 from scripts.governance.transition.journal import RequestStore
 from scripts.inventory.authority_governance import RULESETS
@@ -53,11 +54,13 @@ def expected(request,completed):
         admission.require(descriptor['repository']==request['repository']['name'],
                           'Historical operation belongs to another repository')
         if descriptor['provider']=='github':
-            resource=one(current['github']['rulesets'],descriptor['before']['id'])
+            kind='workflows' if descriptor['operation']=='quarantine-workflows' else 'rulesets'
+            resource=one(current['github'][kind],descriptor['before']['id'])
             admission.require(admission.equivalent(resource,descriptor['before'])
                 and admission.equivalent(after,descriptor['after']),
                 'Historical admission effect differs from retained custody')
-            resource.clear();resource.update(copy.deepcopy(after));changed_rules.add(after['id'])
+            resource.clear();resource.update(copy.deepcopy(after))
+            if kind=='rulesets':changed_rules.add(after['id'])
         else:
             project=current['gitlab'][str(descriptor['project_id'])]
             operation=descriptor['operation']
@@ -99,11 +102,18 @@ def compare(current,retained,changed_rules):
                       'Fresh complete before-image differs from reviewed custody')
 
 
-def proposal(request,current,operation,*,project_id=None):
+def proposal(request,current,operation,*,project_id=None,workflow_id=None):
     admission.require(operation in request['allowed_operations'],'Operation is outside reviewed scope')
     repository=request['repository']['name']
     admission.require(repository in requests.FOUNDATIONS,'Foundation route cannot select an isolated fixture')
     selected,history=owned_rules(current)
+    if operation=='quarantine-workflows':
+        admission.require(project_id is None and is_frozen(current)
+                and current['github']['actions'].get('enabled') is False,
+                'Quarantine requires the global zero-bypass admission and execution fences')
+        return workflows.plan(repository,request['repository']['id'],current['sources'][repository]['github'],
+                              current['github']['workflows'],workflow_id)
+    admission.require(workflow_id is None,'This operation cannot select a workflow')
     if operation in {'freeze-admission','restore-admission'}:
         admission.require(project_id is None,'GitHub admission cannot alias a GitLab project')
         original,_=owned_rules(request['before'])
@@ -149,7 +159,7 @@ def proposal(request,current,operation,*,project_id=None):
 
 
 def apply(request,operation,*,store,ledger,broker,observe,runner,standard,project_id=None,
-          observe_runtime=None,clock=time.time):
+          workflow_id=None,observe_runtime=None,observe_workflows=None,clock=time.time):
     """The trusted operator supplies real decision custody; no request can approve itself."""
     now=int(clock());request=requests.validate(request,now=now)
     admission.require(broker.write_enabled is False,'Operator broker must enter read-only')
@@ -160,7 +170,7 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
                       'Actual broker executable identity differs from reviewed custody')
     requests.require_current(request,runner=runner(),sources=current['sources'],standard=standard(),now=int(clock()))
     decision=ledger.verify(request,operator=current['operator'],now=int(clock()))
-    planned=proposal(request,current,operation,project_id=project_id)
+    planned=proposal(request,current,operation,project_id=project_id,workflow_id=workflow_id)
 
     def admitted(value):
         admission.require(value==planned,'Operation changed during admission')
@@ -193,6 +203,6 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
         finally:
             broker.write_enabled=False;broker.mutation_guard=None
     result=execution.execute(journal,planned,read=broker.read,write=write,admit=admitted,
-                             observe_runtime=observe_runtime)
+                             observe_runtime=observe_runtime,observe_workflows=observe_workflows)
     return {'request_sha256':request['sha256'],'operation_sha256':planned['sha256'],
             'operation':operation,'decision':decision,'after':result,'remote_writes':True}

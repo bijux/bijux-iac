@@ -32,6 +32,9 @@ class Broker:
         if provider=='github':
             if len(parts)==3:return {'id':TARGETS[self.current['repository']],
                 'full_name':self.current['repository'],'default_branch':'main'}
+            if path.endswith('/actions/permissions'):return copy.deepcopy(self.current['github']['actions'])
+            if path.endswith('/git/ref/heads/main'):return {'object':{'sha':self.current['sources'][self.current['repository']]['github']}}
+            if '/actions/workflows/' in path:return copy.deepcopy(controller.one(self.current['github']['workflows'],int(parts[-1])))
             return copy.deepcopy(controller.one(self.current['github']['rulesets'],int(parts[-1])))
         project=self.current['gitlab'][parts[1]]
         if len(parts)==2:return copy.deepcopy(project['project'])
@@ -42,6 +45,9 @@ class Broker:
         self.writes.append((provider,method,path,copy.deepcopy(body)))
         parts=path.split('/')
         if provider=='github':
+            if '/actions/workflows/' in path:
+                controller.one(self.current['github']['workflows'],int(parts[-2])).update(state='disabled_manually')
+                return
             resource=controller.one(self.current['github']['rulesets'],int(parts[-1]))
             resource.update(copy.deepcopy(body),updated_at='server-time')
         elif len(parts)==2:
@@ -84,7 +90,7 @@ class AdmittedControllerTests(unittest.TestCase):
         value=payload();self.current['sources']=copy.deepcopy(value['sources'])
         value['before']=copy.deepcopy(self.current)
         value['allowed_operations']=['freeze-admission','restore-admission','freeze-gitlab-writers',
-                                     'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime']
+                                     'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows']
         self.request=requests.seal(value,now=150)
         self.broker=Broker(self.current);self.ledger=Ledger();self.now=150;self.observations=0
 
@@ -177,3 +183,14 @@ class AdmittedControllerTests(unittest.TestCase):
         self.apply('restore-admission')
         self.assertEqual(self.current['gitlab'],original)
         self.assertEqual(len(self.broker.writes),8)
+
+    def test_quarantine_requires_global_fence_and_does_not_restore_execution(self):
+        self.current['github']['workflows'][0]['state']='active'
+        value=copy.deepcopy(self.request);value.pop('sha256');value['before']=copy.deepcopy(self.current)
+        self.request=requests.seal(value,now=150)
+        with self.assertRaises(ValueError):self.apply('quarantine-workflows',workflow_id=9)
+        self.apply('freeze-admission')
+        self.apply('quarantine-workflows',workflow_id=9,
+                   observe_workflows=lambda repository:copy.deepcopy(self.current['github']['workflows']))
+        self.assertEqual(self.current['github']['workflows'][0]['state'],'disabled_manually')
+        self.assertFalse(self.current['github']['actions']['enabled'])
