@@ -9,10 +9,13 @@ import json
 import os
 from pathlib import Path
 import re
+import selectors
+import sys
 import time
 from urllib.request import ProxyHandler, build_opener
 
 from scripts.governance.transition.qualification.process import Processes
+from scripts.governance.transition.providers import InvocationBudget
 from scripts.inventory.repositories import ROOT
 from scripts.io.json import strict_json
 from scripts.io.source import source_bytes
@@ -23,6 +26,8 @@ from scripts.publication.images.request import ImageRequest, canonical
 from scripts.standards import ci, images
 from scripts.standards.runtime import PublicRedirect
 from scripts.standards.source import clean_checkout, git
+
+_SESSION = object()
 
 
 def invocation(request, *, run_id, attempt, purpose, environment):
@@ -57,6 +62,35 @@ def current_target(api, subject, *, contract, run_id, attempt, purpose, frame=No
     return publisher.observe(frame, subject, contract=contract, run_id=run_id, attempt=attempt, purpose=purpose)
 
 
+def await_claim(api, name, revision, budget, *, pause=time.sleep):
+    """Wait only for one exact claim and its successful controller, never retry writes."""
+    for _ in range(48):
+        rows = claim_reads.claim_artifacts(api, name)
+        require(len(rows) <= 1, 'Exact controller claim artifact is ambiguous')
+        if rows:
+            owner = rows[0].get('workflow_run', {})
+            require(contract_claims.positive(owner.get('id')) and owner.get('repository_id') == 1223469411
+                    and owner.get('head_sha') == revision, 'Pending claim belongs to another source or owner')
+            run = api.request('/actions/runs/' + str(owner['id']))
+            require(run.get('id') == owner['id'] and contract_claims.positive(run.get('run_attempt'))
+                    and run.get('head_sha') == revision and run.get('head_branch') == 'main'
+                    and run.get('event') == 'workflow_dispatch'
+                    and run.get('path') == contract_claims.CONTROLLER['workflow']
+                    and run.get('repository', {}).get('id') == 1223469411
+                    and run.get('actor', {}).get('id') == 222414480
+                    and run.get('triggering_actor', {}).get('id') == 222414480,
+                    'Pending claim controller native identity changed')
+            if run.get('status') == 'completed':
+                require(run.get('conclusion') == 'success', 'Claim controller did not complete successfully')
+                return rows
+            require(run.get('status') in {'queued', 'in_progress', 'waiting', 'pending', 'requested'}
+                    and run.get('conclusion') is None, 'Claim controller is terminal or contradictory')
+        remaining = budget.seconds - (budget.clock() - budget.started)
+        require(remaining > 3, 'Shared deadline exhausted while awaiting exact controller claim')
+        pause(3)
+    raise ValueError('Exact successful controller claim did not become available within its bounded wait')
+
+
 def inline_policy(root, revision, frame, graph, trusted_root_sha256):
     path = contract_claims.CONTROLLER['workflow']; body = source_bytes(Path(root) / path)
     digest = hashlib.sha256(body).hexdigest()
@@ -79,13 +113,14 @@ def inline_policy(root, revision, frame, graph, trusted_root_sha256):
 
 
 def verify(request, *, controller_revision, publisher_run_id, publisher_attempt, token,
-           standard_source, artifacts_root, gh_path, trusted_root, parser=None, purpose='copy'):
+           standard_source, artifacts_root, gh_path, trusted_root, parser=None, purpose='copy', _session=False):
     """Consume maintained proof using fixed installed source, never saved admission.
 
     The producing workflow supplies only its explicit read token and native
     identity. No candidate, claim or environment field selects the controller
     repository, public trust roots, executable verifier or owning shared API.
     """
+    budget = InvocationBudget()
     contract_claims.revision(controller_revision)
     root = clean_checkout(ROOT, controller_revision)
     require(git(root, 'remote', 'get-url', 'origin') in {
@@ -99,7 +134,7 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
     invocation(subject, run_id=publisher_run_id, attempt=publisher_attempt, purpose=purpose, environment=os.environ)
     expected_inputs = claim_reads.accepted_inputs(root, controller_revision)
     output = claim_reads.fresh_directory(artifacts_root)
-    broker = claim_reads.Broker(root, gh=gh_path, token=token, home=output / 'read-home')
+    broker = claim_reads.Broker(root, gh=gh_path, token=token, home=output / 'read-home', budget=budget)
     modules = ci.load_ci(root, checkout=checkout)
     _, attestation, family, artifacts, native = modules
     closure = importlib.import_module(attestation.__package__ + '.closure')
@@ -114,8 +149,7 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
         run_id=publisher_run_id, attempt=publisher_attempt, purpose=purpose)
     current_controller(controller_api, controller_revision)
     name = contract_claims.artifact_name(image, contract=api.contracts)
-    listing = claim_reads.claim_artifacts(controller_api, name)
-    require(len(listing) == 1, 'Exact controller claim is missing, expired or ambiguous')
+    listing = await_claim(controller_api, name, controller_revision, broker.execute)
     meta = listing[0]; owner = meta.get('workflow_run', {})
     require(contract_claims.positive(owner.get('id')) and owner.get('repository_id') == 1223469411
             and owner.get('head_sha') == controller_revision, 'Claim artifact owner differs from installed controller source')
@@ -175,7 +209,91 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
     result['observation'] = {'controller': controller_api.observation(), 'publisher': target_api.observation(),
                              'processes': processes.calls, 'shared': broker.execute.observation()}
     (output / 'verification.json').write_bytes(canonical(result) + b'\n')
+    if _session:
+        def bytes_current():
+            require(claim_reads.accepted_inputs(root, controller_revision) == expected_inputs
+                    and hashlib.sha256(source_bytes(trust)).hexdigest() == api.trust.ROOT_SHA256,
+                    'Installed claim source or trust changed within this invocation')
+            for member, body in members['files'].items():
+                require(source_bytes(paths[member]) == body, 'Retained verified claim bytes changed within this invocation')
+            broker.check_environment(); broker.check_binary('github')
+        def recheck():
+            bytes_current(); current_controller(controller_api, controller_revision)
+            require(target_api.request('/commits/main').get('sha') == subject['source_revision']
+                    and target_api.request('/branches/main').get('protected') is True,
+                    'Publisher current source changed within claim invocation')
+            run = target_api.request('/actions/runs/' + str(publisher_run_id))
+            workflow = target_api.request('/actions/workflows/release-foundation-image.yml')
+            from scripts.publication.credentials import ACTOR_ID
+            require(type(run.get('id')) is int and run['id'] == publisher_run_id
+                    and type(run.get('run_attempt')) is int and run['run_attempt'] == publisher_attempt
+                    and run.get('head_sha') == subject['source_revision'] and run.get('head_branch') == 'main'
+                    and run.get('event') == 'workflow_dispatch' and run.get('path') == workflow.get('path')
+                    == '.github/workflows/release-foundation-image.yml'
+                    and run.get('workflow_id') == workflow.get('id') and workflow.get('state') == 'active'
+                    and run.get('repository', {}).get('id') == subject['repository_id']
+                    and all(run.get(key, {}).get('id') == ACTOR_ID for key in ('actor', 'triggering_actor'))
+                    and run.get('status') == 'in_progress' and run.get('conclusion') is None,
+                    'Publisher native source or highest attempt changed within claim invocation')
+            observed_now = int(time.time())
+            require(contract_claims.positive(observed_now) and observed_now >= result['claim']['issued_at'],
+                    'Claim clock moved before its actual issue time')
+            if purpose == 'copy':
+                contract_claims.validate(result['claim'], image=image, contract=api.contracts,
+                    expected_controller=result['claim']['controller'], expected_publisher=expected_publisher,
+                    now=observed_now, purpose=purpose)
+        def fresh():
+            bytes_current()
+            require(reobserve() == frame, 'Complete controller or publisher frame changed before protected operation')
+            contract_claims.validate(result['claim'], image=image, contract=api.contracts,
+                expected_controller=result['claim']['controller'], expected_publisher=expected_publisher,
+                now=int(time.time()), purpose=purpose, verify_promotion=verify_promotion)
+        return ClaimSession(result, recheck=recheck, fresh=fresh, budget=broker.execute, token=_SESSION)
     return result
+
+
+class ClaimSession:
+    """An owned read-only process retains immutable verification, not saved grants."""
+    def __init__(self, value, *, recheck, fresh, budget, token):
+        require(token is _SESSION, 'Saved claim verdicts cannot construct a verification session')
+        self.value = copy.deepcopy(value); self.recheck = recheck; self.fresh = fresh
+        self.budget = budget; self.calls = 0
+
+    def observe(self, operation):
+        require(operation in {'fresh', 'recheck'} and self.calls < 32,
+                'Claim session accepts only bounded fixed read-only observations')
+        require(self.budget.clock() - self.budget.started < self.budget.seconds, 'Claim session deadline exhausted')
+        self.calls += 1
+        (self.fresh if operation == 'fresh' else self.recheck)()
+        require(self.budget.clock() - self.budget.started < self.budget.seconds, 'Claim session deadline exhausted')
+        return {**copy.deepcopy(self.value), 'session_operation': operation,
+            'freshness': 'native-source-current' if operation == 'fresh' else 'references-clock-current'}
+
+
+def serve(session, *, input_stream, output_stream):
+    """Only the parent-owned pipe selects fresh/recheck/close for this fixed request."""
+    require(isinstance(session, ClaimSession), 'Live owned claim session required')
+    pending = bytearray(); selector = selectors.DefaultSelector()
+    try:
+        selector.register(input_stream.fileno(), selectors.EVENT_READ)
+        while True:
+            remaining = session.budget.seconds - (session.budget.clock() - session.budget.started)
+            require(remaining > 0, 'Claim session deadline exhausted while awaiting parent')
+            require(selector.select(remaining), 'Claim session parent observation deadline exhausted')
+            raw = os.read(input_stream.fileno(), 1024)
+            if not raw: return
+            pending.extend(raw)
+            require(len(pending) <= 128, 'Claim session command exceeds its closed protocol bound')
+            while b'\n' in pending:
+                line, _, rest = pending.partition(b'\n'); pending = bytearray(rest); line = bytes(line)
+                require(line in {b'fresh', b'recheck', b'close'},
+                        'Claim session cannot select another request, source or provider operation')
+                if line == b'close':
+                    output_stream.write('{"status":"closed"}\n'); output_stream.flush(); return
+                output_stream.write(canonical(session.observe(line.decode('ascii'))).decode() + '\n')
+                output_stream.flush()
+    finally:
+        selector.close()
 
 
 def promotion_readback(api, subject, target_api, publisher_identity, output, broker, *, artifacts, token):
@@ -270,6 +388,7 @@ def main(argv=None):
                  'request-json', 'artifacts', 'gh', 'trusted-root'):
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--purpose', choices=('copy', 'release-receipt'), required=True)
+    parser.add_argument('--session', action='store_true', help='fixed-request read-only parent-pipe observation session')
     arguments = parser.parse_args(argv)
     try:
         require(all(re.fullmatch(r'[1-9][0-9]{0,19}', value)
@@ -279,10 +398,16 @@ def main(argv=None):
             controller_revision=arguments.controller_revision, publisher_run_id=int(arguments.publisher_run),
             publisher_attempt=int(arguments.publisher_attempt), token=os.environ.get('GH_TOKEN', ''),
             standard_source=Path(arguments.standard_source), artifacts_root=Path(arguments.artifacts),
-            gh_path=arguments.gh, trusted_root=arguments.trusted_root, purpose=arguments.purpose)
+            gh_path=arguments.gh, trusted_root=arguments.trusted_root, purpose=arguments.purpose,
+            _session=arguments.session)
+        if arguments.session:
+            require(isinstance(result, ClaimSession), 'Live maintained claim session was not established')
+            print(canonical({**result.value, 'session_operation': 'initial', 'freshness': 'native-source-current'}).decode(), flush=True)
+            serve(result, input_stream=sys.stdin.buffer, output_stream=sys.stdout)
+            return 0
     except Exception as error:
         print(json.dumps({'status': 'unavailable', 'purpose': arguments.purpose,
-                          'error_type': type(error).__name__, 'writer_grants': False}, sort_keys=True))
+                          'error_type': type(error).__name__, 'writer_grants': False}, sort_keys=True), flush=True)
         return 1
     print(canonical(result).decode())
     return 0

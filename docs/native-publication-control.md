@@ -148,6 +148,24 @@ access refusal remains unavailable. The actual producing token's controller
 artifact access must be qualified before activation; public repository metadata
 or an owner's CLI access does not prove that capability.
 
+The optional `--session` mode keeps this same fixed read-only verifier alive
+under one shared deadline. Before its initial reply it waits, within that
+deadline, for the exact named claim artifact and successful controller run.
+Ambiguity, a failed controller or an unavailable API refuses immediately.
+The parent-owned stdin pipe accepts only `fresh`, `recheck` and `close`, each
+terminated by a newline. Initial and fresh replies carry
+`session_operation: initial|fresh` and `freshness: native-source-current`;
+recheck replies carry `session_operation: recheck` and
+`freshness: references-clock-current`. Every reply retains the exact request,
+claim, purpose and target invocation. A fresh observation rereads complete native
+frames and current sources immediately before a protected copy. A recheck reads
+current references, invocation identity and clock for planning only. Immutable
+signed bytes, signature verification and source closure are reused within this
+owned process; mutable native frames are read again. There are at most 32
+observations, and neither the pipe nor a saved reply can select another request.
+Closing emits only `{"status":"closed"}`. Failure emits a sanitized unavailable
+reply and terminates; the durable publication claim remains held.
+
 The executable-image route uses positive current archival and disabled-CI
 observations for the four retired GitLab sources. It records historical execution
 queues and controller receipts as unavailable, and does not reconstruct them as

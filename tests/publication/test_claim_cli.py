@@ -56,6 +56,8 @@ class ClaimCLIIntegrationTests(unittest.TestCase):
                     return {'id': 41, 'path': '.github/workflows/publication-control.yml', 'state': 'active'}
                 if route == '/actions/workflows/release-foundation-image.yml':
                     return {'id': 81, 'path': '.github/workflows/release-foundation-image.yml', 'state': 'active'}
+                if route == '/actions/runs/51': return copy.deepcopy(owner.fixture.native['run'])
+                if route == '/actions/runs/71': return copy.deepcopy(owner.target.frame['run'])
                 raise AssertionError('unexpected fixed source read: ' + route)
             def snapshot(self, run):
                 return copy.deepcopy(owner.fixture.native if repository == 'bijux/bijux-iac' else owner.target.frame)
@@ -138,6 +140,20 @@ class ClaimCLIIntegrationTests(unittest.TestCase):
             return original(route)
         self.controller.request = changed
         with self.assertRaisesRegex(ValueError, 'current protected'): self.invoke()
+
+    def test_live_session_reuses_signature_but_refreshes_native_frame_before_copy(self):
+        session = self.invoke(_session=True)
+        with patch.object(claims.time, 'time', return_value=self.clock), \
+                patch.object(claims.claim_reads, 'accepted_inputs', return_value=self.fixture.inputs):
+            self.assertEqual(session.observe('recheck')['freshness'], 'references-clock-current')
+            self.assertEqual(session.observe('fresh')['freshness'], 'native-source-current')
+            self.assertEqual(len(self.fixture.origins), 1)
+            self.fixture.native['checks']['check_runs'][0]['conclusion'] = 'failure'
+            with self.assertRaisesRegex(ValueError, 'frame changed'):
+                session.observe('fresh')
+        with patch.object(claims.time, 'time', return_value=self.fixture.now + 301), \
+                patch.object(claims.claim_reads, 'accepted_inputs', return_value=self.fixture.inputs):
+            with self.assertRaises(ValueError): session.observe('recheck')
 
     def test_receipt_purpose_never_falls_back_to_copy_or_a_missing_registry_capability(self):
         self.environment['GITHUB_JOB'] = 'release_origin'; self.target.frame = self.target.receipt()

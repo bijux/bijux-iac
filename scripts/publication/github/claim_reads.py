@@ -51,13 +51,14 @@ def accepted_inputs(root, revision):
 
 class Broker:
     """The explicit built-in read credential is never a settings or package writer."""
-    def __init__(self, root, *, gh, token, home, execute=subprocess.run):
+    def __init__(self, root, *, gh, token, home, execute=subprocess.run, budget=None):
         require(isinstance(token, str) and 0 < len(token) <= 16384
                 and all(32 < ord(char) < 127 for char in token), 'Explicit native read-only claim token required')
         row = runtime.release(Path(root) / 'configs/publication/gh-runtime.json')['platforms'][runtime.target_platform()]
         path = Path(gh).absolute()
         self.pins = {'github': {'path': str(path), 'sha256': row['executable_sha256'], 'version': runtime.VERSION}}
-        self.write_enabled = False; self.execute = InvocationBudget(execute=execute)
+        require(budget is None or isinstance(budget, InvocationBudget), 'Shared bounded read-only invocation required')
+        self.write_enabled = False; self.execute = budget if budget is not None else InvocationBudget(execute=execute)
         self.home = fresh_directory(home)
         self.environment = {'PATH': '/usr/bin:/bin', 'HOME': str(self.home), 'GH_CONFIG_DIR': str(self.home / 'gh'),
             'GH_TOKEN': token, 'GH_HOST': 'github.com', 'GH_PROMPT_DISABLED': '1', 'LANG': 'C', 'LC_ALL': 'C'}
