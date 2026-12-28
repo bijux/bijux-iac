@@ -17,6 +17,13 @@ from scripts.inventory.repositories import ROOT, load_inventory
 
 
 class PublicationBoundaryTests(unittest.TestCase):
+    def test_non_string_workflow_refuses_before_capability_io(self):
+        from scripts.inventory import publication as declarations
+        with patch.object(declarations, 'publisher_declarations', side_effect=AssertionError('unvalidated capability IO')):
+            for value in (None, [], {}, 1):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    declarations.validate_request({}, 'bijux-std', value, 'a' * 40, 'v0.1.0')
+
     def test_typed_foundation_capability_does_not_enter_generic_product_dispatch(self):
         from scripts.inventory import publication as declarations
         original = json.loads((ROOT / '.github/standards/repo-config.manifest.json').read_text())

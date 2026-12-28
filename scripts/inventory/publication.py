@@ -70,7 +70,7 @@ def publisher_declarations(inventory: dict) -> dict:
 
 
 def validate_request(inventory: dict, repository: str, workflow: str, commit: str, tag: str, *, require_published: bool = True, candidate_run: str = "") -> None:
-    if workflow not in WORKFLOWS:
+    if workflow == 'release-foundation-image':
         raise ValueError('typed foundation images require their separate source-owned admission API')
     if not isinstance(candidate_run, str) or candidate_run and workflow != "release-npm":
         raise ValueError("candidate run is accepted only by the npm publisher")
