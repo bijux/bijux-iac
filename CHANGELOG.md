@@ -3,11 +3,19 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#93](https://github.com/bijux/bijux-iac/pull/93) — protected authority rehearsal custody
+
+- Prepare expiring source-bound review packets and require authentic external user decisions, fresh complete source/role observations, repository exclusion and durable nonreplayable intent for protective settings operations.
+- Preserve historical protection and runtime identities through GitLab fencing, workflow quarantine, read-only native staging, prospective checks, exact review-event admission and recovery that preserves later GitHub history.
+- Own checkout-free common/review/infrastructure signers and immutable dormant root pins; adopt the accepted versioned Std contract while retaining current GitLab authority and legacy inventory contexts.
+- Supply isolated branch-only rule/probe contracts and explicit operator/recovery documentation. Actual protected rehearsal, producer qualification and digest-bound user decisions remain separate operational acceptance; this source entry does not claim their completion.
+
 ### [#92](https://github.com/bijux/bijux-iac/pull/92) — historical intent admission and bounded drain checks
 
 - Validate the complete publication intent shape before accepting current or recorded digests through both provider adapters.
 - Preserve genuine canonical and legacy intent bytes, physical ownership and uncertain-outcome refusals.
 - Index complete controller history once so drain checks validate each physical record once at the admitted 1,000-record bound.
+
 
 ### [#90](https://github.com/bijux/bijux-iac/pull/90) — ruleset audit source identity
 
