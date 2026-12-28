@@ -28,6 +28,7 @@ def packet(root, config):
              'scripts/execution/__init__.py', 'scripts/execution/inputs.py']
     local += ['scripts/validation/github/' + role + '/' + name
               for name in ('__init__.py', 'contracts.py', 'collector.py')]
+    if role == 'common': local.append('scripts/validation/github/common/identity.py')
     files = {name: ordinary(root / name).read_bytes() for name in local}
     neutral = ['__init__.py', 'contracts/__init__.py', 'contracts/discovery.py',
                'contracts/coverage.py', 'contracts/partitioning.py', 'contracts/layout.json',

@@ -49,6 +49,9 @@ class ProducerFixture:
                 conclusion = 'skipped' if event == 'workflow_dispatch' and name == 'policy / github' else 'success'
                 job.update(status='completed', conclusion=conclusion, completed_at='2026-12-01T00:00:02Z')
                 check.update(status='completed', conclusion=conclusion)
+                if event == 'workflow_dispatch' and name == 'policy / github':
+                    from scripts.validation.github.common.identity import SKIPPED_POLICY_NAME
+                    job['name'] = check['name'] = SKIPPED_POLICY_NAME
             self.frame['jobs']['jobs'].append(job); self.frame['checks']['check_runs'].append(check)
         self.frame['jobs']['total_count'] = self.frame['checks']['total_count'] = len(self.frame['jobs']['jobs'])
         self.repository = repository; self.token = 'controlled-read-only-fixture'; self.reads = []

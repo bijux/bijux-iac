@@ -2,6 +2,7 @@
 import copy
 from scripts.standards.source import commit_id, require
 from scripts.validation.github import execution
+from scripts.validation.github.common import identity
 
 ROOT_PATH = '.github/workflows/infrastructure-common.yml'
 CALLEE_PATH = '.github/workflows/common-origin.yml'
@@ -22,7 +23,8 @@ def configuration(standard_revision, *, mode, tested_revision=None):
             'execution': execution.profile(repository, identifier, 222414480, mode=mode),
             'tested_revision': tested_revision, 'root_path': ROOT_PATH, 'callee_path': CALLEE_PATH,
             'events': ['pull_request', 'workflow_dispatch'], 'owners': copy.deepcopy(OWNERS), 'signer': SIGNER,
-            'public_read_authentication': execution.PUBLIC_READ_AUTHENTICATION}
+            'public_read_authentication': execution.PUBLIC_READ_AUTHENTICATION,
+            'policy_identity': identity.binding()}
 
 
 def validate(value):

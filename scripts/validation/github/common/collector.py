@@ -4,6 +4,7 @@ from __future__ import annotations
 from scripts.standards.source import require
 from scripts.validation.github import execution, source_inputs
 from scripts.validation.github.common.contracts import OWNERS, SIGNER, validate
+from scripts.validation.github.common.identity import SKIPPED_POLICY_NAME
 
 
 def observe_population(native, family, *, active_report=SIGNER):
@@ -11,7 +12,7 @@ def observe_population(native, family, *, active_report=SIGNER):
     inapplicable = []
     if native['run']['event'] == 'workflow_dispatch':
         jobs = native['jobs']['jobs']; run = native['run']
-        skipped = [row for row in jobs if row.get('name') == 'policy / github']
+        skipped = [row for row in jobs if row.get('name') == SKIPPED_POLICY_NAME]
         require(native['jobs']['total_count'] == len(jobs) and len(skipped) == 1
                 and len({row.get('id') for row in jobs}) == len(jobs)
                 and len({row.get('name') for row in jobs}) == len(jobs),
@@ -22,7 +23,7 @@ def observe_population(native, family, *, active_report=SIGNER):
         require(type(job.get('id')) is int and job['id'] > 0 and job.get('run_id') == run['id']
                 and job.get('run_attempt') == run['run_attempt'] and job.get('head_sha') == run['head_sha']
                 and job.get('status') == 'completed' and job.get('conclusion') == 'skipped'
-                and len(checks) == 1 and checks[0].get('name') == 'policy / github'
+                and len(checks) == 1 and checks[0].get('name') == SKIPPED_POLICY_NAME
                 and type(checks[0].get('id')) is int and checks[0]['id'] > 0
                 and job.get('check_run_url') == prefix + str(checks[0]['id'])
                 and checks[0].get('status') == 'completed' and checks[0].get('conclusion') == 'skipped'
@@ -31,10 +32,10 @@ def observe_population(native, family, *, active_report=SIGNER):
                 and checks[0].get('app', {}).get('id') == 15368
                 and checks[0].get('app', {}).get('slug') == 'github-actions',
                 'Manual policy skip must be the actual current native job and check')
-        inapplicable = [{'owner': 'policy / github', 'job_id': job['id'],
+        inapplicable = [{'owner': 'policy / github', 'native_name': SKIPPED_POLICY_NAME, 'job_id': job['id'],
                          'check_run_url': job['check_run_url'], 'run_id': run['id'],
                          'attempt': run['run_attempt'], 'status': 'skipped'}]
-        remaining = [row for row in jobs if row['name'] != 'policy / github']
+        remaining = [row for row in jobs if row['name'] != SKIPPED_POLICY_NAME]
         native = {**native, 'jobs': {'total_count': len(remaining), 'jobs': remaining}}
         expected.pop('policy / github')
     return family(expected, native, active_report=active_report), inapplicable

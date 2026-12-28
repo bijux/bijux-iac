@@ -6,6 +6,7 @@ from scripts.inventory.repositories import ROOT
 from scripts.standards.source import commit_id, ordinary
 from scripts.standards.runtime import BASE_IMAGE
 from scripts.validation.github.common.contracts import configuration
+from scripts.validation.github.common.identity import require_projection
 from scripts.validation.github.producers import source
 from scripts.validation.github.workflow import CHECKOUT, dependency_projection
 
@@ -54,10 +55,7 @@ def render(callee_revision, *, root=ROOT, mode='production-qualification-only', 
         'on': {'pull_request': {'branches': ['main']}, 'workflow_dispatch': {}},
         'permissions': {'contents': 'read', 'actions': 'read', 'pull-requests': 'read'},
         'jobs': {'standard': standard_job, 'policy': policy, 'report': report, 'origin': origin}})
-    # GitHub retains an unevaluated dynamic name for an inapplicable job.
-    # Keep its physical policy identity literal while preserving every event
-    # and authored-proposal condition; PR collection still requires success.
-    value['jobs']['policy']['name'] = 'policy / github'
+    require_projection(value['jobs']['policy']['name'])
     return value
 
 

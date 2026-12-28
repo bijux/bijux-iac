@@ -14,7 +14,7 @@ import zipfile
 
 from scripts.inventory.repositories import ROOT
 from scripts.standards.source import git as source_git
-from scripts.validation.github.common import cli, collector, completion, contracts, verification, workflow
+from scripts.validation.github.common import cli, collector, completion, contracts, verification, workflow, identity
 from tests.validation.fixtures import modules
 from tests.validation.test_producer_execution import ProducerFixture
 
@@ -78,6 +78,39 @@ class CommonProducerTests(unittest.TestCase):
                                   event=self.fixture.event, population=self.family)
             self.assertEqual(observe.call_count, 1)
 
+    def test_real_skipped_job_identity_is_exact_and_keeps_original_failed_family_failed(self):
+        path = ROOT / 'tests/validation/common/observations/skipped-policy.json'
+        observed = json.loads(path.read_bytes())
+        self.assertEqual(observed['source_run_id'], 52191666643)
+        self.assertEqual(observed['policy_job']['name'], identity.SKIPPED_POLICY_NAME)
+        self.assertEqual(observed['policy_job']['conclusion'], 'skipped')
+        self.assertEqual(observed['original_family_conclusion'], 'failure')
+        self.assertEqual(contracts.configuration('c' * 40, mode='production-qualification-only')['policy_identity'], identity.binding())
+        self.assertNotEqual(identity.SKIPPED_POLICY_NAME, identity.PROJECTED_POLICY_NAME)
+
+    def test_changed_skipped_expression_prefix_duplicate_and_pr_skip_refuse(self):
+        for mutation in ('expression', 'prefix', 'literal', 'check-only', 'duplicate', 'event'):
+            self.fixture = ProducerFixture(event='workflow_dispatch')
+            job = next(row for row in self.fixture.frame['jobs']['jobs'] if row['name'] == identity.SKIPPED_POLICY_NAME)
+            check = next(row for row in self.fixture.frame['checks']['check_runs'] if row['url'] == job['check_run_url'])
+            if mutation == 'expression': job['name'] = check['name'] = identity.SKIPPED_POLICY_NAME.replace(' == ', ' != ', 1)
+            elif mutation == 'prefix': job['name'] = check['name'] = 'unverified dependency / policy / github'
+            elif mutation == 'literal': job['name'] = check['name'] = 'policy / github'
+            elif mutation == 'check-only': check['name'] = 'policy / github'
+            elif mutation == 'duplicate':
+                self.fixture.frame['jobs']['jobs'].append(copy.deepcopy(job)); self.fixture.frame['jobs']['total_count'] += 1
+            else: self.fixture.frame['run']['event'] = 'pull_request'
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                collector.observe_population(self.fixture.frame, self.family)
+
+    def test_manual_name_binding_is_closed_and_not_interpolated_by_workflow_env(self):
+        config = contracts.configuration('c' * 40, mode='production-qualification-only')
+        config['policy_identity']['skipped_name_sha256'] = '0' * 64
+        with self.assertRaises(ValueError): contracts.validate(config)
+        with self.assertRaises(ValueError): identity.require_projection(identity.SKIPPED_POLICY_NAME)
+        rendered = workflow.render('a' * 40)
+        self.assertNotIn('${{', rendered['jobs']['standard']['env']['BIJUX_PRODUCER_CONFIG'])
+
     def test_isolated_completion_never_claims_actual_production_merge_policy(self):
         self.fixture = ProducerFixture(mode='isolated-qualification-only')
         value = self.collect(); body = json.dumps(value).encode(); origin = self.origin(body, value)
@@ -90,7 +123,7 @@ class CommonProducerTests(unittest.TestCase):
             value = workflow.render('a' * 40, mode=mode,
                                     tested_revision='d' * 40 if mode.startswith('isolated') else None)
             self.assertEqual(set(value['jobs']), {'standard', 'policy', 'report', 'origin'})
-            self.assertEqual(value['jobs']['policy']['name'], 'policy / github')
+            self.assertEqual(value['jobs']['policy']['name'], identity.PROJECTED_POLICY_NAME)
             self.assertIn("dependabot[bot]", value['jobs']['policy']['if'])
             self.assertIn('automation/dependency-lock-refresh', value['jobs']['policy']['if'])
             self.assertIn("github.event_name == 'pull_request'", value['jobs']['policy']['if'])
