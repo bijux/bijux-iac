@@ -99,6 +99,16 @@ live verified promotion callback binding the same native invocation, successful
 promotion job, retained provider receipt and current exact registry digest. That
 callback is required even during the copy window; saved verdicts cannot supply it.
 
+The image dispatch lifecycle fsyncs content-addressed receipt history before POST,
+after its acknowledgment and before publishing claim bytes. Loss of acknowledgment,
+interruption or failed claim retention keeps the package unresolved. The controller
+finishes after the claim is signed and uploaded, without waiting for the target;
+the target independently requires that successful native completion. An identical
+acknowledged request deduplicates without issuing another claim. Earlier image or
+ORAS publishers of the same package, including a different version, require live
+verified completion before another dispatch. Missing or unknown dispatch results
+cannot be cleared by the completion callback or by claim expiry.
+
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
 selected `--operation dispatch`. Without the argument it reads
