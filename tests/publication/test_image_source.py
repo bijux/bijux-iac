@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from scripts.inventory.repositories import ROOT
 from scripts.standards import images
+from scripts.standards import ci
 from scripts.standards.source import git
 
 LOADER = '''from pathlib import Path
@@ -79,6 +80,37 @@ class ImageSourceTests(unittest.TestCase):
         self.assertEqual(api.contracts.value, 'verified')
         self.assertIn('bijux-gh/scripts/foundation_image/trust/root.jsonl', api.source_files)
         self.assertEqual(sys.path, before)
+
+    def test_supplied_official_checkout_is_reused_without_another_clone(self):
+        git(self.standard, 'remote', 'add', 'origin', 'https://github.com/bijux/bijux-std.git')
+        with patch.object(images, 'acquire_std_source', side_effect=AssertionError('unexpected clone')):
+            checkout, api = images.load_api(self.root, checkout=self.standard)
+        self.assertEqual(checkout, self.standard)
+        self.assertEqual(api.contracts.value, 'verified')
+        git(self.standard, 'remote', 'set-url', 'origin', 'https://github.com/unrelated/source.git')
+        with self.assertRaisesRegex(ValueError, 'official accepted origin'):
+            images.load_api(self.root, checkout=self.standard)
+
+    def test_ci_bridge_reuses_the_same_explicit_pinned_official_checkout(self):
+        for relative, body in {
+            'bijux-ci/bijux_ci/__init__.py': '', 'bijux-ci/bijux_ci/provenance/__init__.py': '',
+            'bijux-ci/bijux_ci/provenance/attestation.py': 'VALUE = "accepted"\n',
+            'bijux-ci/bijux_ci/reporting/__init__.py': '',
+            'bijux-ci/bijux_ci/reporting/family.py': '', 'bijux-ci/bijux_ci/reporting/artifacts.py': '',
+            'bijux-gh/ci/native.py': '',
+        }.items():
+            path = self.standard / 'shared' / relative
+            path.parent.mkdir(parents=True, exist_ok=True); path.write_text(body)
+        self.commit(self.standard); revision = git(self.standard, 'rev-parse', 'HEAD')
+        (self.root / '.github/standards/bijux-std.sha').write_text(revision + '\n'); self.commit(self.root)
+        git(self.standard, 'remote', 'add', 'origin', 'https://github.com/bijux/bijux-std.git')
+        with patch.object(ci, 'acquire_std_source', side_effect=AssertionError('unexpected clone')):
+            checkout, attestation, *_ = ci.load_ci(self.root, checkout=self.standard)
+        self.assertEqual(checkout, self.standard)
+        self.assertEqual(attestation.VALUE, 'accepted')
+        git(self.standard, 'remote', 'set-url', 'origin', 'https://github.com/foreign/source.git')
+        with self.assertRaisesRegex(ValueError, 'official accepted origin'):
+            ci.load_ci(self.root, checkout=self.standard)
 
     def test_assume_unchanged_cannot_hide_changed_source_before_execution(self):
         path = self.standard / 'shared/bijux-gh/scripts/foundation_image/contracts.py'

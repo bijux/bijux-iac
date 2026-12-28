@@ -100,11 +100,17 @@ def verify_managed(root, committed):
                 'Managed workflow checksum differs before executable image API loading')
 
 
-def load_api(root):
+def load_api(root, *, checkout=None):
     root = Path(root).absolute()
     clean_checkout(root, git(root, 'rev-parse', 'HEAD'))
     revision = commit_id(source_bytes(root / '.github/standards/bijux-std.sha').decode().strip())
-    checkout = acquire_std_source(root, revision)
+    if checkout is None:
+        checkout = acquire_std_source(root, revision)
+    else:
+        checkout = clean_checkout(checkout, revision)
+        require(git(checkout, 'remote', 'get-url', 'origin') in {
+            'https://github.com/bijux/bijux-std', 'https://github.com/bijux/bijux-std.git'},
+            'Supplied image API checkout must have its fixed official accepted origin')
     committed = shared_files(checkout, revision)
     require('shared/' + LOADER in committed,
             'Accepted Std pin has no executable image API; no local source fallback is permitted')
