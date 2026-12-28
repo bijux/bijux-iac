@@ -8,23 +8,29 @@ import re
 from scripts.publication.credentials import require
 
 
+def require_intent(intent):
+    fields = {'operation', 'source_repository', 'source_commit', 'workflow',
+              'release_tag', 'candidate_run', 'destination'}
+    require(isinstance(intent, dict) and set(intent) == fields
+            and all(isinstance(value, str) for key, value in intent.items() if key != 'destination')
+            and intent['operation'] in {'verify-credential', 'preflight', 'dispatch'}
+            and re.fullmatch(r'[a-f0-9]{40}', intent['source_commit']),
+            'Publication operation intent is malformed')
+    destination = intent['destination']
+    require(isinstance(destination, dict) and set(destination) == {'repository', 'commit', 'path'}
+            and isinstance(destination['repository'], str) and isinstance(destination['commit'], str)
+            and re.fullmatch(r'[a-f0-9]{40}', destination['commit'])
+            and (destination['path'] is None or isinstance(destination['path'], str)),
+            'Publication destination must retain its independent immutable identity')
+
+
 def operation_identity(request, destination):
     """Evidence retries do not create a different accepted publication intent."""
-    require(request.operation in {'verify-credential', 'preflight', 'dispatch'},
-            'Publication operation must be explicit')
-    require(isinstance(destination, dict) and set(destination) == {'repository', 'commit', 'path'},
-            'Publication destination must retain its independent immutable identity')
     identity = {'operation': request.operation, 'source_repository': request.repository,
                 'source_commit': request.commit, 'workflow': request.workflow,
                 'release_tag': request.tag, 'candidate_run': request.candidate_run,
                 'destination': destination}
-    require(all(isinstance(value, str) for key, value in identity.items() if key != 'destination')
-            and re.fullmatch(r'[a-f0-9]{40}', request.commit)
-            and isinstance(destination['repository'], str)
-            and isinstance(destination['commit'], str)
-            and re.fullmatch(r'[a-f0-9]{40}', destination['commit'])
-            and (destination['path'] is None or isinstance(destination['path'], str)),
-            'Publication operation identity is malformed')
+    require_intent(identity)
     encoded = json.dumps(identity, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
     return {'schema_version': 1, 'sha256': hashlib.sha256(encoded).hexdigest(), 'intent': identity}
 
@@ -33,6 +39,7 @@ def require_identity(identity):
     require(isinstance(identity, dict) and set(identity) == {'schema_version', 'sha256', 'intent'}
             and type(identity['schema_version']) is int and identity['schema_version'] == 1
             and isinstance(identity['intent'], dict), 'Bound publication intent is required')
+    require_intent(identity['intent'])
     encoded = json.dumps(identity['intent'], sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
     require(identity['sha256'] == hashlib.sha256(encoded).hexdigest(), 'Publication intent bytes differ from their digest')
 
@@ -59,27 +66,27 @@ def refusal_members(history):
     return members
 
 
-def reconcile(identity, history):
-    """Reduce complete provider-authenticated history; uncertainty never permits retry.
-
-    Provider adapters own census completeness, artifact binding and exclusivity.
-    Missing receipt bytes cannot be represented as an empty history by an adapter.
-    """
-    require_identity(identity)
+def _history_index(history):
+    """Validate the complete physical census once before reducing intent groups."""
     members = refusal_members(history)
-    matches = []
+    groups = {}
     for row in history['executions']:
         require(isinstance(row, dict) and set(row) == {'execution', 'receipt'}
                 and isinstance(row['execution'], str) and row['execution']
                 and row['execution'] not in members and isinstance(row['receipt'], dict),
                 'Controller history has missing or duplicate physical executions')
         members.add(row['execution'])
-        receipt = row['receipt']
-        require_identity(receipt.get('operation_identity'))
-        if receipt['operation_identity'].get('sha256') == identity['sha256']:
-            require(receipt['operation_identity'] == identity,
-                    'Historical operation digest has contradictory intent')
-            matches.append(row)
+        identity = row['receipt'].get('operation_identity')
+        require_identity(identity)
+        key = identity['sha256']
+        if key not in groups:
+            groups[key] = {'identity': identity, 'executions': []}
+        require(groups[key]['identity'] == identity, 'Historical operation digest has contradictory intent')
+        groups[key]['executions'].append(row)
+    return groups
+
+
+def _reconcile_rows(matches):
     acknowledgements, uncertain = [], []
     for row in matches:
         receipt = row['receipt']; attempted = receipt.get('remote_write_attempted')
@@ -108,13 +115,22 @@ def reconcile(identity, history):
     return {'status': 'not-dispatched', 'dispatch_allowed': True}
 
 
+
+def reconcile(identity, history):
+    """Reduce authenticated complete history; uncertainty never permits retry."""
+    require_identity(identity)
+    groups = _history_index(history)
+    group = groups.get(identity['sha256'])
+    require(group is None or group['identity'] == identity,
+            'Historical operation digest has contradictory intent')
+    return _reconcile_rows([] if group is None else group['executions'])
+
+
 def require_drained(history):
     """A transfer cannot discard pending or ambiguous requests from the old owner."""
-    refusal_members(history)
-    for row in history['executions']:
-        receipt = row.get('receipt', {}); identity = receipt.get('operation_identity')
-        require(isinstance(identity, dict), 'Old-controller intent is unavailable')
-        result = reconcile(identity, history)
+    for group in _history_index(history).values():
+        result = _reconcile_rows(group['executions'])
         require(result['status'] != 'readback-required'
-                and receipt.get('status') not in {'operation-not-completed', 'dispatching'},
+                and all(row['receipt'].get('status') not in {'operation-not-completed', 'dispatching'}
+                        for row in group['executions']),
                 'Pending or uncertain old-controller request prevents transfer')
