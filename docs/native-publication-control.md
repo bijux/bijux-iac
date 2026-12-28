@@ -85,6 +85,20 @@ identity and semantic hashing remain owned by that shared API. An older pin
 without the API refuses instead of importing a sibling checkout, changing Python
 module search paths or learning implementation trust from an image candidate.
 
+Publication claim data binds the whole typed request and its package/version,
+the independent IaC controller source/run/attempt/job, and the acknowledged
+publisher source/run/attempt. Its admission window is at most 300 seconds.
+Expiry ends permission to begin copying; it never releases writer exclusion or
+asserts that an earlier publisher performed no write. Creating or validating this
+object is not signature verification, native admission or a grant. The publisher
+must independently verify the controller's maintained signature, source closure
+and native receipt before interpreting those fields as an issued claim.
+The `copy` purpose requires the unexpired admission window. The separate
+`release-receipt` purpose allows later read-only acknowledgment only through a
+live verified promotion callback binding the same native invocation, successful
+promotion job, retained provider receipt and current exact registry digest. That
+callback is required even during the copy window; saved verdicts cannot supply it.
+
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
 selected `--operation dispatch`. Without the argument it reads
