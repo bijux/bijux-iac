@@ -163,3 +163,28 @@ class FinalPhysicalCensusTests(unittest.TestCase):
         self.budget.maximum_calls=10
         with self.assertRaises(ValueError):self.proofs.fresh()
         self.assertFalse(self.proofs.api.broker.write_enabled)
+
+
+class ReviewResponseBudgetTests(unittest.TestCase):
+    def test_rest_uses_actual_response_bytes_and_checks_cumulative_bound_after_read(self):
+        from tests.validation.fixtures import modules
+        class API:
+            repository='bijux/bijux-iac';bytes=0
+            def request(self,path,**kwargs):
+                self.bytes+=1024*1024;return {'small':'decoded value'}
+        observed=v.review_module(API(),modules()[0]).API('bijux/bijux-iac','brokered')
+        for _ in range(16):observed.rest('/pulls/7')
+        with self.assertRaisesRegex(ValueError,'byte/time'):observed.rest('/pulls/7')
+
+    def test_rest_response_latency_cannot_outlive_the_maintained_review_deadline(self):
+        from unittest.mock import patch
+        from tests.validation.fixtures import modules
+        clock=[0.]
+        class API:
+            repository='bijux/bijux-iac';bytes=0
+            def request(self,path,**kwargs):
+                self.bytes+=2;clock[0]=61.;return {}
+        module=v.review_module(API(),modules()[0])
+        with patch.object(v.time,'monotonic',side_effect=lambda:clock[0]):
+            observed=module.API('bijux/bijux-iac','brokered')
+            with self.assertRaisesRegex(ValueError,'byte/time'):observed.rest('/pulls/7')

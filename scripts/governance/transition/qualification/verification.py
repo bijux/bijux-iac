@@ -51,8 +51,12 @@ def review_module(api,checkout):
             if query is None:
                 prefix='/repos/'+self.repository
                 require(path.startswith(prefix+'/'),'Review read left the admitted repository')
+                previous=api.bytes
                 value=api.request(path[len(prefix):],maximum=1024*1024)
-                self.bytes+=len(json.dumps(value).encode());return value
+                self.bytes+=api.bytes-previous
+                require(self.bytes<=16*1024*1024 and time.monotonic()-self.started<60,
+                        'Current review byte/time bound exhausted')
+                return value
             require(path=='/graphql' and isinstance(query,dict) and set(query)=={'query','variables'}
                     and isinstance(query['query'],str) and query['query'].startswith('query($owner:String!')
                     and 'mutation' not in query['query'] and isinstance(query['variables'],dict)
@@ -63,7 +67,8 @@ def review_module(api,checkout):
             body=api.command(['graphql','--method','POST','--input','-'],
                 payload=json.dumps(query).encode(),maximum=1024*1024)
             self.bytes+=len(body)
-            require(self.bytes<=16*1024*1024,'Current review byte bound exhausted')
+            require(self.bytes<=16*1024*1024 and time.monotonic()-self.started<60,
+                    'Current review byte/time bound exhausted')
             return strict_json(body,max_bytes=1024*1024)
     return types.SimpleNamespace(**{**vars(module),'API':Brokered})
 
