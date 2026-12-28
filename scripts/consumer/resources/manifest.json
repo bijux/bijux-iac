@@ -2,7 +2,7 @@
   "files": {
     "__init__.py": "be97b74e57ae0fb9a892431a5093080d78d31ac768647cacd030925793f528ff",
     "consumer/__init__.py": "88e74d23cfc3997537a504f642a8ea867ce0ceedeccc1f8d81009dc9cd9a7568",
-    "consumer/__main__.py": "4532ad44cb3ba519891e6273d8825e7627cf8b0c2dab9a74d7619bb8d0cab1e5",
+    "consumer/__main__.py": "eb546d23ae1eedbecf05697316d1e07fe3b40ac1693217ad967e500b3601b125",
     "consumer/comparison.py": "d6971518fae45ef55ad1fbd28686ae7a482c5652643373a02d8860230d130b76",
     "consumer/contracts.py": "e9b8ea35602da85bae00ef4e0bef3c65eb43fbd939612ddfac5004871bd7023d",
     "consumer/policy.py": "e9749afb76c4f45a8459561f981edc23b29663bc9ab8fc34c960279d05c9464e",

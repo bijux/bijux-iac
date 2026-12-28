@@ -81,13 +81,16 @@ The input limit is one MiB per file. Duplicate JSON members, non-finite numbers,
 unsupported schemas, ambiguous check contexts and mismatched identities are
 invalid. Stale, future, wrong-revision or partial observations are unavailable.
 
-Reports bind the repository, profile, requested revision, comparison clock and
+Comparison reports bind the repository, profile, requested revision, comparison clock and
 both exact input hashes. `tool.content_sha256` hashes the consumer source files;
 its `digest_kind` is `consumer-source`. The manifest also binds the exact shared pure protection policy used by the live audit; no live client or inventory is packaged. It is not an OCI manifest digest.
 The qualified release record must separately bind that source identity to the
 pulled OCI digest. This offline tool cannot authenticate a snapshot producer or
 prove that a caller-supplied observation was actually obtained from GitHub.
-Retain the independent trusted reader's provenance with the snapshot.
+Retain the independent trusted reader's provenance with the snapshot. Invalid
+reports retain the verified tool and validated profile identity, plus hashes of
+inputs successfully decoded before refusal. Unknown bindings are not invented;
+an invalid profile cannot establish a repository identity.
 
 ## Isolated OCI candidate
 

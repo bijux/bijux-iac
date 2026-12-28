@@ -16,6 +16,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def main(argv=None):
+    report = {'schema_version': 1, 'tool': None, 'repository': None, 'profile': None, 'inputs': {}}
     try:
         parser = Parser(prog="bijux-iac")
         commands = parser.add_subparsers(dest="command", required=True)
@@ -29,27 +30,29 @@ def main(argv=None):
         comparison.add_argument("--at", required=True)
         args = parser.parse_args(argv)
         tool = tool_identity()
+        report["tool"] = tool
         if args.command == "version":
             report, status = tool, 0
         else:
             profile, profile_hash = load(args.profile)
+            report['inputs']['profile_sha256'] = profile_hash
             validate_profile(profile)
-            report = {"schema_version": 1, "tool": tool, "repository": profile["repository"],
-                      "profile": profile["name"], "inputs": {"profile_sha256": profile_hash}}
+            report.update(repository=profile['repository'], profile=profile['name'])
             if args.command == "validate":
                 report["status"], status = "valid", 0
             else:
                 digest(args.revision, 40)
                 snapshot, snapshot_hash = load(args.snapshot)
+                report["inputs"]["snapshot_sha256"] = snapshot_hash
                 validate_snapshot(snapshot, profile, profile_hash)
                 result, differences, unavailable, status = compare(profile, snapshot, args.revision, args.at)
                 report.update(status=result, differences=differences, unavailable=unavailable,
                               requested_revision=args.revision, compared_at=args.at)
-                report["inputs"]["snapshot_sha256"] = snapshot_hash
         print(json.dumps(report, sort_keys=True))
         return status
     except (ValueError, OSError, UnicodeError, RecursionError) as error:
-        print(json.dumps({"schema_version": 1, "status": "invalid", "error": str(error)}), file=sys.stderr)
+        report.update(status="invalid", error=str(error))
+        print(json.dumps(report, sort_keys=True), file=sys.stderr)
         return 64
 
 

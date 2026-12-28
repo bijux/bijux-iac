@@ -146,6 +146,10 @@ class ConsumerTests(unittest.TestCase):
                 self.snapshot[field] = value
                 result, _ = self.compare()
                 self.assertEqual(result.returncode, 64)
+                invalid = json.loads(result.stderr)
+                self.assertEqual(invalid['repository'], self.profile['repository'])
+                self.assertEqual(invalid['inputs']['snapshot_sha256'], hashlib.sha256(self.snapshot_path.read_bytes()).hexdigest())
+                self.assertRegex(invalid['tool']['content_sha256'], r'^[a-f0-9]{64}$')
                 self.snapshot[field] = original
 
     def test_partial_snapshot_preserves_known_settings_and_ruleset_drift(self):
