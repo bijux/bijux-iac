@@ -28,11 +28,12 @@ from scripts.inventory.repositories import ROOT, validated_inventory, merged_rep
 from scripts.github.identity import require_repository_identity
 from scripts.inventory.authority import validated_authority
 from scripts.inventory.roles import github_development_inventory, GITLAB_DEVELOPMENT_REPOSITORIES
+from scripts.terraform import installer, toolchain
 
 ARTIFACTS = ROOT / "artifacts/governance"
 RECEIPT = ARTIFACTS / "receipt.json"
 API_PLAN = ARTIFACTS / "rulesets.json"
-TERRAFORM_VERSION = "1.16.5"
+TERRAFORM_VERSION = installer.VERSION
 
 
 def write_receipt(receipt: dict) -> None:
@@ -146,12 +147,12 @@ def preflight(privileged: bool, transport: str = "terraform") -> dict:
         require_governance_main()
     inventory = validated_inventory()
     producers = require_producers(inventory) if privileged else None
+    expected_tools = toolchain.declared(ROOT)
     version = json.loads(subprocess.check_output(["terraform", "version", "-json"], text=True))
-    if version.get("terraform_version") != TERRAFORM_VERSION:
-        raise ValueError(f"Terraform must be {TERRAFORM_VERSION}")
+    toolchain.require_cli(version, expected_tools)
     receipt = {"status": "preflight", "commit": git_head(), "privileged": privileged,
                "remote_writes": False,
-               "input_digests": input_digests(), "tools": {"terraform": TERRAFORM_VERSION, "github_provider": "6.13.0"},
+               "input_digests": input_digests(), "tools": {"terraform": version['terraform_version']},
                "settings": settings_plan(inventory, require_complete=privileged),
                "authority_roles": {"github_development": [r["name"] for r in github_development_inventory(inventory)["repositories"]],
                                    "gitlab_development": sorted(GITLAB_DEVELOPMENT_REPOSITORIES)},
@@ -165,6 +166,8 @@ def preflight(privileged: bool, transport: str = "terraform") -> dict:
     receipt["terraform_workspace"] = workspace.record()
     write_receipt(receipt)
     terraform("init", "-backend=false", "-input=false", "-lockfile=readonly", workspace=workspace)
+    receipt['tools'] = toolchain.observed(
+        json.loads(terraform('version', '-json', capture=True, workspace=workspace)), expected_tools)
     terraform("validate", workspace=workspace)
     if privileged:
         schema = json.loads(terraform("providers", "schema", "-json", capture=True, workspace=workspace))

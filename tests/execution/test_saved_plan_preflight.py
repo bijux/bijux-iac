@@ -42,7 +42,10 @@ class SavedPlanPreflightTests(unittest.TestCase):
                         stack.enter_context(patch.object(application, name, return_value=result))
                     stack.enter_context(patch.object(application.subprocess, 'check_output', return_value=json.dumps({'terraform_version': application.TERRAFORM_VERSION})))
                     stack.enter_context(patch.object(application.subprocess, 'run'))
-                    calls = stack.enter_context(patch.object(application, 'terraform', side_effect=lambda *args, **kwargs: json.dumps(body if args[0] == 'show' else {})))
+                    actual_tools = {'terraform_version': application.TERRAFORM_VERSION,
+                                    'provider_selections': {'registry.terraform.io/integrations/github': '6.13.0'}}
+                    calls = stack.enter_context(patch.object(application, 'terraform', side_effect=lambda *args, **kwargs:
+                        json.dumps(body if args[0] == 'show' else actual_tools if args[0] == 'version' else {})))
                     stack.enter_context(patch.object(application, 'RECEIPT', root / 'receipt.json'))
                     stack.enter_context(patch.object(application, 'API_PLAN', root / 'api-plan.json'))
                     writes = stack.enter_context(patch.object(application, 'apply_api_operation'))

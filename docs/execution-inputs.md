@@ -31,3 +31,19 @@ Root `artifacts/`, unrelated `docs/` pages and the repository README are outside
 this execution population. The source commit still identifies them. This scope
 does not claim that local file hashes establish a live run, producer approval,
 provider authenticity or an atomic snapshot of an arbitrarily changing checkout.
+
+## Reported Terraform tools
+
+Before planning, the installer release metadata must agree with the module's
+exact Terraform requirement. The exact GitHub provider requirement must agree
+with both the selected version and constraint in its committed lock. These
+repository-owned HCL files have a deliberately closed pin-only grammar; unknown
+or additional structure refuses instead of being partially interpreted.
+
+The CLI reports its actual version before initialization. After read-only
+initialization of the isolated module, `terraform version -json` must report
+that same CLI and exactly the declared GitHub provider selection. Only those
+observed values populate the planned receipt's tool map. Missing or conflicting
+provider metadata cannot become a literal successful tool claim. Terraform's
+locked provider acquisition remains responsible for executable verification;
+version agreement alone is not a provider signature or source approval.

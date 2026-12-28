@@ -154,13 +154,16 @@ class ApplicationBoundaryTests(unittest.TestCase):
                 patch.object(application, "ruleset_snapshot", return_value={"bijux-canon": None}), \
                 patch.object(application, "write_receipt"), \
                 patch.object(application, "prepare_workspace") as prepare, \
-                patch.object(application, "terraform", return_value="{}") as terraform, \
+                patch.object(application, "terraform", side_effect=lambda *args, **kwargs: json.dumps(
+                    {'terraform_version': application.TERRAFORM_VERSION,
+                     'provider_selections': {'registry.terraform.io/integrations/github': '6.13.0'}}
+                    if args[0] == 'version' else {})) as terraform, \
                 patch.object(application, "require_representable_rulesets", side_effect=ValueError("cannot preserve API protections")), \
                 patch.object(application, "import_rulesets") as imports, \
                 patch.object(application, "apply_settings") as writes:
             with self.assertRaisesRegex(ValueError, "cannot preserve API protections"):
                 application.preflight(True)
-        self.assertEqual([call.args[0] for call in terraform.call_args_list], ["init", "validate", "providers"])
+        self.assertEqual([call.args[0] for call in terraform.call_args_list], ["init", "version", "validate", "providers"])
         self.assertEqual(terraform.call_args.kwargs, {"capture": True, "workspace": prepare.return_value})
         imports.assert_not_called()
         writes.assert_not_called()
@@ -173,6 +176,9 @@ class ApplicationBoundaryTests(unittest.TestCase):
         repository = {'name': 'bijux-canon', 'governance': {'branch_protection': {
             'required_approving_review_count': 0, 'required_status_checks': ['example']}}}
         def terraform(*arguments, **kwargs):
+            if arguments[0] == 'version':
+                return json.dumps({'terraform_version': application.TERRAFORM_VERSION,
+                                   'provider_selections': {'registry.terraform.io/integrations/github': '6.13.0'}})
             values = {"root_module": {"resources": [{"address": 'github_repository_ruleset.main["bijux-canon"]',
                 "mode": "managed", "type": "github_repository_ruleset", "name": "main",
                 "values": plan_values(repository)}]}}
@@ -200,7 +206,7 @@ class ApplicationBoundaryTests(unittest.TestCase):
         self.assertIs(receipt["remote_writes"], False)
         self.assertNotIn("ruleset_before_images", receipt)
         self.assertNotIn("provider_schema_digest", receipt)
-        self.assertEqual([call.args[0] for call in calls.call_args_list], ["init", "validate", "plan", "show"])
+        self.assertEqual([call.args[0] for call in calls.call_args_list], ["init", "version", "validate", "plan", "show"])
         self.assertTrue(all(call.kwargs["workspace"] is prepare.return_value for call in calls.call_args_list))
         self.assertEqual(receipt["terraform_workspace"]["input_digests"], {"main.tf.json": "reviewed"})
         accepted.assert_not_called()
