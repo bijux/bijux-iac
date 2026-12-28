@@ -26,7 +26,7 @@ SUPPORTED|={'restrict-validation-permissions','enable-validation-workflow',
             'install-validation-event-policy','remove-validation-event-policy'}
 
 SUPPORTED |= isolated_protocol.OPERATIONS
-SUPPORTED |= requests.OUTCOME_OPERATIONS
+SUPPORTED |= requests.OUTCOME_OPERATIONS|requests.POLICY_OPERATIONS
 
 
 def observers(broker,request,operator_root):
@@ -106,7 +106,7 @@ def main(argv=None):
     actions=parser.add_subparsers(dest='action',required=True)
     apply=actions.add_parser('apply',help='require an authentic external decision and fresh complete before-image')
     apply.add_argument('--request',required=True,type=Path)
-    apply.add_argument('--operation',required=True,choices=sorted(SUPPORTED-requests.OUTCOME_OPERATIONS))
+    apply.add_argument('--operation',required=True,choices=sorted(SUPPORTED-requests.OUTCOME_OPERATIONS-requests.POLICY_OPERATIONS))
     apply.add_argument('--project-id',type=int)
     apply.add_argument('--workflow-id',type=int)
     apply.add_argument('--operator-root',required=True,type=Path)

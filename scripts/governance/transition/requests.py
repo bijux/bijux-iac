@@ -20,7 +20,8 @@ ISOLATED_OPERATIONS={'install-rehearsal-history','install-rehearsal-legacy','fre
                'restore-rehearsal-legacy','install-rehearsal-native','remove-rehearsal-native',
                'retire-rehearsal-legacy','freeze-rehearsal-native'}
 OUTCOME_OPERATIONS={'reconcile-native-policy-effect'}
-OPERATIONS=FOUNDATION_OPERATIONS|ISOLATED_OPERATIONS|OUTCOME_OPERATIONS
+POLICY_OPERATIONS={'admit-production-proof-policy'}
+OPERATIONS=FOUNDATION_OPERATIONS|ISOLATED_OPERATIONS|OUTCOME_OPERATIONS|POLICY_OPERATIONS
 RECOVERY={'before_github_merge':'restore-retained-custody',
           'after_github_merge':'freeze-and-preserve-new-history'}
 FIELDS={'schema','request_id','repository','scope','runner','standard','sources',
@@ -86,8 +87,11 @@ def validate(value, *, now=None):
             and len(operations)==len(set(operations)) and set(operations)<=OPERATIONS,
             'Unknown, empty or duplicated protected operation')
     require(set(operations)<=((FOUNDATION_OPERATIONS if target['name'] in FOUNDATIONS else ISOLATED_OPERATIONS)
-                             |OUTCOME_OPERATIONS),
+                             |OUTCOME_OPERATIONS|(POLICY_OPERATIONS if target['name'] in FOUNDATIONS else set())),
             'Protected operations cannot cross foundation and isolated namespace scopes')
+    if set(operations)&POLICY_OPERATIONS:
+        require(operations==['admit-production-proof-policy'] and value['scope']=='foundation-qualification',
+                'Proof-policy admission cannot authorize provider mutations')
     require(value['recovery']==RECOVERY,'Both protected recovery boundaries must remain explicit')
     return copy.deepcopy(value)
 

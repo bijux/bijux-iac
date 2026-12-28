@@ -242,3 +242,21 @@ fence. Record each repository's actual producer families, independently verified
 context census, source/protection readbacks and genuine external decision
 separately. Local controls, accepted source delivery and dormant workflow files
 are preparation evidence; they do not complete protected operational acceptance.
+
+Production proof trust is separate from workflow discovery. The operator keeps
+`policies/<repository-id>.policy.json` outside the candidate checkout in private
+operator custody. Its exact envelope contains `policy` and `admission_request`.
+The request permits only `admit-production-proof-policy`, binds the complete
+policy bytes, both current foundation sources, accepted standard, runner and
+expiry, and requires a genuine external authenticated user decision in the
+separate decision ledger. A source declaration, observed closure or technical
+review cannot install that decision. Missing, changed or expired custody keeps
+production admission unavailable.
+
+Each policy names every owning production role, immutable root and callee bytes,
+complete reusable/action implementation closure, numeric workflow identity and
+Sigstore trust-root digest. Workflow structure is parsed by an explicitly pinned
+Python 3.14.4 distribution and PyYAML 6.0.3 package. Isolated execution excludes
+site hooks and ambient module paths; complete distribution and package digests
+are checked around parsing. Runtime discovery produces candidate evidence only,
+not approval of those bytes or production authority.

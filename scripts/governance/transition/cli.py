@@ -79,7 +79,7 @@ def main(argv=None):
     parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('--scope',required=True,choices=['foundation-qualification','foundation-transition','isolated-rehearsal'])
     parser.add_argument('--operation',action='append',required=True,
-                        choices=sorted(requests.OPERATIONS-requests.OUTCOME_OPERATIONS))
+                        choices=sorted(requests.OPERATIONS-requests.OUTCOME_OPERATIONS-requests.POLICY_OPERATIONS))
     parser.add_argument('--lifetime',type=int,default=3600)
     parser.add_argument('--operator-root',type=Path)
     parser.add_argument('--retained-request',help='original observed request digest; historical facts only')
