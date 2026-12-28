@@ -18,7 +18,7 @@ SUPPORTED={'freeze-admission','restore-admission','freeze-gitlab-writers',
            'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows',
            'install-native-policy','remove-prospective-native-policy'}
 SUPPORTED|={'restrict-validation-permissions','enable-validation-workflow',
-            'enable-read-only-validation','disable-validation-execution'}
+            'enable-read-only-validation','disable-validation-execution','freeze-native-policy'}
 
 
 def main(argv=None):

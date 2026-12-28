@@ -8,6 +8,7 @@ from scripts.governance.transition.github import admission
 from scripts.governance.transition.github import workflows
 from scripts.governance.transition.github import native_policy
 from scripts.governance.transition.github import validation
+from scripts.governance.transition.github import native_fence
 from scripts.governance.transition.gitlab import custody,runtime
 from scripts.governance.transition.journal import RequestStore
 from scripts.inventory.authority_governance import RULESETS
@@ -179,6 +180,16 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
     admission.require(operation in request['allowed_operations'],'Operation is outside reviewed scope')
     repository=request['repository']['name']
     admission.require(repository in requests.FOUNDATIONS,'Foundation route cannot select an isolated fixture')
+    if operation=='freeze-native-policy':
+        admission.require(project_id is None and workflow_id is None,'Native freeze cannot select another provider target')
+        retained=request['before'].get('retained_custody',{}).get('native_policy')
+        admission.require(isinstance(retained,dict) and type(retained.get('id')) is int,
+                          'Positively observed historical native policy identity is required')
+        current_native=one(current['github']['rulesets'],retained['id'])
+        history=one(current['github']['rulesets'],RULESETS[repository.removeprefix('bijux/')][1])
+        return native_fence.plan(repository,request['repository']['id'],current['sources'][repository]['github'],
+            current_native,history,current['github']['rulesets'],retained_native_id=retained['id'],
+            retired_legacy_id=retained_admission(request)['id'])
     if operation in validation.OPERATIONS:
         admission.require(project_id is None,'Native validation cannot select a GitLab project')
         require_global_fence(current)

@@ -8,6 +8,7 @@ from scripts.governance.transition.github import admission as admission_transpor
 from scripts.governance.transition.github import workflows as github_workflows
 from scripts.governance.transition.github import native_policy
 from scripts.governance.transition.github import validation
+from scripts.governance.transition.github import native_fence
 from scripts.governance.transition.gitlab import custody as gitlab_custody
 from scripts.governance.transition.gitlab import runtime as gitlab_runtime
 from scripts.governance.transition.custody import encoded
@@ -60,7 +61,11 @@ def execute(store, proposal, *, read, write, admit, observe_runtime=None, observ
 
         arguments = {'read': lambda path: read(provider, path), 'admit': admit,
                      'claim': claim, 'retain': store.retain}
-        if provider == 'github' and proposal.get('operation') in validation.OPERATIONS:
+        if provider == 'github' and proposal.get('operation')=='freeze-native-policy':
+            result = native_fence.execute(
+                proposal, put=lambda path,body:write('github','PUT',path,body),
+                observe_current=observe_rulesets, **arguments)
+        elif provider == 'github' and proposal.get('operation') in validation.OPERATIONS:
             result = validation.execute(
                 proposal, write=lambda method,path,body:write('github',method,path,body),
                 observe_current=observe_validation, **arguments)

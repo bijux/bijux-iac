@@ -14,8 +14,7 @@ OPERATIONS={'freeze-admission','restore-admission','freeze-gitlab-writers',
             'quarantine-workflows','enable-read-only-validation','install-native-policy',
             'restrict-validation-permissions','enable-validation-workflow','disable-validation-execution',
             'remove-prospective-native-policy',
-            'retire-legacy-admission','freeze-native-policy','restore-native-policy',
-            'verify-recovery','preserve-github-history'}
+            'retire-legacy-admission','freeze-native-policy'}
 RECOVERY={'before_github_merge':'restore-retained-custody',
           'after_github_merge':'freeze-and-preserve-new-history'}
 FIELDS={'schema','request_id','repository','scope','runner','standard','sources',

@@ -111,7 +111,7 @@ class AdmittedControllerTests(unittest.TestCase):
                                      'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows',
                                      'install-native-policy','remove-prospective-native-policy']
         value['allowed_operations']+=['restrict-validation-permissions','enable-validation-workflow',
-                                      'enable-read-only-validation','disable-validation-execution']
+                                      'enable-read-only-validation','disable-validation-execution','freeze-native-policy']
         self.request=requests.seal(value,now=150)
         self.broker=Broker(self.current);self.ledger=Ledger();self.now=150;self.observations=0
 
@@ -283,3 +283,25 @@ class AdmittedControllerTests(unittest.TestCase):
         for identifier in (88950131,88949971):self.apply('restore-gitlab-writers',project_id=identifier)
         self.apply('restore-admission')
         self.assertFalse(self.current['github']['actions']['enabled'])
+
+    def test_post_github_commit_freeze_uses_only_historical_native_id_then_disables_execution(self):
+        from tests.governance.transition import test_native_fence as native_fixtures
+        fixture=native_fixtures.NativeFreezeTests();fixture.setUp();self.addCleanup(fixture.doCleanups)
+        original=copy.deepcopy(self.request['before'])
+        self.current['github']['rulesets']=copy.deepcopy(fixture.rows)
+        self.current['github']['actions']['enabled']=True
+        self.current['sources']['bijux/bijux-iac']['github']='f'*40
+        self.current['validation_source']={'status':'not-required-for-execution-disable'}
+        self.current['retained_custody']={'native_policy':copy.deepcopy(fixture.native),
+            'retained_admission':original['github']['rulesets'][0]}
+        self.current['github']['effective_rules']=effective(self.current['github']['rulesets'])
+        value=copy.deepcopy(self.request);value.pop('sha256');value['runner']['revision']='f'*40
+        value.update(sources=copy.deepcopy(self.current['sources']),before=copy.deepcopy(self.current))
+        self.request=requests.seal(value,now=150)
+        result=self.apply('freeze-native-policy')
+        self.assertEqual(result['after']['id'],fixture.native['id'])
+        self.assertEqual(self.current['sources']['bijux/bijux-iac']['github'],'f'*40)
+        self.assertNotIn(fixture.legacy_id,[row['id'] for row in self.current['github']['rulesets']])
+        self.apply('disable-validation-execution')
+        self.assertFalse(self.current['github']['actions']['enabled'])
+        self.assertEqual(self.current['sources']['bijux/bijux-iac']['github'],'f'*40)
