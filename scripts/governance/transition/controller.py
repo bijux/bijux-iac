@@ -246,6 +246,7 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
                       'Actual broker executable identity differs from reviewed custody')
     requests.require_current(request,runner=runner(),sources=current['sources'],standard=standard(),now=int(clock()))
     decision=ledger.verify(request,operator=current['operator'],now=int(clock()))
+    journal.retain_admission(decision)
     planned=proposal(request,current,operation,project_id=project_id,workflow_id=workflow_id)
 
     def admitted(value):

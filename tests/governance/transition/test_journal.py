@@ -70,3 +70,9 @@ class RequestJournalTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.journal.claim(changed)
         changed=copy.deepcopy(self.proposal);changed['body']={}
         with self.assertRaises(ValueError):self.journal.claim(changed)
+
+    def test_completed_history_requires_its_surviving_private_prior_claim(self):
+        self.intent();self.journal.retain({'state':'observed','sha256':self.proposal['sha256'],
+                                         'after':self.proposal['after']})
+        next(Path(self.directory.name).glob('*.intent.json')).unlink()
+        with self.assertRaises(FileNotFoundError):self.journal.completed()
