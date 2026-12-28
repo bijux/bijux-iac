@@ -51,6 +51,21 @@ class ImageRequest:
     def inputs(self):
         return strict_json(self.payload)
 
+    @classmethod
+    def from_identity(cls, value, *, contract):
+        require(isinstance(value, dict) and set(value) == {'schema_version', 'request', 'sha256'}
+                and type(value['schema_version']) is int and value['schema_version'] == 1,
+                'Retained executable image request identity is unavailable')
+        request = value['request']
+        require(isinstance(request, dict)
+                and set(request) == {'schema_version', 'repository', 'workflow', 'inputs', 'subject'}
+                and type(request['schema_version']) is int and request['schema_version'] == 1,
+                'Retained executable image request fields are malformed')
+        bound = cls.bind(request['repository'], request['inputs'], contract=contract)
+        require(canonical(bound.identity(contract=contract)) == canonical(value),
+                'Retained executable image request differs from its owning contract or digest')
+        return bound
+
     def subject(self, *, contract):
         # Revalidation protects the immutable request bytes across callbacks;
         # it does not assert current source, approval or execution admission.

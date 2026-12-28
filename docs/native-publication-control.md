@@ -62,6 +62,19 @@ claims can be reconciled independently of evidence retries. This typed value
 does not establish current source, approval, verified image contents or controller
 admission. It neither extends the active manual target map nor enables dispatch.
 
+The image history reducer requires the provider's complete, physically bound
+receipt census. Retained image bytes are revalidated through the owning contract
+and tied to the independent controller source, tag, candidate and destination.
+One acknowledged identical request deduplicates; a different candidate, digest,
+attempt or evidence cannot claim the same package/version. An uncertain outcome
+blocks another promotion for that package, including a later version. A positively
+confirmed pre-request stop does not reserve a version. Std-only admission does not
+borrow or require an IaC image acknowledgement. The retained ORAS route defaults
+to the same GHCR repository: its unknown writes or acknowledged same-version
+claims cannot be relabelled as executable images by changing workflow identity.
+These reductions do not establish provider provenance, current approval or
+registry contents; the caller must qualify those independently before dispatch.
+
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
 selected `--operation dispatch`. Without the argument it reads
