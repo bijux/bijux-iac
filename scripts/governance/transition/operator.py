@@ -13,7 +13,7 @@ from scripts.governance.transition.custody import IntentStore
 from scripts.governance.transition.decisions import DecisionLedger
 from scripts.governance.transition.github.admission import require
 from scripts.governance.transition.gitlab import runtime
-from scripts.governance.transition.observations import Census
+from scripts.governance.transition.observations import operator_census
 from scripts.governance.transition.providers import Broker,TransportError,InvocationBudget
 from scripts.governance.transition.github import validation_source
 from scripts.inventory.repositories import ROOT
@@ -43,11 +43,11 @@ def observers(broker,request,operator_root):
         # Compare one complete fresh census to the independently repeated
         # reviewed before-image. Immutable workflow bytes may be reused only
         # while the freshly observed main revision remains identical.
-        value=preflight.capture(Census(broker),repository)
+        value=preflight.capture(operator_census(broker),repository)
         if source_requested:value['validation_source']=inspected(value['sources'][repository]['github'])
         if repository not in requests.FOUNDATIONS:
-            from scripts.governance.transition.isolated.observation import observe as isolated
-            value['isolated']=isolated(Census(broker),repository)
+            from scripts.governance.transition.isolated.observation import capture as isolated
+            value['isolated']=isolated(operator_census(broker),repository)
         historical=request['before'].get('retained_custody')
         if historical is not None:
             from scripts.governance.transition.recovery_custody import observe as retained
@@ -58,20 +58,46 @@ def observers(broker,request,operator_root):
         return value
     def rulesets(selected):
         require(selected==repository,'Ruleset observer cannot change repository')
-        reader=Census(broker)
+        reader=operator_census(broker)
         rows=reader.pages('github',prefix+'/rulesets?includes_parents=true')
         require(all(row.get('source_type')=='Repository' and row.get('source')==repository for row in rows),
                 'Inherited rules require independent source custody')
         return [reader.read('github',prefix+'/rulesets/'+str(row['id'])) for row in rows]
     def staging(selected):
         require(selected==repository and source_requested,'Owned validation source required')
-        reader=Census(broker)
+        reader=operator_census(broker)
         revision=reader.read('github',prefix+'/git/ref/heads/main')['object']['sha']
         return {'actions':reader.read('github',prefix+'/actions/permissions'),
                 'workflow_permissions':reader.read('github',prefix+'/actions/permissions/workflow'),
                 'workflows':reader.pages('github',prefix+'/actions/workflows',member='workflows'),
                 'validation_source':inspected(revision)}
     return current,rulesets,staging
+
+
+def execution_observers(broker,request,operator_root):
+    """Keep complete admission reads separate from repeated owned-resource reads."""
+    current,rulesets,staging=observers(broker,request,operator_root)
+    repository=request['repository']['name']
+    def isolated(selected):
+        require(selected==repository and selected not in requests.FOUNDATIONS,
+                'Isolated resource observer cannot change namespace')
+        from scripts.governance.transition.isolated.observation import capture
+        return capture(operator_census(broker),selected)
+    def event_policies(selected):
+        require(selected==repository,'Event-policy observer cannot change namespace')
+        from scripts.governance.transition.github.events import observe
+        return observe(operator_census(broker),selected)
+    def workflows(selected):
+        require(selected==repository,'Workflow observer cannot change namespace')
+        return operator_census(broker).pages('github','repos/'+selected+'/actions/workflows',member='workflows')
+    def project_runtime(identifier):
+        require(type(identifier) is int and identifier in runtime.PROJECTS
+                and runtime.PROJECTS[identifier]['repository']==repository,
+                'Runtime observer cannot change governed project')
+        return runtime.observe(operator_census(broker),identifier)
+    return {'observe':current,'observe_rulesets':rulesets,'observe_validation':staging,
+        'observe_runtime':project_runtime,'observe_workflows':workflows,
+        'observe_isolated':isolated,'observe_event_policies':event_policies}
 
 
 def main(argv=None):
@@ -97,18 +123,15 @@ def main(argv=None):
                 'Operator custody must be ordinary and outside candidate checkout')
         budget=InvocationBudget()
         broker=Broker(cli.ordinary_json(args.broker_pins),write_enabled=False,execute=budget)
-        current,rulesets,staging=observers(broker,request,args.operator_root)
+        observed=execution_observers(broker,request,args.operator_root)
         def standard():
             path=ROOT/'.github/standards/bijux-std.sha'
             require(path.resolve()==path and path.is_file(),'Ordinary accepted standard pin required')
             return {'repository':'bijux/bijux-std','revision':path.read_text().strip()}
         with IntentStore(root),IntentStore(root/'intents') as store,DecisionLedger(root/'decisions') as ledger:
             result=controller.apply(request,args.operation,store=store,ledger=ledger,broker=broker,
-                observe=current,observe_rulesets=rulesets,observe_validation=staging,
-                runner=cli.runner,standard=standard,project_id=args.project_id,workflow_id=args.workflow_id,
-                observe_runtime=lambda identifier:runtime.observe(Census(broker),identifier),
-                observe_workflows=lambda repository:Census(broker).pages('github',
-                    'repos/'+repository+'/actions/workflows',member='workflows'))
+                **observed,
+                runner=cli.runner,standard=standard,project_id=args.project_id,workflow_id=args.workflow_id)
         cli.retain_output(args.output,{**result,'transport':budget.observation()})
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         value={'status':'unavailable','error_type':type(error).__name__,

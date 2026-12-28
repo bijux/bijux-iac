@@ -2,7 +2,7 @@
 import copy
 import unittest
 from unittest.mock import patch
-from scripts.governance.transition.operator import observers
+from scripts.governance.transition.operator import execution_observers,observers
 from tests.governance.transition.test_preflight import Fixture
 
 
@@ -45,4 +45,12 @@ class OperatorObserverTests(unittest.TestCase):
         for callback in (rulesets,staging):
             with self.subTest(callback=callback.__name__),self.assertRaises(ValueError):
                 callback('bijux/bijux-std')
+        self.assertEqual(self.broker.paths,[])
+
+    def test_execution_resource_callbacks_preserve_exact_namespace_and_project(self):
+        callbacks=execution_observers(self.broker,self.request,None)
+        for name in ('observe_rulesets','observe_validation','observe_workflows','observe_event_policies','observe_isolated'):
+            with self.subTest(callback=name),self.assertRaises(ValueError):
+                callbacks[name]('bijux/bijux-std')
+        with self.assertRaises(ValueError):callbacks['observe_runtime'](88948041)
         self.assertEqual(self.broker.paths,[])

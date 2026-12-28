@@ -10,7 +10,7 @@ import time
 
 from scripts.governance.transition import preflight, requests
 from scripts.governance.transition.github.admission import canonical, require
-from scripts.governance.transition.observations import Census
+from scripts.governance.transition.observations import operator_census
 from scripts.governance.transition.providers import Broker, TARGETS, TransportError,InvocationBudget
 from scripts.inventory.repositories import ROOT
 from scripts.io.json import strict_json
@@ -92,7 +92,7 @@ def main(argv=None):
         # This command has no switch that enables mutation or writes decisions.
         budget=InvocationBudget()
         broker=Broker(ordinary_json(args.broker_pins),write_enabled=False,execute=budget)
-        census=Census(broker)
+        census=operator_census(broker)
         staging=set(args.operation)&{'restrict-validation-permissions','enable-validation-workflow','enable-read-only-validation','install-validation-event-policy','remove-validation-event-policy'}
         observed=preflight.observe(census,args.repository,validation_source=bool(staging),
             execution_disable_only=not staging and 'disable-validation-execution' in args.operation,

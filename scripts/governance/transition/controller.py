@@ -316,7 +316,7 @@ def require_gitlab_fenced(request,current,*,runtime_closed=False):
 
 def apply(request,operation,*,store,ledger,broker,observe,runner,standard,project_id=None,
           workflow_id=None,observe_runtime=None,observe_workflows=None,observe_rulesets=None,
-          observe_validation=None,clock=time.time):
+          observe_validation=None,observe_isolated=None,observe_event_policies=None,clock=time.time):
     """The trusted operator supplies real decision custody; no request can approve itself."""
     now=int(clock());request=requests.validate(request,now=now)
     admission.require(broker.write_enabled is False,'Operator broker must enter read-only')
@@ -329,29 +329,24 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
     decision=ledger.verify(request,operator=current['operator'],now=int(clock()))
     journal.retain_admission(decision)
     planned=proposal(request,current,operation,project_id=project_id,workflow_id=workflow_id,completed=completed)
-    last_observed={}
-
     def admitted(value):
         admission.require(value==planned,'Operation changed during admission')
-        fresh=observe();compare(fresh,retained,changed)
-        admission.require(fresh['operator_transport']==preflight.broker_view(broker),
-                          'Actual broker executable identity changed')
-        requests.require_current(request,runner=runner(),sources=fresh['sources'],standard=standard(),now=int(clock()))
-        admission.require(ledger.verify(request,operator=fresh['operator'],now=int(clock()))==decision,
+        # This is consent to claim durable custody, never the write boundary.
+        # The complete provider census is refreshed after broker latency below.
+        admission.require(request['runner']==runner() and request['standard']==standard(),
+                          'Reviewed local runner or standard changed')
+        admission.require(ledger.verify(request,operator=current['operator'],now=int(clock()))==decision,
                           'External user decision changed')
-        last_observed['current']=copy.deepcopy(fresh)
         return True
 
     def write(provider,method,path,body):
-        # This final check occurs inside repository exclusion after durable
-        # intent, immediately before the broker's own actor/target readback.
-        admitted(planned)
         admission.require(getattr(broker,'mutation_guard',None) is None,'Unexpected existing mutation guard')
         def final_decision():
             # The broker calls this after its authenticated identity, target
             # and configuration reads, so their latency cannot outlive consent.
-            admitted(planned)
-            fresh=last_observed['current']
+            fresh=observe();compare(fresh,retained,changed)
+            admission.require(fresh['operator_transport']==preflight.broker_view(broker),
+                              'Actual broker executable identity changed')
             selected_runner=runner();selected_standard=standard()
             latest=int(clock())
             requests.require_current(request,runner=selected_runner,sources=fresh['sources'],
@@ -368,8 +363,8 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
         observe_runtime=observe_runtime,observe_workflows=observe_workflows,
         observe_rulesets=observe_rulesets or (lambda repository:observe()['github']['rulesets']),
         observe_validation=observe_validation or (lambda repository:validation_state(observe())),
-        observe_event_policies=lambda repository:observe()['github']['action_policies'],
-        observe_isolated=lambda repository:observe()['isolated'])
+        observe_event_policies=observe_event_policies or (lambda repository:observe()['github']['action_policies']),
+        observe_isolated=observe_isolated or (lambda repository:observe()['isolated']))
     return {'request_sha256':request['sha256'],'operation_sha256':planned['sha256'],
             'operation':operation,'decision':decision,'after':result,'remote_writes':True}
 
