@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import time
 import urllib.parse
 
 TARGETS = {'bijux/bijux-std': 1212849789, 'bijux/bijux-iac': 1223469411,
@@ -31,6 +32,37 @@ class TransportError(ValueError):
         super().__init__('Operator transport unavailable; mutation disposition unknown' if unknown
                          else 'Operator transport response unavailable')
         self.provider, self.status, self.unknown = provider, status, unknown
+
+
+class InvocationBudget:
+    """Share actual CLI API invocation and captured-byte accounting across nested reads."""
+    def __init__(self,*,execute=subprocess.run,maximum_calls=512,maximum_bytes=64*1024*1024,
+                 seconds=300,clock=time.monotonic):
+        require(type(maximum_calls) is int and 0<maximum_calls<=512
+                and type(maximum_bytes) is int and 0<maximum_bytes<=64*1024*1024
+                and type(seconds) is int and 0<seconds<=300,'Finite operator transport budget required')
+        self.execute,self.clock=execute,clock;self.started=clock();self.seconds=seconds
+        self.maximum_calls,self.maximum_bytes=maximum_calls,maximum_bytes
+        self.calls,self.bytes,self.mutations=0,0,0
+
+    def __call__(self,argv,**keywords):
+        require(self.clock()-self.started<self.seconds,'Operator transport elapsed budget exhausted')
+        api=len(argv)>1 and argv[1]=='api'
+        if api:
+            require(self.calls<self.maximum_calls,'Operator transport API invocation budget exhausted')
+            self.calls+=1
+            if '--method' in argv and argv[argv.index('--method')+1]!='GET':self.mutations+=1
+        result=self.execute(argv,**keywords)
+        self.bytes+=len(result.stdout or b'')+len(result.stderr or b'')
+        require(self.bytes<=self.maximum_bytes and self.clock()-self.started<self.seconds,
+                'Operator transport captured-byte or elapsed budget exhausted')
+        return result
+
+    def observation(self):
+        return {'api_invocations':self.calls,'mutation_invocations':self.mutations,
+                'captured_bytes':self.bytes,'seconds':round(self.clock()-self.started,3),
+                'maximum_api_invocations':self.maximum_calls,'maximum_captured_bytes':self.maximum_bytes,
+                'maximum_seconds':self.seconds,'claim':'CLI invocations; not internal HTTP redirect counts'}
 
 
 def require(value, message):

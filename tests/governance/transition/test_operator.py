@@ -20,7 +20,7 @@ class OperatorCommandTests(unittest.TestCase):
         self.custody=self.root/'operator';self.custody.mkdir(mode=0o700)
         (self.custody/'decisions').mkdir(mode=0o700);(self.custody/'intents').mkdir(mode=0o700)
         self.packet=self.root/'request.json';self.packet.write_text(json.dumps({
-            'request':self.fixture.request,'census':{},'application_ready':False,'external_decision_required':True}))
+            'request':self.fixture.request,'census':{},'transport':{},'application_ready':False,'external_decision_required':True}))
         self.args=['apply','--request',str(self.packet),'--operation','freeze-admission',
             '--operator-root',str(self.custody),'--broker-pins',str(self.root/'pins.json'),
             '--output',str(self.root/'result.json')]
@@ -31,7 +31,8 @@ class OperatorCommandTests(unittest.TestCase):
         with patch.object(operator,'ROOT',self.candidate),patch.object(decisions,'ROOT',self.candidate),\
              patch.object(operator,'Broker',return_value=self.fixture.broker),\
              patch.object(operator.cli,'runner',return_value=self.fixture.request['runner']),\
-             patch.object(operator.preflight,'observe',side_effect=lambda *unused,**keywords:self.fixture.observe()),\
+             patch.object(operator,'observers',return_value=(self.fixture.observe,None,None)),\
+             patch.object(operator.time,'time',return_value=150),\
              contextlib.redirect_stdout(output):
             # Controller's injected clock is bound at definition, so provide
             # its fixed test time through a wrapper around the real entrypoint.

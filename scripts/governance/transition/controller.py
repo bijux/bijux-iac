@@ -276,7 +276,8 @@ def require_gitlab_fenced(request,current,*,runtime_closed=False):
 
 
 def apply(request,operation,*,store,ledger,broker,observe,runner,standard,project_id=None,
-          workflow_id=None,observe_runtime=None,observe_workflows=None,clock=time.time):
+          workflow_id=None,observe_runtime=None,observe_workflows=None,observe_rulesets=None,
+          observe_validation=None,clock=time.time):
     """The trusted operator supplies real decision custody; no request can approve itself."""
     now=int(clock());request=requests.validate(request,now=now)
     admission.require(broker.write_enabled is False,'Operator broker must enter read-only')
@@ -326,8 +327,8 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
             broker.write_enabled=False;broker.mutation_guard=None
     result=execution.execute(journal,planned,read=broker.read,write=write,admit=admitted,
         observe_runtime=observe_runtime,observe_workflows=observe_workflows,
-        observe_rulesets=lambda repository:observe()['github']['rulesets'],
-        observe_validation=lambda repository:validation_state(observe()))
+        observe_rulesets=observe_rulesets or (lambda repository:observe()['github']['rulesets']),
+        observe_validation=observe_validation or (lambda repository:validation_state(observe())))
     return {'request_sha256':request['sha256'],'operation_sha256':planned['sha256'],
             'operation':operation,'decision':decision,'after':result,'remote_writes':True}
 

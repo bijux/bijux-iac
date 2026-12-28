@@ -11,7 +11,7 @@ import time
 from scripts.governance.transition import preflight, requests
 from scripts.governance.transition.github.admission import canonical, require
 from scripts.governance.transition.observations import Census
-from scripts.governance.transition.providers import Broker, TARGETS, TransportError
+from scripts.governance.transition.providers import Broker, TARGETS, TransportError,InvocationBudget
 from scripts.inventory.repositories import ROOT
 from scripts.io.json import strict_json
 
@@ -90,7 +90,8 @@ def main(argv=None):
         standard={'repository':'bijux/bijux-std','revision':pin.read_text().strip()}
         requests.revision(standard['revision'])
         # This command has no switch that enables mutation or writes decisions.
-        broker=Broker(ordinary_json(args.broker_pins),write_enabled=False)
+        budget=InvocationBudget()
+        broker=Broker(ordinary_json(args.broker_pins),write_enabled=False,execute=budget)
         census=Census(broker)
         staging=set(args.operation)&{'restrict-validation-permissions','enable-validation-workflow','enable-read-only-validation'}
         observed=preflight.observe(census,args.repository,validation_source=bool(staging),
@@ -102,10 +103,11 @@ def main(argv=None):
         except ValueError:
             retain_output(args.output,{'status':'incomplete-review-packet','observed':observed,
                           'candidate_runner':selected_runner,'standard':standard,'census':census.receipt(),
+                          'transport':budget.observation(),
                           'application_ready':False,'external_decision_required':True})
             print(json.dumps({'status':'incomplete-review-packet','application_ready':False,
                               'remote_writes':False},sort_keys=True));return 1
-        retain_output(args.output,{'request':packet,'census':census.receipt(),
+        retain_output(args.output,{'request':packet,'census':census.receipt(),'transport':budget.observation(),
                       'application_ready':False,'external_decision_required':True})
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         # Provider bodies, CLI stderr and private before-images never go to logs.
