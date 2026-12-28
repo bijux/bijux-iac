@@ -13,7 +13,7 @@ from scripts.io.json import strict_json
 
 
 def private_read(store,name,*,maximum=2*1024*1024):
-    require(re.fullmatch(r'[a-f0-9]{64}\.(?:intent|request|decision|observation)\.json',name),
+    require(re.fullmatch(r'[a-f0-9]{64}\.(?:intent|request|decision|observation|unresolved)\.json',name),
             'Ordinary private custody member required')
     descriptor=os.open(name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=store.directory)
     with os.fdopen(descriptor,'rb') as stream:

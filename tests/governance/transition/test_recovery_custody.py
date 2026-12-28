@@ -1,5 +1,6 @@
 """Recover historical observations while refusing renewed or manufactured consent."""
 import copy
+import hashlib
 import json
 from pathlib import Path
 import unittest
@@ -8,6 +9,7 @@ from scripts.governance.transition import decisions,recovery_custody,requests
 from scripts.governance.transition.custody import IntentStore
 from scripts.governance.transition.journal import RequestStore
 from scripts.governance.transition.github.admission import plan
+from scripts.governance.transition.execution import repository_lock
 from tests.governance.transition import test_controller as fixtures
 
 
@@ -86,6 +88,14 @@ class HistoricalCustodyTests(unittest.TestCase):
         self.freeze(runtime=False)
         with self.assertRaises(ValueError):self.observe()
 
+    def test_prior_unowned_repository_hold_cannot_borrow_completed_historical_facts(self):
+        self.freeze()
+        key=hashlib.sha256(b'bijux/bijux-iac').hexdigest()+'.unresolved.json'
+        path=self.operator/'intents'/key;path.write_text('{}');path.chmod(0o600)
+        with self.assertRaisesRegex(ValueError,'unowned unresolved'):self.observe()
+        with repository_lock(self.fixture.store,'bijux/bijux-iac'),self.assertRaisesRegex(ValueError,'unowned unresolved'):
+            self.observe()
+
     def renew_request(self,*,github_advanced=False):
         fixture=self.fixture;original_digest=fixture.request['sha256']
         historical=self.observe()
@@ -127,3 +137,14 @@ class HistoricalCustodyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'GitHub history advanced'):
             self.fixture.apply('restore-gitlab-writers',project_id=88950131)
         self.assertEqual(len(self.fixture.broker.writes),before)
+
+    def test_current_owned_hold_does_not_authorize_later_unknown_recovery(self):
+        self.freeze();original_digest=self.fixture.request['sha256'];self.renew_request()
+        before=len(self.fixture.broker.writes)
+        def changed():self.fixture.current['sources']['bijux/bijux-iac']['github']='f'*40
+        self.fixture.broker.before_guard=changed
+        with self.assertRaises(ValueError):self.fixture.apply('restore-gitlab-writers',project_id=88950131)
+        self.assertEqual(len(self.fixture.broker.writes),before)
+        with self.assertRaisesRegex(ValueError,'unowned unresolved'):
+            recovery_custody.observe(self.operator,original_digest,'bijux/bijux-iac',
+                                      operator=self.fixture.current['operator'])

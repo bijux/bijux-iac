@@ -1,10 +1,12 @@
 """Read positively retained historical custody without reusing expired consent."""
 from __future__ import annotations
 import copy
+import hashlib
 from pathlib import Path
 import re
 
 from scripts.governance.transition import requests
+from scripts.governance.transition.execution import owns_current_hold
 from scripts.governance.transition.custody import IntentStore,encoded
 from scripts.governance.transition.decisions import DecisionLedger
 from scripts.governance.transition.github.admission import require,image
@@ -39,6 +41,12 @@ def observe(operator_root,request_sha256,repository,*,operator):
                 'Actual historical external decision chronology required')
         prior=ledger.verify(old,operator=operator,now=decision['recorded_at'])
         require(prior==value['decision'],'Historical decision or its provenance changed')
+        marker=hashlib.sha256(repository.encode()).hexdigest()+'.unresolved.json'
+        try:private_read(store,marker)
+        except FileNotFoundError:pass
+        else:
+            require(owns_current_hold(store,repository),
+                    'Prior or unowned unresolved disposition requires external reconciliation')
         journal=RequestStore(store,old,now=old['issued_at']);completed=journal.completed()
         name=repository.removeprefix('bijux/')
         require(name in RULESETS,'Only declared foundation recovery custody is admitted')
