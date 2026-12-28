@@ -54,6 +54,18 @@ limits upstream requests to 45, responses to one MiB, retries to three attempts,
 and its read window to 180 seconds. API denials, exhausted quotas, malformed
 responses and incomplete plans fail the job; there is no authenticated fallback.
 
+Retries honor validated, unique `Retry-After` seconds or HTTP dates and an
+exhausted quota's later reset time. The observed delay becomes a monotonic
+not-before boundary, so later wall-clock changes cannot trigger an early retry.
+A wait outside the remaining time or request budget is reported as deferred
+without sleeping or probing upstream. The same gateway retains that boundary
+across routes and calls; a successful cached snapshot needs no upstream request.
+An exhausted quota without a known retry time remains refused. Missing or
+malformed delay metadata retains only the bounded transient backoff, while an
+unclassified forbidden response is not retried. Receipts retain sanitized quota
+fields on success and refusal, plus the earliest retry time and disposition when
+applicable; they never retain denial bodies or arbitrary response headers.
+
 The child process receives an allowlisted environment with empty provider token,
 a separate home and configuration directory, and no interactive CLI/session or
 GitHub App credentials. It uses the pinned provider's anonymous client. Do not
