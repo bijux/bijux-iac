@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#90](https://github.com/bijux/bijux-iac/pull/90) — ruleset audit source identity
+
+- Bind standalone policy comparisons and retained snapshots to the exact requested repository, ruleset ID, source type, policy name and branch target.
+- Report unavailable or mismatched identity before policy evaluation and reject malformed discovered IDs before requesting details.
+- Preserve supported legacy snapshot identities and complete before-image fields.
+
 ### [#88](https://github.com/bijux/bijux-iac/pull/88) — read-only Terraform render verification
 
 - Reject conflicting `--check` and `--write` arguments before rendering or changing governed inputs.
