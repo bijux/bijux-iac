@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from urllib.parse import parse_qsl, urlsplit
 
 from scripts.execution import inputs
 from scripts.governance.transition.github import proof_transport
@@ -101,6 +102,43 @@ class Reader(proof_transport.Reader):
                 and value.get('databaseId', value.get('id')) > 0
                 and value.get('owner', {}).get('login') == 'ruby',
                 'Accepted Ruby action public source ownership differs')
+
+    def route(self, repository, suffix):
+        parsed = urlsplit(suffix)
+        if parsed.path == '/actions/artifacts' and 'name=' in parsed.query:
+            self.namespace(repository)
+            pairs = parse_qsl(parsed.query, strict_parsing=True)
+            require(repository == 'bijux/bijux-iac' and not parsed.scheme and not parsed.netloc
+                    and not parsed.fragment and len(pairs) == len(dict(pairs))
+                    and set(dict(pairs)) == {'name', 'per_page', 'page'}
+                    and re.fullmatch(r'foundation-image-claim-[a-f0-9]{64}', dict(pairs)['name'])
+                    and dict(pairs)['per_page'] == '100'
+                    and re.fullmatch(r'[1-9]|10', dict(pairs)['page']),
+                    'Claim artifact query must retain its exact source-owned name and pagination')
+            return 'repos/' + repository + suffix
+        return super().route(repository, suffix)
+
+
+def claim_artifacts(reader, name):
+    require(re.fullmatch(r'foundation-image-claim-[a-f0-9]{64}', name), 'Exact image claim artifact name required')
+    rows = []; total = None; seen = set()
+    for page in range(1, 11):
+        value = reader.request('/actions/artifacts?name=' + name + '&per_page=100&page=' + str(page))
+        require(isinstance(value, dict) and type(value.get('total_count')) is int
+                and 0 <= value['total_count'] <= 1000 and (total is None or total == value['total_count'])
+                and isinstance(value.get('artifacts'), list) and len(value['artifacts']) <= 100,
+                'Claim artifact complete stable name population unavailable')
+        total = value['total_count']
+        for row in value['artifacts']:
+            require(isinstance(row, dict) and row.get('name') == name
+                    and type(row.get('id')) is int and row['id'] > 0 and row['id'] not in seen,
+                    'Claim artifact listing omitted, duplicated or changed a named member')
+            seen.add(row['id']); rows.append(row)
+        if len(rows) == total:
+            return rows
+        require(len(value['artifacts']) == 100 and len(rows) < total,
+                'Claim artifact named population is incomplete')
+    raise ValueError('Claim artifact page bound exhausted')
 
 
 def source_closure(reader, parse, *, repository, revision, path):
