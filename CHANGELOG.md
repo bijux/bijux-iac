@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#88](https://github.com/bijux/bijux-iac/pull/88) — read-only Terraform render verification
+
+- Reject conflicting `--check` and `--write` arguments before rendering or changing governed inputs.
+- Verify both argument orders preserve drifted bytes and retain ordinary check, explicit write and preview behavior.
+
 ### [#78](https://github.com/bijux/bijux-iac/pull/78) — explicit native public read authentication
 
 - Use the native job's existing read-only token for bounded public API reads while keeping planner children credential-free and legacy GitLab reads anonymous.
