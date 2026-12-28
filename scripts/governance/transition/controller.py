@@ -9,7 +9,7 @@ from scripts.governance.transition.github import admission
 from scripts.governance.transition.github import workflows
 from scripts.governance.transition.github import native_policy
 from scripts.governance.transition.github import validation
-from scripts.governance.transition.github import native_fence, events
+from scripts.governance.transition.github import native_fence, events, activation
 from scripts.governance.transition.gitlab import custody,runtime
 from scripts.governance.transition.journal import RequestStore
 from scripts.inventory.authority_governance import RULESETS
@@ -131,6 +131,15 @@ def expected(request,completed):
                                       'Historical validation rights or execution effect changed')
                     current['github'][field]=copy.deepcopy(after)
                 continue
+            if descriptor['operation']==activation.OPERATION:
+                identifier=descriptor['before']['id']
+                admission.require(one(current['github']['rulesets'],identifier)==descriptor['before']
+                    and one(current['github']['rulesets'],descriptor['native']['id'])==descriptor['native']
+                    and after==descriptor['after'],'Retained native activation custody differs')
+                current['github']['rulesets']=[row for row in current['github']['rulesets'] if row['id']!=identifier]
+                current['github']['effective_rules']=[row for row in current['github']['effective_rules']
+                                                      if row.get('ruleset_id')!=identifier]
+                changed_rules.discard(identifier);continue
             if descriptor['operation']=='install-native-policy':
                 native_policy.created_image(current['repository'],after,descriptor['expected'])
                 admission.require(not any(row['id']==after['id'] for row in current['github']['rulesets']),
@@ -195,7 +204,7 @@ def compare(current,retained,changed_rules):
                       'Fresh complete before-image differs from reviewed custody')
 
 
-def proposal(request,current,operation,*,project_id=None,workflow_id=None,completed=None):
+def proposal(request,current,operation,*,project_id=None,workflow_id=None,completed=None,qualification=None):
     admission.require(operation in request['allowed_operations'],'Operation is outside reviewed scope')
     repository=request['repository']['name']
     if operation in isolated_protocol.OPERATIONS:
@@ -204,6 +213,26 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None,comple
         from scripts.governance.transition import rehearsal
         return rehearsal.proposal(request,current,operation,completed or [])
     admission.require(repository in requests.FOUNDATIONS,'Foundation route cannot select an isolated fixture')
+    if operation==activation.OPERATION:
+        admission.require(project_id is None and workflow_id is None
+            and request['scope']=='foundation-transition','Native activation requires its exact transition scope')
+        require_global_fence(current);require_gitlab_fenced(request,current,runtime_closed=True)
+        from scripts.governance.transition.qualification.verification import Capability
+        admission.require(isinstance(qualification,Capability)
+            and qualification.summary()==request['before'].get('native_qualification'),
+            'Fresh production proof cannot be replaced by saved candidate flags')
+        admission.require(current['github']['actions'].get('enabled') is True
+            and current['github']['workflow_permissions']==validation.RIGHTS,
+            'Qualified read-only native execution must precede legacy retirement')
+        validation.state(repository,validation_state(current))
+        retained=request['before'].get('retained_custody',{}).get('native_policy')
+        admission.require(isinstance(retained,dict) and type(retained.get('id')) is int,
+            'Positively retained native creation identity is required')
+        selected,history=owned_rules(current);native=one(current['github']['rulesets'],retained['id'])
+        admission.require(native==retained,'Current native policy differs from authentic retained creation custody')
+        effective_matches(current,selected);effective_matches(current,native);effective_matches(current,history)
+        return activation.plan(repository,request['repository']['id'],current['sources'][repository]['github'],
+            retained_admission(request),selected,history,native,current['github']['rulesets'],qualification=qualification)
     if operation=='freeze-native-policy':
         admission.require(project_id is None and workflow_id is None,'Native freeze cannot select another provider target')
         retained=request['before'].get('retained_custody',{}).get('native_policy')
@@ -316,7 +345,7 @@ def require_gitlab_fenced(request,current,*,runtime_closed=False):
 
 def apply(request,operation,*,store,ledger,broker,observe,runner,standard,project_id=None,
           workflow_id=None,observe_runtime=None,observe_workflows=None,observe_rulesets=None,
-          observe_validation=None,observe_isolated=None,observe_event_policies=None,clock=time.time):
+          observe_validation=None,observe_isolated=None,observe_event_policies=None,qualification=None,clock=time.time):
     """The trusted operator supplies real decision custody; no request can approve itself."""
     now=int(clock());request=requests.validate(request,now=now)
     admission.require(broker.write_enabled is False,'Operator broker must enter read-only')
@@ -328,7 +357,7 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
     requests.require_current(request,runner=runner(),sources=current['sources'],standard=standard(),now=int(clock()))
     decision=ledger.verify(request,operator=current['operator'],now=int(clock()))
     journal.retain_admission(decision)
-    planned=proposal(request,current,operation,project_id=project_id,workflow_id=workflow_id,completed=completed)
+    planned=proposal(request,current,operation,project_id=project_id,workflow_id=workflow_id,completed=completed,qualification=qualification)
     def admitted(value):
         admission.require(value==planned,'Operation changed during admission')
         # This is consent to claim durable custody, never the write boundary.
@@ -344,6 +373,9 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
         def final_decision():
             # The broker calls this after its authenticated identity, target
             # and configuration reads, so their latency cannot outlive consent.
+            if operation==activation.OPERATION:
+                admission.require(qualification.fresh()==request['before']['native_qualification'],
+                    'Final current production qualification changed')
             fresh=observe();compare(fresh,retained,changed)
             admission.require(fresh['operator_transport']==preflight.broker_view(broker),
                               'Actual broker executable identity changed')
@@ -359,7 +391,7 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
         try:return broker.write(provider,method,path,body)
         finally:
             broker.write_enabled=False;broker.mutation_guard=None
-    result=execution.execute(journal,planned,read=broker.read,write=write,admit=admitted,
+    result=execution.execute(journal,planned,read=broker.read,write=write,admit=admitted,qualification=qualification,
         observe_runtime=observe_runtime,observe_workflows=observe_workflows,
         observe_rulesets=observe_rulesets or (lambda repository:observe()['github']['rulesets']),
         observe_validation=observe_validation or (lambda repository:validation_state(observe())),

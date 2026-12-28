@@ -55,7 +55,7 @@ class ReviewRequestTests(unittest.TestCase):
         with self.assertRaises(ValueError):requests.seal(value,now=150)
 
     def test_read_only_foundation_scope_cannot_remove_last_freeze(self):
-        for scope in ('foundation-qualification','foundation-transition'):
+        for scope in ('foundation-qualification',):
             value=payload();value['scope']=scope;value['allowed_operations'].append('retire-legacy-admission')
             with self.subTest(scope=scope),self.assertRaises(ValueError):requests.seal(value,now=150)
 

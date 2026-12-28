@@ -70,7 +70,7 @@ class Admitted:
         self.current()
 
     def current(self):
-        with IntentStore(self.root/'policies') as store:
+        with IntentStore(self.root),IntentStore(self.root/'policies') as store:
             name=str(contract(self.repository)['declaration']['identities']['github']['id'])+'.policy.json'
             descriptor=os.open(name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=store.directory)
             with os.fdopen(descriptor,'rb') as stream:
@@ -85,14 +85,15 @@ class Admitted:
         envelope=strict_json(body)
         require(isinstance(envelope,dict) and set(envelope)=={'policy','admission_request'},
                 'Private policy and authentic external admission request required')
-        value=validate(envelope['policy']);request=envelope['admission_request'];now=int(self.clock())
-        checked=requests.require_current(request,runner=self.runner(),standard=self.standard(),
-                                          sources=self.sources(),now=now)
+        value=validate(envelope['policy']);request=envelope['admission_request']
+        runner=self.runner();standard=self.standard();sources=self.sources();operator=self.operator()
+        now=int(self.clock())
+        checked=requests.require_current(request,runner=runner,standard=standard,sources=sources,now=now)
         require(checked['repository']['name']==self.repository
             and checked['scope']=='foundation-qualification' and checked['allowed_operations']==[OPERATION]
             and checked['before']=={'production_policy':value},
             'Policy bytes are not bound to this exact independent admission request')
-        decision=self.ledger.verify(checked,operator=self.operator(),now=now)
+        decision=self.ledger.verify(checked,operator=operator,now=now)
         result={'policy':value,'request_sha256':checked['sha256'],'decision':decision,
                 'policy_sha256':requests.digest(value)}
         require(self.initial is None or self.initial==result,'Production proof policy or external decision changed')

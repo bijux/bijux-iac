@@ -42,6 +42,8 @@ def validate(value):
     require(isinstance(value,dict) and set(value)==FIELDS,'Closed reviewed structural parser identity required')
     from scripts.governance.transition.qualification.policy import sha
     for key in ('python_sha256','runtime_sha256','yaml_sha256'):sha(value[key])
+    require(all(isinstance(value[key],str) and 0<len(value[key])<=4096
+                for key in ('python','runtime','yaml')),'Closed ordinary parser paths required')
     paths={key:Path(value[key]) for key in ('python','runtime','yaml')}
     require(all(path.is_absolute() and path.resolve()==path for path in paths.values())
             and paths['python'].is_relative_to(paths['runtime'])

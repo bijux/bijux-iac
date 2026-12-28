@@ -9,7 +9,7 @@ from scripts.governance.transition.github import admission as admission_transpor
 from scripts.governance.transition.github import workflows as github_workflows
 from scripts.governance.transition.github import native_policy
 from scripts.governance.transition.github import validation
-from scripts.governance.transition.github import native_fence, events
+from scripts.governance.transition.github import native_fence, events, activation
 from scripts.governance.transition.isolated import protocol as isolated_protocol
 from scripts.governance.transition.gitlab import custody as gitlab_custody
 from scripts.governance.transition.gitlab import runtime as gitlab_runtime
@@ -58,7 +58,7 @@ def owns_current_hold(store,repository):
 
 
 def execute(store, proposal, *, read, write, admit, observe_runtime=None, observe_workflows=None,
-            observe_rulesets=None,observe_validation=None,observe_event_policies=None,observe_isolated=None):
+            observe_rulesets=None,observe_validation=None,observe_event_policies=None,observe_isolated=None,qualification=None):
     """Retain unknown intent until separately reviewed reconciliation; never replay."""
     provider = proposal.get('provider')
     if provider not in {'github', 'gitlab'}:
@@ -98,6 +98,10 @@ def execute(store, proposal, *, read, write, admit, observe_runtime=None, observ
             result = isolated_protocol.execute(proposal,
                 write=lambda method,path,body:write('github',method,path,body),
                 observe_current=observe_isolated, **arguments)
+        elif provider == 'github' and proposal.get('operation')==activation.OPERATION:
+            result=activation.execute(proposal,qualification=qualification,
+                write=lambda method,path,body:write('github',method,path,body),
+                observe_current=observe_rulesets,**arguments)
         elif provider == 'github' and proposal.get('operation')=='freeze-native-policy':
             result = native_fence.execute(
                 proposal, put=lambda path,body:write('github','PUT',path,body),

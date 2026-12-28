@@ -22,7 +22,7 @@ SUPPORTED={'freeze-admission','restore-admission','freeze-gitlab-writers',
            'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows',
            'install-native-policy','remove-prospective-native-policy'}
 SUPPORTED|={'restrict-validation-permissions','enable-validation-workflow',
-            'enable-read-only-validation','disable-validation-execution','freeze-native-policy',
+            'enable-read-only-validation','disable-validation-execution','freeze-native-policy','retire-legacy-admission',
             'install-validation-event-policy','remove-validation-event-policy'}
 
 SUPPORTED |= isolated_protocol.OPERATIONS
@@ -112,6 +112,8 @@ def main(argv=None):
     apply.add_argument('--operator-root',required=True,type=Path)
     apply.add_argument('--broker-pins',required=True,type=Path)
     apply.add_argument('--output',required=True,type=Path)
+    apply.add_argument('--production-runs',type=Path)
+    apply.add_argument('--trusted-root',type=Path)
     args=parser.parse_args(argv)
     budget=None
     try:
@@ -130,9 +132,22 @@ def main(argv=None):
             require(path.resolve()==path and path.is_file(),'Ordinary accepted standard pin required')
             return {'repository':'bijux/bijux-std','revision':path.read_text().strip()}
         with IntentStore(root),IntentStore(root/'intents') as store,DecisionLedger(root/'decisions') as ledger:
+            qualification=None
+            if args.operation=='retire-legacy-admission':
+                require(args.production_runs is not None and args.trusted_root is not None,
+                    'Actual production PR and existing-main families must be reverified before activation')
+                from scripts.governance.transition.qualification import session
+                qualification=session.collect(root,request['repository']['name'],ledger=ledger,broker=broker,
+                    runs=cli.ordinary_json(args.production_runs),trusted_root=args.trusted_root,clock=time.time)
+                original=observed['observe']
+                def with_proof():return {**original(),'native_qualification':qualification.summary()}
+                observed['observe']=with_proof
+            else:
+                require(args.production_runs is None and args.trusted_root is None,
+                    'Recovery and other operations cannot borrow or require an old proof policy')
             result=controller.apply(request,args.operation,store=store,ledger=ledger,broker=broker,
                 **observed,
-                runner=cli.runner,standard=standard,project_id=args.project_id,workflow_id=args.workflow_id)
+                runner=cli.runner,standard=standard,project_id=args.project_id,workflow_id=args.workflow_id,qualification=qualification)
         cli.retain_output(args.output,{**result,'transport':budget.observation()})
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         value={'status':'unavailable','error_type':type(error).__name__,

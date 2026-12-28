@@ -260,3 +260,68 @@ Python 3.14.4 distribution and PyYAML 6.0.3 package. Isolated execution excludes
 site hooks and ambient module paths; complete distribution and package digests
 are checked around parsing. Runtime discovery produces candidate evidence only,
 not approval of those bytes or production authority.
+
+Prepare a policy envelope with the read-only command below. The supplied policy
+is a reviewed candidate containing the closed fields validated by
+`qualification.policy`; discovery does not choose trusted signer bytes. The
+operator-session adapter installs the exact envelope privately only after the
+user reviews its request digest, sources and expiry and records the independent
+decision. This command never populates the decision ledger.
+
+```sh
+python3 -B -m scripts.governance.transition.qualification.cli prepare-policy \
+  --repository bijux/bijux-iac --policy artifacts/operator/policy-candidate.json \
+  --broker-pins artifacts/operator/broker-pins.json \
+  --output artifacts/operator/policy-review.json
+```
+
+Production activation requires distinct current PR and existing-main selections.
+The selection JSON contains `pull_request: {number, roles}` and `manual: {roles}`;
+each role value is exactly `{run_id, attempt}`. Std roles are `standards` and
+`review`; IaC roles are `common`, `review` and `infrastructure`. Manual selections
+exclude the inapplicable review role. Every remaining manual family is required,
+including its complete actual job/check population. No saved verification flag
+or isolated-repository proof supplies this capability.
+
+```sh
+python3 -B -m scripts.governance.transition.qualification.cli prepare-activation \
+  --repository bijux/bijux-iac --operator-root /absolute/private/operator \
+  --retained-request ORIGINAL_REQUEST_SHA256 \
+  --runs artifacts/operator/production-runs.json \
+  --trusted-root /absolute/private/operator/trusted_root.jsonl \
+  --broker-pins artifacts/operator/broker-pins.json \
+  --output artifacts/operator/activation-review.json
+```
+
+The command reruns maintained signature verification, exact executed root/callee
+and implementation closure checks, original source sidecar and domain completion
+checks. Std must supply its owning 85-workload family plus final signer, including
+`policy / github`. IaC must supply its three owning PR families and all ten
+required contexts. Current review events are compared across both review trigger
+types, including newer failed executions and fresh complete material review
+inputs. Final physical censuses include manual jobs and independent check-run
+populations. Complete checks for one tested head can be reused across roles only
+within that same fresh observation. The combined proof reader has an explicit
+160-read, 300-second, 64-MiB limit inside the shared operator
+512-invocation/300-second/64-MiB limit. Exhaustion means unavailable, never a
+reason to reuse stale observations or omit an owner.
+
+After a separate actual user decision for the activation request, the existing
+operator command accepts `--operation retire-legacy-admission` plus
+`--production-runs` and `--trusted-root`. It re-verifies proof in that invocation;
+only then can one guarded DELETE remove the exact retained frozen legacy ID.
+The distinct native ID, complete retained PR parameters, all required contexts,
+independent history guard and unrelated policies survive. The old GitLab writer
+and CI runtime must already be fenced, native tokens must default to read-only,
+and workflow source must match the admitted validation-only population. A lost
+acknowledgement leaves an unresolved hold and has no automatic retry.
+
+This source route does not declare that a provider transfer has occurred. The
+current authority inventory, contributor routing and publication route remain
+unchanged until actual activation and its separately reviewed narrow authority
+change are evidenced. Both foundation synchronizations must then stop in both
+directions, with historical records retained; no GitHub-to-GitLab mirror is
+implicitly enabled. Post-GitHub-commit recovery uses a fresh source-bound decision
+to freeze the **same retained native policy ID** and preserve the new head and
+history guard. It does not require an obsolete production policy to remain
+current, resurrect the old admission ID or restore a GitLab/App writer.

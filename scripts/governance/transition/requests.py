@@ -14,7 +14,7 @@ FOUNDATION_OPERATIONS={'freeze-admission','restore-admission','freeze-gitlab-wri
             'quarantine-workflows','enable-read-only-validation','install-native-policy',
             'restrict-validation-permissions','enable-validation-workflow','disable-validation-execution',
             'remove-prospective-native-policy',
-            'freeze-native-policy',
+            'freeze-native-policy','retire-legacy-admission',
             'install-validation-event-policy','remove-validation-event-policy'}
 ISOLATED_OPERATIONS={'install-rehearsal-history','install-rehearsal-legacy','freeze-rehearsal-legacy',
                'restore-rehearsal-legacy','install-rehearsal-native','remove-rehearsal-native',
@@ -89,6 +89,9 @@ def validate(value, *, now=None):
     require(set(operations)<=((FOUNDATION_OPERATIONS if target['name'] in FOUNDATIONS else ISOLATED_OPERATIONS)
                              |OUTCOME_OPERATIONS|(POLICY_OPERATIONS if target['name'] in FOUNDATIONS else set())),
             'Protected operations cannot cross foundation and isolated namespace scopes')
+    if 'retire-legacy-admission' in operations:
+        require(value['scope']=='foundation-transition',
+                'Read-only qualification scope cannot retire the final integration fence')
     if set(operations)&POLICY_OPERATIONS:
         require(operations==['admit-production-proof-policy'] and value['scope']=='foundation-qualification',
                 'Proof-policy admission cannot authorize provider mutations')
