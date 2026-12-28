@@ -344,3 +344,12 @@ environment and charge captured bytes and elapsed time to the same budget.
 Structural parser subprocesses also use that budget. Both clamp their timeout to
 the remaining shared deadline. No source-managed verifier is patched, no global
 module is replaced, and a verifier refusal still prevents activation.
+
+Immutable execution source is batched across roles, including action
+implementations, and exact Git commit objects may be reused by their full object
+ID. Their parents are still compared to the fresh PR base/head. Initial physical
+rows are reused in the initial independent context census only after each has
+passed maintained verification's complete final reobservation. Final admission
+reads physical manual and PR jobs again. Its independently repeated workflow
+catalogues also reject a newly queued manual execution or changed highest
+attempt; a successful earlier manual proof cannot hide either.

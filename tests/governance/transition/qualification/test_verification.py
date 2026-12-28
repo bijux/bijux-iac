@@ -22,7 +22,7 @@ class CurrentProductionTests(unittest.TestCase):
             def pages(self,path,member):return {'workflow_runs':copy.deepcopy(owner.rows)}
             def request(self,path):
                 if path.startswith('/pulls/'):return copy.deepcopy(owner.pull)
-                if path.startswith('/git/commits/'):return {'parents':[{'sha':sha} for sha in owner.parents]}
+                if path.startswith('/git/commits/'):return {'sha':path.rsplit('/',1)[1],'parents':[{'sha':sha} for sha in owner.parents]}
                 return {'sha':owner.base}
         self.proofs.api=API()
 
@@ -130,7 +130,7 @@ class FinalPhysicalCensusTests(unittest.TestCase):
                 row={'state':'open','draft':False,'head':{'sha':self.head,'repo':{'id':1223469411}},
                     'base':{'sha':self.main,'repo':{'id':1223469411}},'merge_commit_sha':'c'*40}
             elif path.startswith('/git/commits/'):
-                row={'parents':[{'sha':self.main},{'sha':self.head}]}
+                row={'sha':path.rsplit('/',1)[1],'parents':[{'sha':self.main},{'sha':self.head}]}
             elif path=='/commits/main':row={'sha':self.main}
             else:raise AssertionError(path)
             return subprocess.CompletedProcess(argv,0,json.dumps(row).encode(),b'')
@@ -158,6 +158,19 @@ class FinalPhysicalCensusTests(unittest.TestCase):
             self.setUp();key='jobs' if field=='jobs' else 'check_runs'
             self.frames[4][field][key].pop();self.frames[4][field]['total_count']-=1
             with self.subTest(field=field),self.assertRaises(ValueError):self.proofs.fresh()
+
+    def test_new_manual_execution_in_final_repeated_catalogue_supersedes_proof(self):
+        original=self.proofs.api.pages;counts={}
+        def pages(path,member):
+            result=original(path,member);counts[path]=counts.get(path,0)+1
+            if path=='/actions/workflows/11/runs':
+                result['workflow_runs'].append({**self.frames[4]['run'],'id':40,'run_number':99,
+                                               'status':'queued','conclusion':None})
+                result['total_count']+=1
+            return result
+        self.proofs.api.pages=pages
+        with self.assertRaisesRegex(ValueError,'newer or changed manual'):
+            self.proofs.check_contexts(frames={number:value for number,value in self.frames.items()})
 
     def test_final_shared_budget_exhaustion_is_unavailable_without_a_writer(self):
         self.budget.maximum_calls=10

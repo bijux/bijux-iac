@@ -123,10 +123,28 @@ class Proofs:
                 require(isinstance(run,dict) and set(run)=={'run_id','attempt'}
                         and all(type(value) is int and value>0 for value in run.values()),
                         'Exact actual production run and attempt required')
-        self.runs=copy.deepcopy(runs);self.frames={};self.decisions={};self.results={};self.bindings={}
+        # Batch immutable closure bytes across roles; no mutable native frame
+        # is cached here. Both actual PR contexts remain independently checked
+        # again by every maintained verification and the final admission.
+        self.initial_pull=self.api.request('/pulls/'+str(runs['pull_request']['number']))
+        context=self.initial_pull.get('merge_commit_sha');base=self.initial_pull.get('base',{}).get('sha')
+        from scripts.governance.transition.requests import revision
+        revision(context);revision(base)
+        immutable=[];implementations=[]
+        for role in self.policy['roles'].values():
+            for node in role['closure']['nodes']:
+                if node.get('kind')=='root':
+                    immutable.extend((node['repository'],sha,node['path']) for sha in {context,base})
+                else:immutable.append((node['repository'],node['revision'],node['path']))
+                for entry in node.get('implementation',{}):
+                    implementations.append((node['repository'],node['revision'],
+                        self.closure.implementation_path(node['path'],entry)))
+        self.source.many(immutable)
+        self.source.many(implementations,large=True)
+        self.runs=copy.deepcopy(runs);self.commits={};self.frames={};self.decisions={};self.results={};self.bindings={}
         self.reviews=review_module(self.api,self.modules[0])
 
-    def current(self,mode,name,frame,*,catalogues=None):
+    def current(self,mode,name,frame,*,catalogues=None,observed_pull=None,observed_main=None):
         run=frame['run'];owned=self.policy['roles'][name]
         events=({'workflow_dispatch'} if mode=='manual' else
                 {'pull_request_target','pull_request_review'} if name=='review' else {'pull_request'})
@@ -143,10 +161,12 @@ class Proofs:
         require(candidates and max(candidates,key=lambda row:(row['run_number'],row['id']))['id']==run['id'],
                 'A newer production role supersedes this proof, including failed or blocked executions')
         if mode=='manual':
-            require(run.get('head_branch')=='main' and self.api.request('/commits/main').get('sha')==run['head_sha'],
+            selected=observed_main if observed_main is not None else self.api.request('/commits/main').get('sha')
+            require(run.get('head_branch')=='main' and selected==run['head_sha'],
                     'Existing-main proof is not the current accepted main')
             return run['head_sha'],'refs/heads/main'
-        number=self.runs['pull_request']['number'];pull=self.api.request('/pulls/'+str(number))
+        number=self.runs['pull_request']['number']
+        pull=copy.deepcopy(observed_pull) if observed_pull is not None else self.api.request('/pulls/'+str(number))
         require(pull.get('state')=='open' and pull.get('draft') is False
                 and pull.get('head',{}).get('sha')==run.get('head_sha')
                 and pull.get('head',{}).get('repo',{}).get('id')==self.policy['repository_id']
@@ -158,7 +178,13 @@ class Proofs:
         else:
             context=pull.get('merge_commit_sha');ref='refs/pull/'+str(number)+'/merge'
             from scripts.governance.transition.requests import revision
-            revision(context);commit=self.api.request('/git/commits/'+context)
+            revision(context)
+            if not hasattr(self,'commits'):self.commits={}
+            if context not in self.commits:
+                commit=self.api.request('/git/commits/'+context)
+                require(commit.get('sha')==context,'Exact immutable tested Git commit is unavailable')
+                self.commits[context]=copy.deepcopy(commit)
+            commit=self.commits[context]
             require([row.get('sha') for row in commit.get('parents',[])]==[pull['base']['sha'],pull['head']['sha']],
                     'Signed tested merge differs from independently observed actual base and PR head')
         return context,ref
@@ -225,11 +251,13 @@ class Proofs:
     def observe(self):
         require(not self.frames,'A production capability may only be collected once per invocation')
         self.admitted.recheck()
+        repository=self.api.metadata(self.repository)
         for mode,selection in self.runs.items():
             for name,selected in selection['roles'].items():
-                key=(mode,name);frame=self.api.snapshot(selected['run_id']);run=frame['run']
+                key=(mode,name);frame=self.snapshot(selected['run_id'],repository);run=frame['run']
                 require(run.get('run_attempt')==selected['attempt'],'A newer production attempt supersedes selected evidence')
-                context,ref=self.current(mode,name,frame);owned=self.policy['roles'][name]
+                context,ref=self.current(mode,name,frame,observed_pull=self.initial_pull,
+                    observed_main=self.initial_pull['base']['sha'] if mode=='manual' else None);owned=self.policy['roles'][name]
                 policy={key:copy.deepcopy(value) for key,value in owned.items() if key not in {'config'}}
                 policy.update(repository=self.repository,repository_id=self.policy['repository_id'],owner_id=222414480,
                     signer_repository=self.repository,signer_repository_id=self.policy['repository_id'],signer_owner_id=222414480,
@@ -266,7 +294,10 @@ class Proofs:
                             self.bindings[context_name]={'origin_status':origin['status'],'closure_status':origin['closure']['status'],
                                 'run_id':run['id'],'attempt':run['run_attempt'],'workflow_id':run['workflow_id'],
                                 'path':run['path'],'event':run['event']}
-        self.check_contexts()
+        # Each retained frame just passed the maintained verifier's complete
+        # final reobservation. Reuse those physical rows only inside this
+        # initial census; its final run and collection reads remain independent.
+        self.check_contexts(frames={frame['run']['id']:frame for frame in self.frames.values()})
         heads={frame['run']['head_sha'] for (mode,_),frame in self.frames.items() if mode=='pull_request'}
         require(len(heads)==1,'Production roles do not attach the same current PR head')
         main_heads={frame['run']['head_sha'] for (mode,_),frame in self.frames.items() if mode=='manual'}
@@ -282,24 +313,36 @@ class Proofs:
             'writer_grants':False}
         return Capability(self,summary,_TOKEN)
 
+    def snapshot(self,run_id,repository):
+        """One collection phase shares only its independently observed namespace."""
+        run=self.api.request('/actions/runs/'+str(run_id))
+        from scripts.governance.transition.requests import revision
+        revision(run.get('head_sha'))
+        require(type(run.get('run_attempt')) is int and run['run_attempt']>0
+            and type(run.get('check_suite_id')) is int and run['check_suite_id']>0,
+            'Complete actual production attempt identity required')
+        attempt=self.api.request('/actions/runs/'+str(run_id)+'/attempts/'+str(run['run_attempt']))
+        frame={'repository':repository,'run':run,'attempt':attempt}
+        return self.refreshed(frame)
+
     def refreshed(self,frame,*,checks=None,metadata=None):
         """Refresh physical rows; retain only already authenticated immutable attempt metadata."""
-        run=frame['run'];current=self.api.request('/actions/runs/'+str(run['id']))
-        require(current==run,'Current production run or highest attempt changed')
+        run=frame['run']
         jobs=self.api.pages('/actions/runs/'+str(run['id'])+'/attempts/'+str(run['run_attempt'])+'/jobs','jobs')
         if checks is None:
             checks=self.api.pages('/check-suites/'+str(run['check_suite_id'])+'/check-runs','check_runs')
         else:
             rows=[row for row in checks['check_runs'] if row.get('check_suite',{}).get('id')==run['check_suite_id']]
             checks={'total_count':len(rows),'check_runs':rows}
-        require(self.api.request('/actions/runs/'+str(run['id']))==run,'Production attempt changed during final physical census')
+        current=self.api.request('/actions/runs/'+str(run['id']))
+        require(current==run,'Production attempt changed during final physical census')
         return {**frame,'run':current,'jobs':jobs,'checks':checks,
                 'repository':frame['repository'] if metadata is None else metadata}
 
     def check_contexts(self,*,frames=None,checks=None,catalogues=None):
         if not self.bindings:return
         head=next(frame['run']['head_sha'] for (mode,_),frame in self.frames.items() if mode=='pull_request')
-        owner=self
+        owner=self;latest={}
         class Census:
             # Reuse only the first complete observations of this ONE final
             # phase. The owning census then independently repeats collections.
@@ -312,15 +355,32 @@ class Proofs:
                     self.used.add(path)
                     if checks is not None and path=='/commits/'+head+'/check-runs':return checks[head]
                     if catalogues is not None and path in catalogues:return catalogues[path]
-                return owner.api.pages(path,member)
+                value=owner.api.pages(path,member)
+                if member=='workflow_runs':latest[path]=value
+                return value
             def request(self,path):return owner.api.request(path)
         census.observe(Census(),head,contract(self.repository)['contexts'],self.bindings)
+        # The final independently repeated catalogues cover manual executions
+        # as well as PR contexts; a newly queued manual run also supersedes.
+        for (mode,name),frame in self.frames.items():
+            run=frame['run'];path='/actions/workflows/'+str(run['workflow_id'])+'/runs'
+            rows=latest.get(path,{}).get('workflow_runs')
+            require(isinstance(rows,list),'Final complete producer catalogue is unavailable')
+            events=({'workflow_dispatch'} if mode=='manual' else
+                {'pull_request_target','pull_request_review'} if name=='review' else {'pull_request'})
+            candidates=[row for row in rows if row.get('event') in events and row.get('head_sha')==run['head_sha']]
+            require(candidates,'Final production role disappeared')
+            selected=max(candidates,key=lambda row:(row['run_number'],row['id']))
+            require(selected['id']==run['id'] and selected.get('run_attempt')==run['run_attempt']
+                    and selected.get('status')=='completed' and selected.get('conclusion')=='success',
+                    'A newer or changed manual/PR production role supersedes final admission')
 
     def fresh(self):
         self.admitted.recheck();frames={};checks={};catalogues={}
-        metadata=self.api.metadata(self.repository)
+        metadata=self.api.metadata(self.repository);main=None
         for (mode,name),frame in self.frames.items():
-            self.current(mode,name,frame,catalogues=catalogues)
+            if mode=='manual' and main is None:main=self.api.request('/commits/main').get('sha')
+            self.current(mode,name,frame,catalogues=catalogues,observed_main=main if mode=='manual' else None)
             head=frame['run']['head_sha']
             if head not in checks:checks[head]=self.api.pages('/commits/'+head+'/check-runs','check_runs')
             after=self.refreshed(frame,checks=checks[head],metadata=metadata)
