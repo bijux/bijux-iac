@@ -96,3 +96,26 @@ class PlanEnvelopeTests(unittest.TestCase):
         for body in ('{"format_version":"1.0","format_version":"1.2"}', valid.replace('"active"', 'NaN', 1)):
             with self.subTest(body=body[:80]), self.assertRaises(ValueError):
                 load_ruleset_plan(body, self.inventory)
+
+    def test_noop_and_omitted_operations_preserve_unowned_fields(self):
+        for explicit in (False, True):
+            body = copy.deepcopy(self.plan)
+            prior = body['prior_state']['values']['root_module']['resources'][0]['values']
+            prior['unowned_control'] = False
+            after = body['planned_values']['root_module']['resources'][0]['values']
+            after['unowned_control'] = 0
+            if explicit:
+                change = operation(body)
+                change['before']['unowned_control'] = False
+            with self.subTest(explicit=explicit), self.assertRaises(ValueError):
+                validate_ruleset_plan(body, self.inventory)
+
+    def test_bypass_addition_and_removal_are_both_outside_the_supported_scope(self):
+        actor = {'actor_type': 'Integration', 'actor_id': 42, 'bypass_mode': 'always'}
+        for before, after in (([], [actor]), ([actor], [])):
+            body = copy.deepcopy(self.plan);change = operation(body, ('update',))
+            change['before']['bypass_actors'] = before
+            change['after']['bypass_actors'] = after
+            body['planned_values']['root_module']['resources'][0]['values'] = copy.deepcopy(change['after'])
+            with self.subTest(before=before, after=after), self.assertRaises(ValueError):
+                validate_ruleset_plan(body, self.inventory)

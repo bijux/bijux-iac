@@ -76,6 +76,11 @@ IDs and etags may vary, while unknown selectors, enforcement, review controls,
 bypass actors and producer integrations refuse. The entire owned envelope must
 match its source policy, not only the nested rules.
 
+Bypass additions and removals are outside this supported transport scope, even
+if a descriptor requests them. The current policy declares no bypasses, and a
+review cannot add writer capabilities. Declared check and review-count changes
+retain their supported read-only planning path.
+
 These structural checks do not establish live governance convergence.
 Protected preflight, source admission and live readback remain separate
 requirements.

@@ -65,6 +65,14 @@ bypass grants and check integrations refuse admission. All planned resources
 must match the independently owned policy and inventory. JSON loading rejects
 duplicate members and non-finite numbers before summaries are published.
 
+The supported scope deliberately excludes both bypass additions and removals.
+The current source policy declares no bypass actors; the API writer omits that
+field and refuses a nonempty or unavailable baseline, while Terraform batch
+application remains unavailable. A matching review descriptor cannot expand this
+scope. Bypass edits require a separately reviewed owning policy and writer route.
+Check additions and explicitly declared review-count policy changes can still
+qualify for read-only planning within their supported protection envelope.
+
 The explicit `terraform` choice retains the locked provider schema guard and
 saved binary plan path for planning; application refuses because a batch cannot
 establish per-target freshness. Provider 6.13.0 cannot represent every active API
