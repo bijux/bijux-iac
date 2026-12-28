@@ -1,0 +1,185 @@
+"""Join external user decisions, exact before-images and exclusive operation custody."""
+from __future__ import annotations
+import copy
+import time
+
+from scripts.governance.transition import execution,requests,preflight
+from scripts.governance.transition.github import admission
+from scripts.governance.transition.gitlab import custody,runtime
+from scripts.governance.transition.journal import RequestStore
+from scripts.inventory.authority_governance import RULESETS
+
+
+def one(rows,identity,*,key='id'):
+    admission.require(isinstance(rows,list),'Complete owned resource population required')
+    matches=[row for row in rows if isinstance(row,dict) and row.get(key)==identity]
+    admission.require(len(matches)==1,'Owned resource is missing or ambiguous')
+    return matches[0]
+
+
+def owned_rules(snapshot):
+    name=snapshot['repository'].split('/')[-1]
+    admission.require(name in RULESETS,'This route requires a declared foundation')
+    selected,history=RULESETS[name]
+    return (one(snapshot['github']['rulesets'],selected),
+            one(snapshot['github']['rulesets'],history))
+
+
+def is_frozen(snapshot):
+    selected,history=owned_rules(snapshot)
+    admission.image(selected,snapshot['repository']);admission.image(history,snapshot['repository'])
+    admission.require(history['bypass_actors']==[]
+        and history['rules']==[{'type':'deletion'},{'type':'non_fast_forward'}],
+        'Independent history guard differs')
+    frozen=selected['bypass_actors']==[] and selected['rules']==[{'type':'update'}]
+    if frozen:effective_matches(snapshot,selected)
+    return frozen
+
+
+def effective_matches(snapshot,selected):
+    rows=[row for row in snapshot['github']['effective_rules'] if row.get('ruleset_id')==selected['id']]
+    admission.require(all(row.get('ruleset_source')==snapshot['repository']
+        and row.get('ruleset_source_type')=='Repository' for row in rows),
+        'Effective changed rule has another owner')
+    projected=[{key:copy.deepcopy(row[key]) for key in ('type','parameters') if key in row} for row in rows]
+    admission.require(sorted(projected,key=admission.canonical)==sorted(selected['rules'],key=admission.canonical),
+                      'Effective owned admission differs from retained effect')
+
+
+def expected(request,completed):
+    current=copy.deepcopy(request['before']);changed_rules=set()
+    for row in completed:
+        descriptor=row['descriptor'];after=row['after']
+        admission.require(descriptor['repository']==request['repository']['name'],
+                          'Historical operation belongs to another repository')
+        if descriptor['provider']=='github':
+            resource=one(current['github']['rulesets'],descriptor['before']['id'])
+            admission.require(admission.equivalent(resource,descriptor['before'])
+                and admission.equivalent(after,descriptor['after']),
+                'Historical admission effect differs from retained custody')
+            resource.clear();resource.update(copy.deepcopy(after));changed_rules.add(after['id'])
+        else:
+            project=current['gitlab'][str(descriptor['project_id'])]
+            operation=descriptor['operation']
+            if operation=='fence-ci-runtime':
+                admission.require(project['project']==descriptor['before']
+                    and after==descriptor['after'],'Historical runtime effect changed')
+                project['project']=copy.deepcopy(after)
+                project.pop('environments');project.pop('pipelines');project.pop('schedules')
+                project['execution']={'status':'runtime-disabled','environment':'unavailable',
+                                      'queues':'unavailable','schedules':'unavailable'}
+            else:
+                admission.require(operation in {'freeze','restore'},'Historical runtime recovery requires its owning factory')
+                spec=custody.PROJECTS[descriptor['project_id']]
+                resource=one(project['branches'],'main',key='name') if spec['kind']=='canonical' else one(project['deploy_keys'],spec['key'])
+                admission.require(resource==descriptor['before'] and after==descriptor['after'],
+                                  'Historical GitLab effect changed')
+                resource.clear();resource.update(copy.deepcopy(after))
+    return current,changed_rules
+
+
+def compare(current,retained,changed_rules):
+    actual=copy.deepcopy(current);wanted=copy.deepcopy(retained)
+    # GitHub's effective-rule response annotates rules with their source. A
+    # completed owned ruleset replacement changes only that source's rows.
+    # Verify its complete new rule body and retain all other effective rules.
+    for identifier in changed_rules:
+        selected=one(wanted['github']['rulesets'],identifier)
+        effective_matches(actual,selected)
+        for value in (actual,wanted):
+            value['github']['effective_rules']=[row for row in value['github']['effective_rules']
+                                               if row.get('ruleset_id')!=identifier]
+    admission.require(admission.canonical(actual)==admission.canonical(wanted),
+                      'Fresh complete before-image differs from reviewed custody')
+
+
+def proposal(request,current,operation,*,project_id=None):
+    admission.require(operation in request['allowed_operations'],'Operation is outside reviewed scope')
+    repository=request['repository']['name']
+    admission.require(repository in requests.FOUNDATIONS,'Foundation route cannot select an isolated fixture')
+    selected,history=owned_rules(current)
+    if operation in {'freeze-admission','restore-admission'}:
+        admission.require(project_id is None,'GitHub admission cannot alias a GitLab project')
+        original,_=owned_rules(request['before'])
+        if operation=='restore-admission':
+            admission.require(current['github']['actions'].get('enabled') is False,
+                              'Legacy writer recovery requires GitHub execution disabled')
+            for key,retained in request['before']['gitlab'].items():
+                admission.require(current['gitlab'][key]==retained,
+                                  'Legacy admission recovery requires exact GitLab custody restored')
+        return admission.plan(repository,request['repository']['id'],selected,history,
+                              restore=original if operation=='restore-admission' else None)
+    admission.require(is_frozen(current),'GitLab custody requires the zero-bypass global GitHub fence')
+    admission.require(type(project_id) is int and project_id in custody.PROJECTS
+            and custody.PROJECTS[project_id]['repository']==repository,
+            'GitLab operation belongs to another foundation')
+    project=current['gitlab'][str(project_id)];original=request['before']['gitlab'][str(project_id)]
+    spec=custody.PROJECTS[project_id]
+    if operation in {'freeze-gitlab-writers','restore-gitlab-writers'}:
+        recovering=operation=='restore-gitlab-writers'
+        admission.require(not recovering or current['github']['actions'].get('enabled') is False,
+                          'GitLab writer recovery requires GitHub execution disabled')
+        branch=one(project['branches'],'main',key='name')
+        before=branch if spec['kind']=='canonical' else one(project['deploy_keys'],spec['key'])
+        restore=(one(original['branches'],'main',key='name') if spec['kind']=='canonical'
+                 else one(original['deploy_keys'],spec['key'])) if recovering else None
+        return custody.plan(project_id,before,protected_branch=None if spec['kind']=='canonical' else branch,
+                            restore=restore)
+    admission.require(operation=='fence-ci-runtime','Operation requires its separately qualified owning factory')
+    for key,value in current['gitlab'].items():
+        declared=custody.PROJECTS[int(key)]
+        branch=one(value['branches'],'main',key='name')
+        custody.branch_image(branch,declared,0)
+        if declared['kind']=='personal':custody.key_image(one(value['deploy_keys'],declared['key']),declared,False)
+    return runtime.plan(project_id,project['project'],environments=project.get('environments'),
+                        queue={'pipelines':project.get('pipelines'),'schedules':project.get('schedules')})
+
+
+def apply(request,operation,*,store,ledger,broker,observe,runner,standard,project_id=None,
+          observe_runtime=None,clock=time.time):
+    """The trusted operator supplies real decision custody; no request can approve itself."""
+    now=int(clock());request=requests.validate(request,now=now)
+    admission.require(broker.write_enabled is False,'Operator broker must enter read-only')
+    journal=RequestStore(store,request,now=now)
+    retained,changed=expected(request,journal.completed())
+    current=observe();compare(current,retained,changed)
+    admission.require(current['operator_transport']==preflight.broker_view(broker),
+                      'Actual broker executable identity differs from reviewed custody')
+    requests.require_current(request,runner=runner(),sources=current['sources'],standard=standard(),now=int(clock()))
+    decision=ledger.verify(request,operator=current['operator'],now=int(clock()))
+    planned=proposal(request,current,operation,project_id=project_id)
+
+    def admitted(value):
+        admission.require(value==planned,'Operation changed during admission')
+        fresh=observe();compare(fresh,retained,changed)
+        admission.require(fresh['operator_transport']==preflight.broker_view(broker),
+                          'Actual broker executable identity changed')
+        requests.require_current(request,runner=runner(),sources=fresh['sources'],standard=standard(),now=int(clock()))
+        admission.require(ledger.verify(request,operator=fresh['operator'],now=int(clock()))==decision,
+                          'External user decision changed')
+        return True
+
+    def write(provider,method,path,body):
+        # This final check occurs inside repository exclusion after durable
+        # intent, immediately before the broker's own actor/target readback.
+        admitted(planned)
+        admission.require(getattr(broker,'mutation_guard',None) is None,'Unexpected existing mutation guard')
+        def final_decision():
+            # The broker calls this after its authenticated identity, target
+            # and configuration reads, so their latency cannot outlive consent.
+            selected_runner=runner();selected_standard=standard()
+            latest=int(clock())
+            requests.require_current(request,runner=selected_runner,sources=retained['sources'],
+                                     standard=selected_standard,now=latest)
+            admission.require(ledger.verify(request,operator=current['operator'],now=latest)==decision,
+                              'Final external user decision changed or expired')
+            return True
+        broker.mutation_guard=final_decision
+        broker.write_enabled=True
+        try:return broker.write(provider,method,path,body)
+        finally:
+            broker.write_enabled=False;broker.mutation_guard=None
+    result=execution.execute(journal,planned,read=broker.read,write=write,admit=admitted,
+                             observe_runtime=observe_runtime)
+    return {'request_sha256':request['sha256'],'operation_sha256':planned['sha256'],
+            'operation':operation,'decision':decision,'after':result,'remote_writes':True}

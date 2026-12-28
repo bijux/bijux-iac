@@ -1,6 +1,7 @@
 """Read actual source and writer surfaces; unavailable evidence blocks a request."""
 from __future__ import annotations
 import copy
+import re
 
 from scripts.governance.transition.providers import TARGETS, ACTORS, TransportError
 from scripts.governance.transition.gitlab.custody import PROJECTS
@@ -17,6 +18,19 @@ def effective_identity(row):
             and isinstance(row.get('type'),str) and row['type'],
             'Effective rule source identity is unavailable')
     return str(row['ruleset_id'])+':'+row['type']
+
+
+def broker_view(broker):
+    pins=broker.pins
+    require(isinstance(pins,dict) and set(pins)==set(ACTORS),'Complete actual operator transport pins required')
+    result={}
+    for provider,pin in pins.items():
+        require(isinstance(pin,dict) and set(pin)=={'path','sha256','version'}
+                and isinstance(pin['sha256'],str) and re.fullmatch('[a-f0-9]{64}',pin['sha256'])
+                and isinstance(pin['version'],str) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',pin['version']),
+                'Actual operator transport identity is unavailable')
+        result[provider]={'sha256':pin['sha256'],'version':pin['version']}
+    return result
 
 
 def capture(census, repository):
@@ -105,7 +119,7 @@ def capture(census, repository):
                 collection=True,member='workflow_runs') for status in GITHUB_ACTIVE}}
     # This is a read census, not an assertion that all observed grants are safe.
     # Operation factories still enforce writer exclusion and allowed deltas.
-    return {'repository':repository,'operator':operator,'sources':sources,
+    return {'repository':repository,'operator':operator,'operator_transport':broker_view(census.broker),'sources':sources,
             'github':github,'gitlab':projects,'unavailable':unavailable,
             'application_ready':False,'claim':'read-only before-image; no operator decision'}
 

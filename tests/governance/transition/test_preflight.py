@@ -11,6 +11,8 @@ from tests.governance.transition.test_runtime import project, environments
 class Fixture:
     def __init__(self):
         self.changed=False;self.failure=None;self.paths=[]
+        self.pins={provider:{'path':'/fixture/'+provider,'sha256':'a'*64,'version':'1.2.3'}
+                   for provider in ('github','gitlab')}
     def read_response(self,provider,path):
         self.paths.append((provider,path))
         base=path.split('?')[0]

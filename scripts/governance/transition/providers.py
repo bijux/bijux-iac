@@ -214,6 +214,7 @@ class Broker:
         require(type(write_enabled) is bool and isinstance(pins, dict) and set(pins) == set(HOSTS),
                 'Exact broker pins and explicit mode required')
         self.pins, self.write_enabled, self.execute = copy.deepcopy(pins), write_enabled, execute
+        self.mutation_guard = None
         self.environment = dict(os.environ if environment is None else environment)
         self.check_environment()
         for provider in HOSTS:
@@ -285,6 +286,9 @@ class Broker:
         arguments = ['api', '--hostname', HOSTS[provider], '--method', method, '--include', path]
         if mutation:
             arguments += ['--input', '-']
+            if self.mutation_guard is not None:
+                require(callable(self.mutation_guard) and self.mutation_guard() is True,
+                        'Final operator decision is unavailable or expired')
         output = self.invoke(provider, arguments, mutation=mutation, body=encoded)
         try:
             return response(provider, output, path)

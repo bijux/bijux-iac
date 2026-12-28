@@ -99,6 +99,19 @@ class OperatorCliTests(unittest.TestCase):
         self.assertFalse(any('--method' in argv and argv[argv.index('--method') + 1] != 'GET'
                              for argv, _ in self.calls))
 
+    def test_external_decision_is_checked_after_all_broker_identity_reads(self):
+        broker=self.broker(write_enabled=True)
+        def expired():
+            api=[argv for argv,_ in self.calls if len(argv)>1 and argv[1]=='api']
+            self.assertEqual(len(api),2)
+            self.assertEqual(api[0][-1],'user')
+            return False
+        broker.mutation_guard=expired
+        with self.assertRaisesRegex(ValueError,'Final operator decision'):
+            broker.write('github','PUT','repos/bijux/bijux-std/actions/permissions',{'enabled':False})
+        self.assertFalse(any('--method' in argv and argv[argv.index('--method')+1]!='GET'
+                             for argv,_ in self.calls))
+
     def test_credential_debug_and_host_overrides_refuse_before_broker_execution(self):
         for key in transport.OVERRIDES:
             with self.subTest(key=key), self.assertRaises(ValueError):
