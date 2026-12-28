@@ -114,7 +114,7 @@ def load_api(root):
     exec(compile(committed['shared/' + LOADER], namespace['__file__'], 'exec'), namespace)
     names = (['bijux-checks/consumer/' + name for name in namespace['CONSUMER_MODULES']]
              + ['bijux-gh/scripts/foundation_image/' + name
-                for name in (*namespace['API_MODULES'], 'source.py')])
+                for name in (*namespace['API_MODULES'], 'source.py', *namespace.get('RESOURCE_FILES', ()))])
     expected = {name: hashlib.sha256(committed['shared/' + name]).hexdigest() for name in names}
     api = namespace['load_api'](Path(checkout) / 'shared', expected_source_files=expected)
     require(api.api_schema_version == 1 and api.source_files == expected,

@@ -17,9 +17,10 @@ from types import SimpleNamespace
 import hashlib
 CONSUMER_MODULES = ('__init__.py',)
 API_MODULES = ('__init__.py', 'contracts.py')
+RESOURCE_FILES = ('trust/root.jsonl',)
 def load_api(shared_root, *, expected_source_files):
     files = ['bijux-checks/consumer/' + name for name in CONSUMER_MODULES]
-    files += ['bijux-gh/scripts/foundation_image/' + name for name in (*API_MODULES, 'source.py')]
+    files += ['bijux-gh/scripts/foundation_image/' + name for name in (*API_MODULES, 'source.py', *RESOURCE_FILES)]
     captured = {name: (Path(shared_root) / name).read_bytes() for name in files}
     observed = {name: hashlib.sha256(body).hexdigest() for name, body in captured.items()}
     if observed != expected_source_files:
@@ -42,6 +43,7 @@ class ImageSourceTests(unittest.TestCase):
             'bijux-checks/consumer/__init__.py': '',
             'bijux-gh/scripts/foundation_image/__init__.py': '',
             'bijux-gh/scripts/foundation_image/contracts.py': 'VALUE = "verified"\n',
+            'bijux-gh/scripts/foundation_image/trust/root.jsonl': '{"kind":"represented public root"}\n',
             images.LOADER: LOADER,
         }.items():
             path = self.standard / 'shared' / relative;path.parent.mkdir(parents=True, exist_ok=True);path.write_text(body)
@@ -75,6 +77,7 @@ class ImageSourceTests(unittest.TestCase):
             self.assertIs(sys.modules['consumer'], sentinel)
         self.assertEqual(checkout, self.standard)
         self.assertEqual(api.contracts.value, 'verified')
+        self.assertIn('bijux-gh/scripts/foundation_image/trust/root.jsonl', api.source_files)
         self.assertEqual(sys.path, before)
 
     def test_assume_unchanged_cannot_hide_changed_source_before_execution(self):
