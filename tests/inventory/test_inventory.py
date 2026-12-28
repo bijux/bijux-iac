@@ -33,9 +33,27 @@ class InventoryContractTests(unittest.TestCase):
         for name, repository in self.repositories.items():
             with self.subTest(repository=name):
                 expected = baseline | {check["context"] for check in standards[name].get("additional_required_status_checks", [])}
+                if name in {'bijux-std', 'bijux-iac'}:
+                    from scripts.inventory.publication import workflow_policy
+                    legacy = workflow_policy().foundation_authority.contract_schema(name, schema=1)
+                    expected = set(legacy['profiles']['github-owned']['required_contexts'])
                 self.assertEqual(set(repository["governance"]["branch_protection"]["required_status_checks"]), expected)
         self.assertTrue({"iac / contracts", "iac / plan", "iac / governance"}.issubset(
             self.repositories["bijux-iac"]["governance"]["branch_protection"]["required_status_checks"]))
+
+    def test_prospective_signers_do_not_change_the_retained_inventory(self):
+        from scripts.inventory.foundation_transition import contracts
+        from scripts.validation.github.contracts import profile, SIGNER
+        _, declared = contracts()
+        for name, total in [('bijux-std', 6), ('bijux-iac', 10)]:
+            value = declared[name]
+            self.assertEqual(value['schema'], 2)
+            self.assertEqual(value['default_profile'], 'gitlab-owned')
+            self.assertEqual(len(value['profiles']['github-owned']['required_contexts']), total)
+            self.assertEqual(value['profiles']['gitlab-owned']['required_contexts'], ['gitlab / validation'])
+            self.assertFalse(any('origin /' in context for context in self.repositories[name][
+                'governance']['branch_protection']['required_status_checks']))
+        self.assertIn(SIGNER, profile()['required_contexts'])
 
     def test_missing_unknown_and_redundant_settings_are_rejected(self):
         import copy

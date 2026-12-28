@@ -228,6 +228,60 @@ Supported keys:
 - `BIJUX_GHCR_RELEASE_ARCHIVE_MEDIA_TYPE`
 - `BIJUX_GHCR_RELEASE_ORAS_VERSION`
 
+### Typed archive publication and reproducibility
+
+Archive configuration is resolved before matrix expansion. Global booleans accept
+only `true` or `false`; a present input, including a reusable workflow's declared
+default, has priority over the environment and repository variable. Package
+`push_latest` is a JSON boolean: explicit `false` wins over a global `true`.
+Missing package values inherit the resolved globals. A prerelease tag containing
+`-` never receives the `latest` alias. Invalid booleans, duplicate JSON fields or
+package slugs, unknown fields and malformed destinations fail admission.
+
+Build rows require string `package_slug`, `package_dir` and `artifacts_dir`.
+Optional string fields are `makefile_path`, `build_targets` and `dist_subdir`.
+Package rows require `package_slug` and may select `artifact_name`, `package_ref`,
+`artifact_type`, `archive_media_type` and `push_latest`. Both row types preserve
+the existing optional `release_role` metadata (`compat`, `library` or `runtime`).
+Paths are canonical relative paths; destinations are GHCR repository references
+without a tag. The package allowlist filters publications without removing their
+shared build families. Empty enabled manual selections fail rather than release.
+
+Only native Linux AMD64 and ORAS **1.2.3** are supported. The source-owned
+`scripts/archive_release/oras.lock.json` binds the official release archive URL,
+size and published SHA256, plus the extracted executable's size and SHA256.
+The full download is checked before tar parsing; the regular executable is then
+checked as ELF64 AMD64 before execution. Every cached archive and executable is
+revalidated. Missing approval, unapproved versions or platforms, corruption and
+cache aliases fail closed. Extending the supported set requires a reviewed lock
+change and native execution qualification, rather than a version override.
+
+`bijux-staged-archive-v1` describes the staged artifact bytes, not reproducibility
+of the upstream wheel, sdist, SBOM or other build. It preserves member names and
+file bytes, sorts paths and keeps the historical `./` namespace. Files with any
+source execute bit normalize to 0755, other files to 0644, and directories to
+0755; normalized mode is part of the payload identity. Other permission bits
+are incidental. Packaging sets owner/group IDs, names and timestamps to
+zero/empty. Tar uses deterministic PAX headers where needed; gzip uses level 9,
+mtime zero and no original filename. The payload digest covers the canonical
+file/directory census, normalized modes, sizes and file digests. Repeated
+packaging with the same Python/zlib implementation produces identical payload
+and archive digests despite input creation order, timestamps, incidental
+permission bits or archive filename. Changing file bytes or execute intent
+changes both digests. Empty input, links and special files fail admission.
+
+The default artifact type remains `application/vnd.bijux.release-bundle.v1+tar`,
+the archive layer remains `application/gzip`, and the default destination remains
+`ghcr.io/<owner>/<repo>/<package_slug>:<release_tag>`. Explicit per-package routes,
+media types and shared artifact names are retained. The historical
+`.github/tmp/<package>-ghcr/<package>-<tag>.tar.gz` archive path remains because
+ORAS also uses it as the layer's pull filename. Normalization receipts use
+`artifacts/archive-release/<package>/normalization.json`. A required Linux test runs
+the verified tool against an isolated local OCI layout and checks the actual
+archive descriptor and media types; this performs no registry publication.
+Registry manifest timestamps and upstream build determinism are outside this
+archive contract. Runnable images are a separate publication surface.
+
 ## `release-artifacts.yml` configuration contract
 
 The shared release orchestrator workflow can run artifact build plus GHCR,

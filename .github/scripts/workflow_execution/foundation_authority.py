@@ -9,11 +9,12 @@ from pathlib import Path
 
 FOUNDATIONS = {'bijux-std': (1212849789, 88948041, 88949531),
                'bijux-iac': (1223469411, 88949971, 88950131)}
-PROFILES = ('gitlab-owned', 'github-qualification', 'frozen', 'github-owned')
+LEGACY_PROFILES = ('gitlab-owned', 'github-qualification', 'frozen', 'github-owned')
+PROFILES = (*LEGACY_PROFILES, 'github-validation')
 
 
-def contract_schema(name: str) -> dict:
-    """Versioned fixed identities and capabilities admitted by this contract."""
+def legacy_contract_schema(name: str) -> dict:
+    """Preserve the exact schema-1 projection for retained inputs and proof replay."""
     if name not in FOUNDATIONS:
         raise ValueError('foundation authority is restricted to bijux-std and bijux-iac')
     github, gitlab, personal = FOUNDATIONS[name]
@@ -21,7 +22,7 @@ def contract_schema(name: str) -> dict:
     if name == 'bijux-iac':
         native += ['iac / contracts', 'iac / plan', 'iac / governance']
     profiles = {}
-    for profile in PROFILES:
+    for profile in LEGACY_PROFILES:
         owner = 'none' if profile == 'frozen' else 'github' if profile == 'github-owned' else 'gitlab'
         profiles[profile] = {
             'development_owner': owner, 'integration_writer': owner, 'publication_writer': owner,
@@ -82,6 +83,91 @@ def contract_schema(name: str) -> dict:
     }
 
 
+def contract_schema(name: str, schema: int = 2) -> dict:
+    """Prospective native producers remain distinct from writer activation."""
+    contract = legacy_contract_schema(name)
+    if type(schema) is not int or schema not in (1, 2):
+        raise ValueError('foundation authority supports schema 1 or 2')
+    if schema == 1:
+        return contract
+    contract['schema'] = 2
+    native = ['policy / github', 'policy / pr approval', 'std / standard', 'std / report']
+    if name == 'bijux-std':
+        native += ['std / origin / execution origin', 'policy / origin / execution origin']
+        declarations = {
+            'standard': ('bijux/bijux-std', '.github/workflows/bijux-std.yml',
+                         ['workflow_dispatch', 'pull_request', 'merge_group'],
+                         ['policy / github', 'std / standard', 'std / report', 'std / origin / execution origin'],
+                         'shared/bijux-gh/ci/compose.py', 'exact-accepted-std-sha'),
+            'approval': ('bijux/bijux-std', '.github/workflows/review-decision.yml',
+                         ['pull_request_target', 'pull_request_review'],
+                         ['policy / pr approval', 'policy / origin / execution origin'],
+                         'shared/bijux-gh/policy/render_approval.py', 'exact-accepted-std-sha'),
+        }
+        bindings = {
+            'standards': ('.github/workflows/bijux-std.yml', '.github/workflows/producer-signing.yml',
+                          'std / origin / execution origin', 'qualified-accepted-std-signer-sha'),
+            'review': ('.github/workflows/review-decision.yml', '.github/workflows/producer-signing.yml',
+                       'policy / origin / execution origin', 'qualified-accepted-std-signer-sha'),
+        }
+        workflows = {}
+    else:
+        native += ['iac / contracts', 'iac / plan', 'iac / governance',
+                   'iac / origin / execution origin', 'common / origin / execution origin',
+                   'review / origin / execution origin']
+        declarations = {
+            'common': ('bijux/bijux-iac', '.github/workflows/infrastructure-common.yml',
+                       ['pull_request', 'workflow_dispatch'],
+                       ['policy / github', 'std / standard', 'std / report', 'common / origin / execution origin'],
+                       '.github/workflows/infrastructure-common.yml', 'qualified-accepted-repository-sha'),
+            'review': ('bijux/bijux-iac', '.github/workflows/review-decision.yml',
+                       ['pull_request_target', 'pull_request_review'],
+                       ['policy / pr approval', 'review / origin / execution origin'],
+                       '.github/workflows/review-decision.yml', 'qualified-accepted-repository-sha'),
+            'infrastructure': ('bijux/bijux-iac', '.github/workflows/github-governance-plan.yml',
+                               ['pull_request', 'workflow_dispatch'],
+                               ['iac / contracts', 'iac / plan', 'iac / governance', 'iac / origin / execution origin'],
+                               '.github/workflows/github-governance-plan.yml', 'qualified-accepted-repository-sha'),
+        }
+        bindings = {
+            'common': ('.github/workflows/infrastructure-common.yml', '.github/workflows/common-origin.yml',
+                       'common / origin / execution origin', 'qualified-accepted-repository-signer-sha'),
+            'review': ('.github/workflows/review-decision.yml', '.github/workflows/review-origin.yml',
+                       'review / origin / execution origin', 'qualified-accepted-repository-signer-sha'),
+            'infrastructure': ('.github/workflows/github-governance-plan.yml', '.github/workflows/infrastructure-origin.yml',
+                               'iac / origin / execution origin', 'qualified-accepted-repository-signer-sha'),
+        }
+        workflows = {}
+    for key, (owner, path, events, contexts, source_path, source_ref) in declarations.items():
+        workflows[key] = {'owner': owner, 'path': path, 'events': events, 'app_id': 15368,
+                          'source_path': source_path, 'source_ref': source_ref,
+                          'contexts': contexts, 'qualification': 'unverified'}
+    contract['workflows'] = workflows
+    contract['profiles']['github-qualification']['candidate_contexts'] = native
+    contract['profiles']['github-owned']['required_contexts'] = native
+    contract['profiles']['github-validation'] = {
+        'development_owner': 'none', 'integration_writer': 'none', 'publication_writer': 'none',
+        'github_execution': 'read-only', 'required_contexts': [], 'candidate_contexts': native,
+        'canonical_gitlab_execution': 'prohibited', 'personal_gitlab_execution': 'prohibited',
+    }
+    github = contract['identities']['github']
+    contract['producer_bindings'] = {
+        'schema': 1, 'repository': github['path'], 'repository_id': github['id'], 'owner_id': 222414480,
+        'app_id': 15368, 'qualification': 'unverified', 'writer_grants': False,
+        'roles': {role: {'root': root, 'callee_repository': github['path'], 'callee': callee,
+                         'callee_source_ref': source_ref, 'signer_context': context}
+                  for role, (root, callee, context, source_ref) in bindings.items()},
+        'acceptance': ['maintained-authenticated-origin', 'complete-accepted-root-callee-action-closure',
+                       'current-source-run-attempt', 'complete-native-job-check-populations',
+                       'original-complete-case-or-review-inputs', 'final-successful-signer'],
+    }
+    contract['handover_requirements'].update({
+        'read_only_validation': 'zero-writers-retained-history-custody-and-source-bound-quarantined-roots',
+        'activation': 'refuse-unqualified-production-producers-or-unverified-closure',
+    })
+    return contract
+
+
 def _exact(actual, expected, label):
     """Require complete objects and exact JSON types, including integer versus boolean."""
     if type(actual) is not type(expected):
@@ -103,7 +189,10 @@ def _exact(actual, expected, label):
 def validate_authority(repository: dict) -> dict | None:
     if 'foundation_authority' not in repository:
         return None
-    expected = contract_schema(repository.get('name'))
+    declared = repository['foundation_authority']
+    if not isinstance(declared, dict):
+        raise ValueError('foundation_authority must be an object')
+    expected = contract_schema(repository.get('name'), declared.get('schema'))
     _exact(repository['foundation_authority'], expected, 'foundation_authority')
     if repository['name'] == 'bijux-iac' and repository.get('standard_capabilities') != ['common', 'gitlab']:
         raise ValueError('bijux-iac must retain common and gitlab runtime capabilities')
@@ -116,7 +205,7 @@ def canonical_json(value) -> bytes:
 
 def candidate(repository: dict, profile: str, source_sha: str) -> dict:
     contract = validate_authority(repository)
-    if contract is None or profile not in PROFILES:
+    if contract is None or profile not in contract['profiles']:
         raise ValueError('candidate requires a declared foundation and a known profile')
     if not isinstance(source_sha, str) or not re.fullmatch('[0-9a-f]{40}', source_sha):
         raise ValueError('candidate source requires a full lowercase Git SHA')

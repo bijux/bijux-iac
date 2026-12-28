@@ -70,6 +70,10 @@ DEFAULT_REPOS = [
 ]
 
 BASE_FILE_MAPPINGS: list[tuple[str, str]] = [
+    ("shared/bijux-gh/scripts/archive_release/configuration.py", ".bijux/shared/bijux-gh/scripts/archive_release/configuration.py"),
+    ("shared/bijux-gh/scripts/archive_release/tool.py", ".bijux/shared/bijux-gh/scripts/archive_release/tool.py"),
+    ("shared/bijux-gh/scripts/archive_release/payload.py", ".bijux/shared/bijux-gh/scripts/archive_release/payload.py"),
+    ("shared/bijux-gh/scripts/archive_release/oras.lock.json", ".bijux/shared/bijux-gh/scripts/archive_release/oras.lock.json"),
     ("shared/bijux-gh/scripts/npm_release.py", ".bijux/shared/bijux-gh/scripts/npm_release.py"),
     ("shared/bijux-gh/scripts/publication_admission.py", ".bijux/shared/bijux-gh/scripts/publication_admission.py"),
     (".github/CODEOWNERS", ".github/CODEOWNERS"),
@@ -84,6 +88,7 @@ BASE_FILE_MAPPINGS: list[tuple[str, str]] = [
     (".github/scripts/workflow_execution/__init__.py", ".github/scripts/workflow_execution/__init__.py"),
     (".github/scripts/workflow_execution/source_loading.py", ".github/scripts/workflow_execution/source_loading.py"),
     (".github/scripts/workflow_execution/foundation_authority.py", ".github/scripts/workflow_execution/foundation_authority.py"),
+    (".github/scripts/workflow_execution/native_workflows.py", ".github/scripts/workflow_execution/native_workflows.py"),
     (".github/scripts/workflow_execution/schema.py", ".github/scripts/workflow_execution/schema.py"),
     (".github/scripts/workflow_execution/docs_routing.py", ".github/scripts/workflow_execution/docs_routing.py"),
     (".github/scripts/workflow_execution/yaml_io.py", ".github/scripts/workflow_execution/yaml_io.py"),
@@ -278,6 +283,9 @@ def prepare_runtime_workflows(repo_config: dict[str, Any], manifest: dict[str, A
             prepared[destination] = (STD_REPO / source).read_bytes()
         else:
             prepared[destination] = renderer.render_yaml_document(projected, preserve_scalar_types=True).encode("utf-8")
+    native = WORKFLOW_EXECUTION.native_workflows.prepare(STD_REPO, repo_config, policy)
+    prepared.update(native)
+    documents.update({path: WORKFLOW_EXECUTION.parse_workflow(body, path) for path, body in native.items()})
     # Wrapper qualification precedes even the first raw canonical copy.
     wrappers = renderer.prepare_workflow_wrappers(repo_config, policy)
     documents.update({f".github/workflows/{name}.yml": definition for name, definition in wrappers.items()})
@@ -285,6 +293,7 @@ def prepare_runtime_workflows(repo_config: dict[str, Any], manifest: dict[str, A
     if WORKFLOW_EXECUTION.requires_publication_projection(policy) or WORKFLOW_EXECUTION.requires_dependency_projection(policy):
         target = resolve_repository_checkout(name)
         owned = {destination for _, destination in BASE_FILE_MAPPINGS}
+        owned.update(native)
         owned.update(entry["consumer_runtime"] for entry in inventory_entries(manifest))
         owned.update({".github/workflows/ci.yml", ".github/workflows/verify.yml"})
         workflows = target / ".github/workflows"

@@ -21,8 +21,10 @@ OWNERS = {name:{'frontend':False,'timeout_seconds':1200} for name in [*DUTIES.va
 def profile():
     from scripts.inventory.foundation_transition import contracts
     pin, owned = contracts();source = owned['bijux-iac'];declaration = source['workflows']['infrastructure']
-    require(declaration['path'] == ROOT_PATH and declaration['owner'] == SOURCE['repository']
-        and declaration['contexts'] == ['iac / contracts','iac / plan',GOVERNANCE],
+    expected=['iac / contracts','iac / plan',GOVERNANCE]
+    if source['schema']==2:expected.append(SIGNER)
+    require(source['schema'] in {1,2} and declaration['path'] == ROOT_PATH
+        and declaration['owner'] == SOURCE['repository'] and declaration['contexts'] == expected,
         'Accepted infrastructure producer declaration differs')
     return {'standard':pin,'events':declaration['events'],
             'required_contexts':source['profiles']['github-qualification']['candidate_contexts']}

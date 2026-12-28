@@ -27,4 +27,5 @@ endif
 
 include $(BIJUX_MAKES_DIR)/entrypoints.mk
 include $(BIJUX_MAKES_DIR)/ci.mk
+include $(BIJUX_MAKES_DIR)/reporting.mk
 include $(BIJUX_MAKES_DIR)/help.mk

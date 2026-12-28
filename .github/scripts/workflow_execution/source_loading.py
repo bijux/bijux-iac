@@ -8,7 +8,7 @@ from pathlib import Path
 from types import ModuleType
 
 
-MODULE_ORDER = ("source_loading", "docs_routing", "foundation_authority", "schema", "yaml_io", "events", "refs", "dependency_prs", "publication",
+MODULE_ORDER = ("source_loading", "docs_routing", "foundation_authority", "native_workflows", "schema", "yaml_io", "events", "refs", "dependency_prs", "publication",
                 "canonical_sources", "source_authority", "verification", "masterclass", "retired_package_workflows", "synchronization")
 
 

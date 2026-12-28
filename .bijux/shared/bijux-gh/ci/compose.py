@@ -42,7 +42,10 @@ def upload(name,path):
                     'if-no-files-found':'error','retention-days':14}}
 
 
-def compose(*,repository="bijux/bijux-std",repository_id=1212849789,owner_id=222414480,signer_repository=None,signer_revision=None,source_revision=None):
+def compose(*,repository="bijux/bijux-std",repository_id=1212849789,owner_id=222414480,signer_repository=None,signer_revision=None,source_revision=None,include_github_policy=False):
+    if type(include_github_policy) is not bool or include_github_policy and (
+            repository!='bijux/bijux-std' or repository_id!=1212849789 or owner_id!=222414480):
+        raise ValueError('The complete owning policy family requires actual Std execution identity')
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository) or type(repository_id) is not int or repository_id<=0 or type(owner_id) is not int or owner_id<=0:
         raise ValueError("Explicit immutable native admission profile is required")
     if repository!='bijux/bijux-std' and (not isinstance(source_revision,str) or not re.fullmatch(r'[a-f0-9]{40}',source_revision)):
@@ -52,7 +55,8 @@ def compose(*,repository="bijux/bijux-std",repository_id=1212849789,owner_id=222
     renderer=runpy.run_path(str(ROOT/'.github/scripts/render_repo_configs.py'))
     policy=renderer['WORKFLOW_EXECUTION']
     value=policy.parse_workflow((ROOT/'.github/standards/workflow-sources/bijux-std.yml').read_bytes(),'accepted frontend source')
-    value=copy.deepcopy(value);value['name']='bijux-std native qualification'
+    value=copy.deepcopy(value)
+    value['name']='bijux-std native verification' if repository=='bijux/bijux-std' else 'bijux-std native qualification'
     value['on']={'workflow_dispatch':{'inputs':{'verification_mode':{
         'description':'Complete fresh current-source verification','type':'choice','required':True,'default':'full','options':['full']},
         'runtime_cache':{'description':'Verified public supply only; every case still executes','type':'choice','required':True,'default':'cold','options':['cold','warm']}}},
@@ -61,6 +65,16 @@ def compose(*,repository="bijux/bijux-std",repository_id=1212849789,owner_id=222
     value['env']={'BIJUX_STD_REPO':'${{ github.workspace }}','PYTHONDONTWRITEBYTECODE':'1','VERIFICATION_MODE':'full','EXPECTED_FRONTEND':'true',
         'RUNTIME_CACHE_MODE':"${{ github.event_name == 'workflow_dispatch' && inputs.runtime_cache || (github.run_attempt > 1 && 'warm' || 'cold') }}"}
     jobs=value['jobs']
+    if include_github_policy:
+        policy_root=policy.parse_workflow((ROOT/'shared/bijux-gh/workflows/github-policy.yml').read_bytes(),
+                                          'owned canonical repository policy')
+        jobs['github-policy']=copy.deepcopy(policy_root['jobs']['policy'])
+        for step in jobs['github-policy']['steps']:
+            if 'run' in step:
+                step['run']=step['run'].replace('/tmp/changed-files.txt','artifacts/ci/policy/changed-files.txt')
+            if step.get('name')=='Gather changed files':
+                step['run']=step['run'].replace('set -euo pipefail\n',
+                    'set -euo pipefail\nmkdir -p artifacts/ci/policy\n',1)
     for name,job in jobs.items():
         job['runs-on']='ubuntu-24.04';job['container']={'image':PLAYWRIGHT_BASE_IMAGE,'options':'--ipc=host'}
         job['permissions']={'contents':'read','actions':'read'}
@@ -102,6 +116,10 @@ output.write_text(json.dumps(record,indent=2)+'\\n')
 with open(os.environ['GITHUB_OUTPUT'],'a') as stream:stream.write('frontend=true\\n')
 PY_PLAN
 """},upload('native-input-plan','artifacts/ci/input-plan.json')]
+    if include_github_policy:
+        plan['steps'][2]['run']=plan['steps'][2]['run'].replace('native_owners(Path.cwd())',
+            'native_owners(Path.cwd(),include_github_policy=True)')
+        jobs['github-policy']['permissions']['pull-requests']='read'
     checks=jobs['checks'];checks['name']='${{ matrix.owner }}';checks['timeout-minutes']="${{ matrix.check == 'contracts' && 30 || 20 }}"
     checks['strategy']={'fail-fast':False,'matrix':{'include':[{'check':'standard','partition':0,'owner':'std / standard'}]+[
         {'check':'contracts','partition':index,'owner':'std / contracts'+(' / partition '+str(index+1) if index else '')} for index in range(6)]}}
@@ -162,11 +180,17 @@ python3 shared/bijux-docs/tooling/diagrams/verify_qualified.py
         'run':'PYTHONPATH=shared/bijux-ci python3 -B shared/bijux-gh/ci/pack_frontend.py'})
     navigation['steps'].append(upload('frontend-coverage','artifacts/ci/frontend-coverage.json\nartifacts/ci/frontend-inputs.json'))
     report=jobs['report'];report['timeout-minutes']=20;report['needs']+=['contract-discovery','diagram-dependency']
+    if include_github_policy:
+        report['needs'].append('github-policy')
     report['steps']=[step for step in report['steps'] if step.get('name') not in {'Verify complete frontend job duration','Download exact current-source input plan','Require applicable source and rendered checks'}]
     report['steps'].insert(2,{'name':'Prepare exact independent report discovery dependencies','run':'PYTHONPATH=shared/bijux-ci python3 -B -m bijux_ci.execution.bootstrap_contracts'})
     report['steps'].insert(-1,{'name':'Reconcile complete native owners and independent case populations',
         'env':{'GH_TOKEN':'${{ github.token }}'},'run':'PYTHONPATH=shared/bijux-ci python3 -B shared/bijux-gh/ci/collect_units.py'})
     report['steps'].append(upload('native-producer-report','artifacts/ci/report'))
+    if include_github_policy:
+        for step in report['steps']:
+            if step.get('name')=='Reconcile complete native owners and independent case populations':
+                step['run']+=' --include-github-policy'
     for job in jobs.values():
         if 'if' not in job:
             job['if']='${{ github.repository_id == '+repr(str(repository_id))+' && github.repository_owner_id == '+repr(str(owner_id))+' }}'

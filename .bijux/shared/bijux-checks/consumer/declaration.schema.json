@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bijux standards consumer declaration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "source", "capabilities"],
+  "properties": {
+    "schema": {"const": 1},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "revision"],
+      "properties": {
+        "url": {"const": "https://github.com/bijux/bijux-std.git"},
+        "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"enum": ["common", "docs", "python", "rust", "node", "gitlab"]}
+    }
+  }
+}

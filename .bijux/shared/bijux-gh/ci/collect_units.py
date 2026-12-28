@@ -1,5 +1,6 @@
 """Build a pending native family report from explicit current-attempt artifacts and fresh discovery."""
 from __future__ import annotations
+import argparse
 import hashlib
 import json
 import os
@@ -13,7 +14,10 @@ from bijux_ci.reporting.family import native_owners,report
 from native import NativeAPI
 
 
-def main():
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--include-github-policy',action='store_true')
+    arguments=parser.parse_args(argv)
     root=Path.cwd().resolve();source=source_head(root)
     api=NativeAPI(os.environ['GITHUB_REPOSITORY'],os.environ['GH_TOKEN'])
     run_id=int(os.environ['GITHUB_RUN_ID']);attempt=int(os.environ['GITHUB_RUN_ATTEMPT'])
@@ -57,7 +61,7 @@ def main():
     require(all(after['run'].get(key)==before['run'].get(key) for key in keys)
             and {row['id'] for row in after['jobs']['jobs']}=={row['id'] for row in before['jobs']['jobs']},
             'Native family changed during artifact collection and independent discovery')
-    result=report(native_owners(root),after,source=source,discovery=discovery,
+    result=report(native_owners(root,include_github_policy=arguments.include_github_policy),after,source=source,discovery=discovery,
                   repeated_discovery=json.loads(repeated.read_bytes()),partitions=partitions,frontend=frontend)
     result['artifacts']=artifacts;result['observation']=api.observation()
     result['limits']=['Report completion and executed-root proof require a later independent observer.',

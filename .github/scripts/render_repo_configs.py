@@ -250,9 +250,20 @@ def render_required_status_ruleset(repo: dict[str, Any]) -> str:
     return json.dumps(ruleset, indent=2) + "\n"
 
 
-def render_required_status_reference(repo: dict[str, Any]) -> str:
+def render_required_status_reference(repo: dict[str, Any], *, native: dict | None = None) -> str:
     """Render human-readable status check ownership for one repository."""
     reference = REQUIRED_STATUS_REFERENCE.read_text(encoding="utf-8")
+    if repo.get('native_workflows'):
+        native = native if native is not None else WORKFLOW_EXECUTION.native_workflows.prepare(
+            SCRIPT_REPO_ROOT, repo, repo['workflow_execution_policy'])
+        standard = json.loads(native[WORKFLOW_EXECUTION.native_workflows.STANDARD])['name']
+        review = json.loads(native[WORKFLOW_EXECUTION.native_workflows.REVIEW])['name']
+        for context, workflow in {'policy / github': standard, 'std / standard': standard,
+                                  'std / report': standard, 'policy / pr approval': review}.items():
+            pattern = r'(?m)^- `' + re.escape(context) + r'` \(from workflow `[^`]+`\)$'
+            reference, count = re.subn(pattern, f'- `{context}` (from workflow `{workflow}`)', reference)
+            if count != 1:
+                raise ValueError('Native required-context reference must retain its exact baseline ownership')
     checks = additional_required_status_checks(repo)
     if not checks:
         return reference
@@ -423,10 +434,11 @@ def prepare_repo_files(repo_name: str, manifest: dict) -> dict[str, bytes | None
     policy = WORKFLOW_EXECUTION.validate_manifest(manifest, [repo_name])[repo_name]
     repo = find_repo_config(manifest, repo_name)
     wrappers = prepare_workflow_wrappers(repo, policy)
+    native = WORKFLOW_EXECUTION.native_workflows.prepare(SCRIPT_REPO_ROOT, repo, policy)
     prepared = {
         ".github/release.env": render_release_env(repo.get("release_env", [])).encode(),
         ".github/rulesets/main-branch-protection.json": render_required_status_ruleset(repo).encode(),
-        ".github/required-status-checks.md": render_required_status_reference(repo).encode(),
+        ".github/required-status-checks.md": render_required_status_reference(repo, native=native).encode(),
     }
     for key, path, render in [
         ("dependabot", ".github/dependabot.yml", render_dependabot_document),
@@ -452,6 +464,10 @@ def prepare_repo_files(repo_name: str, manifest: dict) -> dict[str, bytes | None
             preserve_scalar_types=WORKFLOW_EXECUTION.requires_event_projection(policy)
             or WORKFLOW_EXECUTION.requires_dependency_projection(policy),
         ).encode()
+    if native:
+        prepared.update(native)
+        prepared[WORKFLOW_EXECUTION.native_workflows.LEGACY_REVIEW] = None
+        prepared[WORKFLOW_EXECUTION.native_workflows.LEGACY_POLICY] = None
     return prepared
 
 

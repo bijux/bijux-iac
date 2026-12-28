@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "version": "1.2.3",
+  "platform": "linux/amd64",
+  "release_url": "https://github.com/oras-project/oras/releases/tag/v1.2.3",
+  "checksums_url": "https://github.com/oras-project/oras/releases/download/v1.2.3/oras_1.2.3_checksums.txt",
+  "url": "https://github.com/oras-project/oras/releases/download/v1.2.3/oras_1.2.3_linux_amd64.tar.gz",
+  "archive_size": 4451946,
+  "archive_sha256": "b4efc97a91f471f323f193ea4b4d63d8ff443ca3aab514151a30751330852827",
+  "executable_size": 11051156,
+  "executable_sha256": "90d7256c6209ffb8e2c6a2d3e14388cb41f9d0583a99116f2649f56df9854f53"
+}
