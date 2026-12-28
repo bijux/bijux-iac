@@ -3,6 +3,7 @@ import copy
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from scripts.governance.transition import controller,requests
 from scripts.governance.transition.custody import IntentStore
 from scripts.governance.transition.journal import RequestStore
@@ -45,6 +46,15 @@ class Broker:
         self.writes.append((provider,method,path,copy.deepcopy(body)))
         parts=path.split('/')
         if provider=='github':
+            if method=='POST':
+                resource={**copy.deepcopy(body),'id':900,'source':self.current['repository'],
+                          'source_type':'Repository','created_at':'server-time','updated_at':'server-time'}
+                self.current['github']['rulesets'].append(resource)
+                self.current['github']['rulesets'].sort(key=lambda row:row['id'])
+                return copy.deepcopy(resource)
+            if method=='DELETE':
+                self.current['github']['rulesets']=[row for row in self.current['github']['rulesets'] if str(row['id'])!=parts[-1]]
+                return
             if '/actions/workflows/' in path:
                 controller.one(self.current['github']['workflows'],int(parts[-2])).update(state='disabled_manually')
                 return
@@ -90,7 +100,8 @@ class AdmittedControllerTests(unittest.TestCase):
         value=payload();self.current['sources']=copy.deepcopy(value['sources'])
         value['before']=copy.deepcopy(self.current)
         value['allowed_operations']=['freeze-admission','restore-admission','freeze-gitlab-writers',
-                                     'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows']
+                                     'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows',
+                                     'install-native-policy','remove-prospective-native-policy']
         self.request=requests.seal(value,now=150)
         self.broker=Broker(self.current);self.ledger=Ledger();self.now=150;self.observations=0
 
@@ -193,4 +204,24 @@ class AdmittedControllerTests(unittest.TestCase):
         self.apply('quarantine-workflows',workflow_id=9,
                    observe_workflows=lambda repository:copy.deepcopy(self.current['github']['workflows']))
         self.assertEqual(self.current['github']['workflows'][0]['state'],'disabled_manually')
+        self.assertFalse(self.current['github']['actions']['enabled'])
+
+    def test_prospective_policy_can_be_removed_before_restoring_legacy_writer(self):
+        from tests.governance.transition.test_native_policy import declared
+        def observe_runtime(identifier):
+            value=self.current['gitlab'][str(identifier)]
+            return {'project':copy.deepcopy(value['project']),
+                'environments':copy.deepcopy(value.get('environments')),
+                'queue':None if 'execution' in value else
+                    {'pipelines':copy.deepcopy(value['pipelines']),'schedules':copy.deepcopy(value['schedules'])}}
+        self.apply('freeze-admission')
+        for identifier in (88949971,88950131):self.apply('freeze-gitlab-writers',project_id=identifier)
+        with patch.object(controller.native_policy,'contract',return_value=declared()):
+            with self.assertRaises(ValueError):self.apply('install-native-policy')
+            self.apply('fence-ci-runtime',project_id=88949971,observe_runtime=observe_runtime)
+            created=self.apply('install-native-policy')['after']
+            self.assertEqual(created['id'],900)
+            self.assertTrue(controller.is_frozen(self.observe()))
+            self.apply('remove-prospective-native-policy')
+        self.assertFalse(any(row['id']==900 for row in self.current['github']['rulesets']))
         self.assertFalse(self.current['github']['actions']['enabled'])

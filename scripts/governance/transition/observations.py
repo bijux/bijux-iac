@@ -120,8 +120,10 @@ class Census:
             if next_page is None:
                 require(total is None or len(collected)==total,
                         'Provider collection omitted members from its declared total')
-                return sorted(collected,key=lambda row:canonical(
-                    identity(row) if callable(identity) else row[identity]))
+                def order(row):
+                    key=identity(row) if callable(identity) else row[identity]
+                    return type(key).__name__,key
+                return sorted(collected,key=order)
             require(len(rows)==100 and page<10,'Provider collection is truncated or exceeds its bound')
         raise ValueError('Provider collection has no terminal page')
 

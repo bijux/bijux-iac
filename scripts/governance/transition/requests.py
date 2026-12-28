@@ -12,6 +12,7 @@ SOURCES={'bijux/bijux-std','bijux/bijux-iac'}
 OPERATIONS={'freeze-admission','restore-admission','freeze-gitlab-writers',
             'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime',
             'quarantine-workflows','enable-read-only-validation','install-native-policy',
+            'remove-prospective-native-policy',
             'retire-legacy-admission','freeze-native-policy','restore-native-policy',
             'verify-recovery','preserve-github-history'}
 RECOVERY={'before_github_merge':'restore-retained-custody',

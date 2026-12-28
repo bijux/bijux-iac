@@ -6,6 +6,7 @@ import time
 from scripts.governance.transition import execution,requests,preflight
 from scripts.governance.transition.github import admission
 from scripts.governance.transition.github import workflows
+from scripts.governance.transition.github import native_policy
 from scripts.governance.transition.gitlab import custody,runtime
 from scripts.governance.transition.journal import RequestStore
 from scripts.inventory.authority_governance import RULESETS
@@ -54,6 +55,22 @@ def expected(request,completed):
         admission.require(descriptor['repository']==request['repository']['name'],
                           'Historical operation belongs to another repository')
         if descriptor['provider']=='github':
+            if descriptor['operation']=='install-native-policy':
+                native_policy.created_image(current['repository'],after,descriptor['expected'])
+                admission.require(not any(row['id']==after['id'] for row in current['github']['rulesets']),
+                                  'New native policy reused a retained ruleset identity')
+                current['github']['rulesets'].append(copy.deepcopy(after))
+                current['github']['rulesets'].sort(key=lambda row:row['id'])
+                changed_rules.add(after['id']);continue
+            if descriptor['operation']=='remove-prospective-native-policy':
+                identifier=descriptor['native']['id']
+                admission.require(one(current['github']['rulesets'],identifier)==descriptor['native']
+                    and after=={'removed_id':identifier,'remaining_fences':[descriptor['frozen']['id'],descriptor['history']['id']]},
+                    'Prospective policy removal differs from retained custody')
+                current['github']['rulesets']=[row for row in current['github']['rulesets'] if row['id']!=identifier]
+                current['github']['effective_rules']=[row for row in current['github']['effective_rules']
+                                                      if row.get('ruleset_id')!=identifier]
+                changed_rules.discard(identifier);continue
             kind='workflows' if descriptor['operation']=='quarantine-workflows' else 'rulesets'
             resource=one(current['github'][kind],descriptor['before']['id'])
             admission.require(admission.equivalent(resource,descriptor['before'])
@@ -107,6 +124,22 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
     repository=request['repository']['name']
     admission.require(repository in requests.FOUNDATIONS,'Foundation route cannot select an isolated fixture')
     selected,history=owned_rules(current)
+    if operation in {'install-native-policy','remove-prospective-native-policy'}:
+        admission.require(project_id is None and workflow_id is None and is_frozen(current)
+            and current['github']['actions'].get('enabled') is False,
+            'Prospective native policy requires the surviving update and execution fences')
+        require_gitlab_fenced(request,current,runtime_closed=True)
+        original,_=owned_rules(request['before'])
+        native=None
+        if operation=='remove-prospective-native-policy':
+            rows=[row for row in current['github']['rulesets'] if row.get('name')==native_policy.NAME]
+            admission.require(len(rows)==1,'Exact prospective native policy required')
+            native=rows[0]
+        planned=native_policy.plan(repository,request['repository']['id'],current['sources'][repository]['github'],
+            original,selected,history,current['github']['rulesets'],remove=native)
+        admission.require(planned['declared']['standard']==request['standard']['revision'],
+                          'Native policy source contract differs from reviewed standard')
+        return planned
     if operation=='quarantine-workflows':
         admission.require(project_id is None and is_frozen(current)
                 and current['github']['actions'].get('enabled') is False,
@@ -143,11 +176,7 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
                             restore=restore)
     admission.require(operation in {'fence-ci-runtime','restore-ci-runtime'},
                       'Operation requires its separately qualified owning factory')
-    for key,value in current['gitlab'].items():
-        declared=custody.PROJECTS[int(key)]
-        branch=one(value['branches'],'main',key='name')
-        custody.branch_image(branch,declared,0)
-        if declared['kind']=='personal':custody.key_image(one(value['deploy_keys'],declared['key']),declared,False)
+    require_gitlab_fenced(request,current)
     if operation=='restore-ci-runtime':
         admission.require(current['github']['actions'].get('enabled') is False,
                           'Runtime recovery requires GitHub execution disabled')
@@ -156,6 +185,19 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
             restored_queue={'pipelines':original['pipelines'],'schedules':original['schedules']})
     return runtime.plan(project_id,project['project'],environments=project.get('environments'),
                         queue={'pipelines':project.get('pipelines'),'schedules':project.get('schedules')})
+
+
+def require_gitlab_fenced(request,current,*,runtime_closed=False):
+    for key,value in current['gitlab'].items():
+        declared=custody.PROJECTS[int(key)]
+        branch=one(value['branches'],'main',key='name')
+        custody.branch_image(branch,declared,0)
+        if declared['kind']=='personal':custody.key_image(one(value['deploy_keys'],declared['key']),declared,False)
+        if runtime_closed:
+            original=request['before']['gitlab'][key]
+            retained=(runtime.retain_environments(int(key),original['project'],original['environments'])
+                      if declared['kind']=='canonical' else None)
+            runtime.closed_custody(int(key),value['project'],retained=retained)
 
 
 def apply(request,operation,*,store,ledger,broker,observe,runner,standard,project_id=None,
@@ -203,6 +245,7 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
         finally:
             broker.write_enabled=False;broker.mutation_guard=None
     result=execution.execute(journal,planned,read=broker.read,write=write,admit=admitted,
-                             observe_runtime=observe_runtime,observe_workflows=observe_workflows)
+        observe_runtime=observe_runtime,observe_workflows=observe_workflows,
+        observe_rulesets=lambda repository:observe()['github']['rulesets'])
     return {'request_sha256':request['sha256'],'operation_sha256':planned['sha256'],
             'operation':operation,'decision':decision,'after':result,'remote_writes':True}

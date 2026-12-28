@@ -101,3 +101,8 @@ class ProviderCensusTests(unittest.TestCase):
     def test_current_empty_census_matches_independent_second_read(self):
         census=Census(Broker([github([]),github([])]))
         self.assertEqual(census.stable(lambda c:c.pages('github','repos/bijux/bijux-iac/rulesets')),[])
+
+    def test_numeric_identity_order_matches_owned_resource_catalogues(self):
+        rows=Census(Broker([github([{'id':100},{'id':2},{'id':30}])])).pages(
+            'github','repos/bijux/bijux-iac/rulesets')
+        self.assertEqual([row['id'] for row in rows],[2,30,100])
