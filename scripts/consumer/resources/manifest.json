@@ -1,0 +1,16 @@
+{
+  "files": {
+    "__init__.py": "be97b74e57ae0fb9a892431a5093080d78d31ac768647cacd030925793f528ff",
+    "consumer/__init__.py": "88e74d23cfc3997537a504f642a8ea867ce0ceedeccc1f8d81009dc9cd9a7568",
+    "consumer/__main__.py": "4532ad44cb3ba519891e6273d8825e7627cf8b0c2dab9a74d7619bb8d0cab1e5",
+    "consumer/comparison.py": "d6971518fae45ef55ad1fbd28686ae7a482c5652643373a02d8860230d130b76",
+    "consumer/contracts.py": "e9b8ea35602da85bae00ef4e0bef3c65eb43fbd939612ddfac5004871bd7023d",
+    "consumer/policy.py": "e9749afb76c4f45a8459561f981edc23b29663bc9ab8fc34c960279d05c9464e",
+    "consumer/resources/profile.schema.json": "533bf6f672b9ba9d9d0c4d5ab205aee72c6ce6d062ff8d11f01a101535c83b9d",
+    "consumer/resources/snapshot.schema.json": "0c91369cebeea1a396c9a07a8f030e46d9631dfe6a65b484cbbbcf5270f24202",
+    "github/__init__.py": "412e0ed79c93abb883fc0c19dffb092c7908f3767bdc3e9ff44e3528a407931a",
+    "github/protection.py": "dcfa4613d4deb6de3e70f01aa12687de834f37e4c29a94e192ac9f13f5d5bb1a"
+  },
+  "schema_version": 1,
+  "version": "0.1.0"
+}

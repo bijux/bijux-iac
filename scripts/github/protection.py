@@ -80,5 +80,3 @@ def ruleset_mismatches(repository: str, expected_checks: list[str], ruleset: dic
         require(type(check.get("integration_id")) is int and check["integration_id"] == policy["status_app_id"],
                 f"check {check['context']!r} must be bound to GitHub Actions app {policy['status_app_id']}")
     return mismatches
-
-

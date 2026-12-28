@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bijux/bijux-iac/schemas/consumer-snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "repository",
+    "profile_sha256",
+    "observed_revision",
+    "observed_at",
+    "complete",
+    "settings",
+    "ruleset"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "type": "integer"
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "full_name",
+        "default_branch"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "full_name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9._-]*$"
+        },
+        "default_branch": {
+          "const": "main"
+        }
+      }
+    },
+    "profile_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "observed_revision": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "observed_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "settings": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "has_issues": {
+              "type": "boolean"
+            },
+            "has_discussions": {
+              "type": "boolean"
+            },
+            "has_projects": {
+              "type": "boolean"
+            },
+            "has_wiki": {
+              "type": "boolean"
+            },
+            "allow_merge_commit": {
+              "type": "boolean"
+            },
+            "allow_squash_merge": {
+              "type": "boolean"
+            },
+            "allow_rebase_merge": {
+              "type": "boolean"
+            },
+            "delete_branch_on_merge": {
+              "type": "boolean"
+            },
+            "allow_auto_merge": {
+              "type": "boolean"
+            },
+            "web_commit_signoff_required": {
+              "type": "boolean"
+            },
+            "visibility": {
+              "enum": [
+                "public",
+                "private",
+                "internal"
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ruleset": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Sanitized ruleset fields and visibility are further checked by the public comparison contract."
+    }
+  }
+}

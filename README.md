@@ -22,6 +22,11 @@ The repository is intentionally narrow. It owns live administration; it does
 not own product code, package release logic, or the shared files synchronized
 into each repository.
 
+The [offline governance consumer](docs/offline-governance.md) validates an
+explicit public profile against sanitized snapshots without credentials,
+network access or provider writes. Its local OCI candidate is separate from
+protected image publication and does not imply a published GHCR version.
+
 ## Why This Repository Exists
 
 Repository settings are part of the production platform. If they are changed
