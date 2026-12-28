@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 from scripts.inventory.repositories import ROOT, unique_keys, validated_inventory
+from scripts.io.source import source_bytes
 from scripts.terraform.render import render_payload
 
 MODULE_INPUTS = frozenset({
@@ -30,7 +31,7 @@ def input_hashes(directory: Path) -> dict[str, str]:
         raise ValueError("Terraform module must contain exactly the allowlisted effective inputs")
     if any(path.is_symlink() or not path.is_file() for path in inputs.values()):
         raise ValueError("Terraform inputs must be regular files without aliases")
-    return {name: hashlib.sha256(inputs[name].read_bytes()).hexdigest() for name in sorted(inputs)}
+    return {name: hashlib.sha256(source_bytes(inputs[name])).hexdigest() for name in sorted(inputs)}
 
 
 def execution_environment(data_directory: Path) -> dict[str, str]:
