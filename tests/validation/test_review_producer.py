@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 import unittest
@@ -89,9 +90,11 @@ class ReviewProducerTests(unittest.TestCase):
         maintained = script.split("<<'BIJUX_REVIEW'\n", 1)[1].split('\nBIJUX_REVIEW', 1)[0]
         compile(namespace, '<actual-namespace>', 'exec')
         compile(maintained, '<unchanged-maintained-review>', 'exec')
-        result = subprocess.run(['python3', '-B', '-c', namespace], capture_output=True,
-                                env={'GITHUB_REPOSITORY': 'unadmitted/namespace'})
+        with patch('os.defpath', str(ROOT / 'artifacts/unavailable-command-search')):
+            result = subprocess.run([sys.executable, '-B', '-c', namespace], capture_output=True,
+                                    env={'GITHUB_REPOSITORY': 'unadmitted/namespace'})
         self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.strip(), b'Actual review namespace differs')
 
 
 class ReviewVerificationEntryTests(unittest.TestCase):
@@ -211,7 +214,7 @@ class ProducerSourceTransportTests(unittest.TestCase):
                                    cwd=folder, capture_output=True, check=True)
                 import os
                 source_root = Path(folder) / ('artifacts/native-producers/' + role + '/origin/source')
-                result = subprocess.run(['python3', '-B', '-c', 'import scripts.validation.github.' + role + '.collector'],
+                result = subprocess.run([sys.executable, '-B', '-c', 'import scripts.validation.github.' + role + '.collector'],
                     cwd=folder, env={**os.environ, 'PYTHONPATH': str(source_root)}, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
