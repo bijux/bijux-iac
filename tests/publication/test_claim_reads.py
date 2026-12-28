@@ -85,6 +85,7 @@ class ClaimReadTests(unittest.TestCase):
         broker.environment = copy.deepcopy(broker.initial_environment)
         config = Path(broker.environment['GH_CONFIG_DIR']); config.mkdir(); (config / 'config.yml').write_text('api_host: other\n')
         with self.assertRaisesRegex(ValueError, 'mutable CLI configuration'): broker.check_origin('github')
+        with self.assertRaisesRegex(ValueError, 'mutable CLI configuration'): broker.check_environment()
 
     def test_fresh_output_and_read_token_never_follow_an_alias_or_reuse_a_directory(self):
         existing = self.base / 'existing'; existing.mkdir()
@@ -93,6 +94,35 @@ class ClaimReadTests(unittest.TestCase):
         with self.assertRaises(ValueError): claim_reads.fresh_directory(alias / 'child')
         for token in ('', 'bad\nvalue', True):
             with self.subTest(token=repr(token)), self.assertRaises(ValueError): self.broker(token=token)
+
+    def test_parser_uses_exact_reviewed_ruby_tree_and_owned_loader_environment(self):
+        ruby_root = self.base / 'ruby'; (ruby_root / 'bin').mkdir(parents=True)
+        executable = ruby_root / 'bin/ruby'; executable.write_bytes(b'controlled portable Ruby fixture'); executable.chmod(0o700)
+        (ruby_root / 'library').write_bytes(b'controlled loader bytes')
+        def tree(path):
+            return hashlib.sha256(b''.join(member.read_bytes() for member in sorted(path.rglob('*')) if member.is_file())).hexdigest()
+        row = {'executable': 'bin/ruby', 'executable_sha256': hashlib.sha256(executable.read_bytes()).hexdigest(),
+               'tree_sha256': tree(ruby_root)}
+        bootstrap = SimpleNamespace(read_lock=lambda: {'tools': {'ruby': row}}, tool_tree_digest=tree,
+            tool_environment=lambda *args: {'PATH': str(ruby_root / 'bin'), 'RUBYOPT': '--disable-gems',
+                                           'RUBYLIB': str(ruby_root), 'LD_LIBRARY_PATH': str(ruby_root)})
+        broker = self.broker(); calls = []
+        def invoke(argv, **keywords):
+            calls.append((argv, keywords))
+            return subprocess.CompletedProcess(argv, 0, b'{"jobs":{}}', b'')
+        processes = SimpleNamespace(broker=broker, invoke=invoke)
+        with patch.object(claim_reads.shutil, 'which', return_value=str(executable)):
+            parser = claim_reads.StructuralParser(bootstrap, processes)
+        self.assertEqual(parser(b'jobs: {}\n'), {'jobs': {}})
+        argv, options = calls[0]
+        self.assertEqual(argv[:4], [str(executable), '-rjson', '-ryaml', '-e'])
+        self.assertEqual(options['input'], b'jobs: {}\n')
+        self.assertEqual(options['maximum'], 10)
+        self.assertNotIn('GH_TOKEN', options['env'])
+        self.assertEqual(options['env']['HOME'], str(broker.home))
+        (ruby_root / 'library').write_bytes(b'changed loader bytes')
+        with self.assertRaisesRegex(ValueError, 'full library distribution'): parser(b'jobs: {}\n')
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == '__main__':

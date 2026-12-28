@@ -33,7 +33,9 @@ class ImageClaimVerificationTests(unittest.TestCase):
             'signer_owner_id': 222414480, 'signer_path': claims.CONTROLLER['workflow'],
             'signer_revision': 'c' * 40, 'context_source_revision': 'c' * 40,
             'signer_job_name': 'publication / control', 'root_sha256': 'd' * 64,
-            'signer_sha256': 'd' * 64}
+            'signer_sha256': 'd' * 64,
+            'tested_source': {'repository': 'bijux/bijux-iac', 'repository_id': 1223469411,
+                             'owner_id': 222414480, 'revision': 'c' * 40}}
         run = {'id': 51, 'run_attempt': 2, 'workflow_id': 41, 'head_sha': 'c' * 40,
             'head_branch': 'main', 'repository': {'id': 1223469411}, 'check_suite_id': 71,
             'path': claims.CONTROLLER['workflow'], 'event': 'workflow_dispatch',
@@ -66,7 +68,8 @@ class ImageClaimVerificationTests(unittest.TestCase):
             'context_source': {'revision': 'c' * 40, 'ref': 'refs/heads/main'},
             'root_source': {'revision': 'c' * 40, 'path': claims.CONTROLLER['workflow']},
             'signer': {'repository': 'bijux/bijux-iac', 'revision': 'c' * 40,
-                'path': claims.CONTROLLER['workflow'], 'job_id': 61}, 'closure': {'status': 'verified'}}
+                'path': claims.CONTROLLER['workflow'], 'job_id': 61}, 'closure': {'status': 'verified'},
+            'tested_source': {**self.policy['tested_source'], 'relationship': 'accepted-executed-root-checkout-contract'}}
 
     def invoke(self, **changes):
         arguments = dict(contract=self.contract, policy=self.policy, native=self.native,
@@ -104,7 +107,7 @@ class ImageClaimVerificationTests(unittest.TestCase):
     def test_controller_policy_cannot_borrow_other_namespace_root_signer_or_source(self):
         for key, value in [('repository', 'bijux/bijux-std'), ('root_path', '.github/workflows/other.yml'),
                 ('role', 'accepted-pull-request'), ('signer_mode', None), ('signer_revision', 'a' * 40),
-                ('signer_job_name', 'policy / github'), ('signer_sha256', 'f' * 64)]:
+                ('signer_job_name', 'policy / github'), ('signer_sha256', 'f' * 64), ('tested_source', {})]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.invoke(policy={**self.policy, key: value})
 

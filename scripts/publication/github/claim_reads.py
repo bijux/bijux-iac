@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import shutil
 from urllib.parse import parse_qsl, urlsplit
 
 from scripts.execution import inputs
@@ -74,15 +75,15 @@ class Broker:
         require(self.write_enabled is False and self.environment == self.initial_environment
                 and not self.home.is_symlink() and self.home.resolve() == self.home,
                 'Claim reader environment or read-only mode changed')
+        config = Path(self.environment['GH_CONFIG_DIR'])
+        require(not config.is_symlink() and (not config.exists() or config.is_dir()
+                and not any(config.iterdir())), 'Claim transport does not admit mutable CLI configuration')
 
     def check_origin(self, provider):
         require(provider == 'github', 'Claim reader cannot select another API provider')
         self.check_environment(); self.check_binary(provider)
         # All configuration lives in the fresh owning home. No ambient profile,
         # host, proxy, token helper or socket setting is inherited.
-        config = Path(self.environment['GH_CONFIG_DIR'])
-        require(not config.is_symlink() and (not config.exists() or config.is_dir()
-                and not any(config.iterdir())), 'Claim transport does not admit mutable CLI configuration')
 
 
 class Reader(proof_transport.Reader):
@@ -148,3 +149,45 @@ def source_closure(reader, parse, *, repository, revision, path):
     # candidate-selected reusable signer or duplicated workflow owner.
     graph = proof_transport.build_closure(source, parse, root, root)
     return graph, source
+
+
+class StructuralParser:
+    """Use the owning verified portable Ruby distribution with isolated loaders."""
+    def __init__(self, bootstrap, processes):
+        self.bootstrap = bootstrap; self.processes = processes
+        self.row = bootstrap.read_lock()['tools']['ruby']
+        executable = shutil.which('ruby')
+        require(executable is not None, 'The source-owned qualified structural parser is unavailable')
+        self.executable = Path(executable).absolute()
+        parts = Path(self.row['executable']).parts
+        self.root = self.executable.parents[len(parts) - 1]
+        require(self.root / self.row['executable'] == self.executable,
+                'Structural parser layout differs from its accepted runtime supply')
+        self.validate()
+        self.environment = bootstrap.tool_environment('ruby', self.root, self.row)
+        self.environment.update(HOME=str(processes.broker.home), TMPDIR=str(processes.broker.home))
+
+    def validate(self):
+        require(self.executable.resolve() == self.executable
+                and runtime.digest(self.executable, runtime.MAX_EXECUTABLE) == self.row['executable_sha256']
+                and self.bootstrap.tool_tree_digest(self.root) == self.row['tree_sha256'],
+                'Structural parser executable or full library distribution differs from accepted source')
+        budget = self.processes.broker.execute
+        require(budget.clock() - budget.started < budget.seconds, 'Shared claim parser deadline exhausted')
+
+    def __call__(self, body):
+        from scripts.io.json import strict_json
+        require(isinstance(body, bytes) and 0 < len(body) <= 1024 * 1024,
+                'Claim workflow/action source exceeds its structural parser bound')
+        self.validate()
+        program = ('abort "Ruby 3.3.12 required" unless RUBY_VERSION == "3.3.12"; '
+            'puts JSON.generate(YAML.safe_load(STDIN.read,permitted_classes: [],aliases: false))')
+        result = self.processes.invoke([str(self.executable), '-rjson', '-ryaml', '-e', program],
+            kind='structural-parser', maximum=10, input=body, env=self.environment,
+            capture_output=True, check=False)
+        require(result.returncode == 0 and isinstance(result.stdout, bytes) and 0 < len(result.stdout) <= 2 * 1024 * 1024,
+                'Qualified claim structural parser is unavailable or exceeded its byte bound')
+        self.validate()
+        value = strict_json(result.stdout, max_bytes=2 * 1024 * 1024)
+        require(isinstance(value, dict), 'Claim workflow/action source must be a structural object')
+        return value

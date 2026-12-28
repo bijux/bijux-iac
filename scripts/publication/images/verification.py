@@ -73,6 +73,11 @@ def verify(image, *, contract, policy, native, paths, expected_source_inputs, ex
         'signer_revision': policy['context_source_revision'], 'signer_job_name': JOBS[-1]}.items())
         and policy.get('signer_sha256') == policy.get('root_sha256'),
         'Claim cannot substitute installed controller source, inline signer or accepted-main policy')
+    tested = {key: contract_claim for key, contract_claim in (
+        ('repository', claims.CONTROLLER['repository']), ('repository_id', claims.CONTROLLER['repository_id']),
+        ('owner_id', claims.CONTROLLER['owner_id']), ('revision', policy['context_source_revision']))}
+    require(policy.get('tested_source') == tested,
+            'Claim verification requires the exact independently installed controller checkout contract')
     controller = native_controller(initial, policy, population=population)
     require(isinstance(paths, dict) and set(paths) == FILES, 'Claim artifact requires exactly three retained members')
     paths = {name: Path(path).absolute() for name, path in paths.items()}
@@ -117,6 +122,8 @@ def verify(image, *, contract, policy, native, paths, expected_source_inputs, ex
             and origin.get('signer', {}).get('revision') == controller['source_revision']
             and origin.get('signer', {}).get('path') == controller['workflow']
             and origin.get('signer', {}).get('job_id') == controller['job_id']
+            and all(origin.get('tested_source', {}).get(key) == body for key, body in tested.items())
+            and origin.get('tested_source', {}).get('relationship') == 'accepted-executed-root-checkout-contract'
             and origin.get('closure', {}).get('status') == 'verified',
             'Maintained origin does not bind this actual successful controller and complete source closure')
     for name, path in paths.items():
@@ -124,6 +131,7 @@ def verify(image, *, contract, policy, native, paths, expected_source_inputs, ex
     claim = claims.validate(value, image=image, contract=contract, expected_controller=controller,
         expected_publisher=expected_publisher, now=now(), purpose=purpose, verify_promotion=verify_promotion)
     return {'status': 'verified', 'request_sha256': claim['request_sha256'], 'purpose': purpose,
+        'claim_sha256': claims.digest(claim),
         'controller_revision': controller['source_revision'], 'publisher_run_id': expected_publisher['run_id'],
         'publisher_attempt': expected_publisher['attempt'], 'claim': claim, 'origin': origin,
         'supporting_source_inputs': 'independently-compared; not a signed subject', 'writer_grants': False}

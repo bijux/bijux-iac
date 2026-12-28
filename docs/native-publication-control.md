@@ -109,6 +109,37 @@ ORAS publishers of the same package, including a different version, require live
 verified completion before another dispatch. Missing or unknown dispatch results
 cannot be cleared by the completion callback or by claim expiry.
 
+The publisher's supported read-only entrypoint is
+`python3 -E -s -B -m scripts.publication.github.claims`. It requires the installed
+`--controller-revision`, exact `--publisher-run` and `--publisher-attempt`, the
+independently verified `--standard-source`, normalized owning `--request-json`,
+fresh `--artifacts`, pinned `--gh`, owning `--trusted-root` and explicit
+`--purpose copy` or `--purpose release-receipt`. Its Python `verify` API accepts
+the corresponding explicit inputs; neither interface accepts a saved verdict as
+authorization. The controller must be current protected normal-merge main and
+retain the exact same accepted Std pin used by the producing source.
+
+The verifier reads the complete request-hash-named artifact population, validates
+its provider ZIP/run/source identity, calls the unchanged maintained signature
+verifier, compares the complete root/action implementation closure and reobserves
+both successful controller owners. It also checks the actual App-dispatched
+publisher source, highest attempt and current `promote` or `release_origin` job.
+Only the known strict downstream receipt job may be unscheduled during copy;
+every prerequisite and candidate-only skipped owner must be physically present.
+Release receipt use requires all seven physical publisher owners, a successful
+promotion job, the provider-bound one-file promotion artifact and fresh complete
+registry graph readback through the approved read-only ORAS capability.
+
+`claim_sha256` is SHA256 of sorted compact claim JSON without a newline. The
+maintained origin separately retains the SHA256 of signed `claim.json`, which
+has a final newline. A verified result binds purpose, request, controller source
+and exact target invocation and explicitly grants no writer rights. Its API,
+signature, parser, registry qualifier and supply reads share a 300-second
+deadline; missing data, expired copy admission or cross-repository artifact
+access refusal remains unavailable. The actual producing token's controller
+artifact access must be qualified before activation; public repository metadata
+or an owner's CLI access does not prove that capability.
+
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
 selected `--operation dispatch`. Without the argument it reads
