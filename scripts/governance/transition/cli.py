@@ -1,6 +1,7 @@
 """Prepare private read-only transition packets; execution needs external custody."""
 from __future__ import annotations
 import argparse
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -82,6 +83,8 @@ def main(argv=None):
                         choices=sorted(requests.OPERATIONS-requests.OUTCOME_OPERATIONS-requests.POLICY_OPERATIONS))
     parser.add_argument('--lifetime',type=int,default=3600)
     parser.add_argument('--operator-root',type=Path)
+    parser.add_argument('--production-parser',action='store_true',
+                        help='use the separately user-admitted production policy parser for source inspection')
     parser.add_argument('--retained-request',help='original observed request digest; historical facts only')
     args=parser.parse_args(argv)
     try:
@@ -95,9 +98,21 @@ def main(argv=None):
         broker=Broker(ordinary_json(args.broker_pins),write_enabled=False,execute=budget)
         census=operator_census(broker)
         staging=set(args.operation)&{'restrict-validation-permissions','enable-validation-workflow','enable-read-only-validation','install-validation-event-policy','remove-validation-event-policy'}
-        observed=preflight.observe(census,args.repository,validation_source=bool(staging),
-            execution_disable_only=not staging and 'disable-validation-execution' in args.operation,
-            operator_root=args.operator_root,retained_request=args.retained_request)
+        with ExitStack() as context:
+            source_parser=None
+            if args.production_parser:
+                require(bool(staging) and args.operator_root is not None,
+                        'Explicit production source parser requires staging and private operator custody')
+                from scripts.governance.transition.decisions import DecisionLedger
+                from scripts.governance.transition.qualification import session
+                ledger=context.enter_context(DecisionLedger(args.operator_root/'decisions'))
+                source_parser=session.source_parser(args.operator_root,args.repository,ledger=ledger,broker=broker,clock=time.time)
+            observed=preflight.observe(census,args.repository,validation_source=bool(staging),
+                execution_disable_only=not staging and 'disable-validation-execution' in args.operation,
+                operator_root=args.operator_root if args.retained_request is not None else None,
+                retained_request=args.retained_request,source_parser=source_parser)
+            require(args.production_parser or (args.operator_root is None)==(args.retained_request is None),
+                    'Historical custody requires its explicit root and original request digest')
         try:
             packet=prepare(observed,selected_runner=selected_runner,standard=standard,
                            scope=args.scope,operations=args.operation,now=int(time.time()),lifetime=args.lifetime)

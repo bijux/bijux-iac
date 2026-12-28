@@ -135,13 +135,19 @@ def capture(census, repository):
 
 
 def observe(census,repository,*,validation_source=False,execution_disable_only=False,
-            operator_root=None,retained_request=None):
+            operator_root=None,retained_request=None,source_parser=None):
+    require(source_parser is None or validation_source,'Explicit production parser requires source inspection')
     if validation_source:
         value=capture(census,repository)
         from scripts.governance.transition.github.validation_source import observe as source
-        inspected=source(repository,value['sources'][repository]['github'])
+        if source_parser is None:inspected=source(repository,value['sources'][repository]['github'])
+        else:
+            source_parser.bind(value)
+            inspected=source(repository,value['sources'][repository]['github'],parser=source_parser)
+            inspected['parser_policy_sha256']=source_parser.sha256
         require(capture(census,repository)==value,
             'Source or governed custody changed during workflow inspection')
+        if source_parser is not None:source_parser.bind(value)
         value['validation_source']=inspected
     else:value=census.stable(lambda reader:capture(reader,repository))
     if not validation_source and execution_disable_only:

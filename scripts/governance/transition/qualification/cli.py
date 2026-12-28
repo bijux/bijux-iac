@@ -49,7 +49,8 @@ def main(argv=None):
                 capability=session.collect(args.operator_root,args.repository,ledger=ledger,broker=broker,
                     runs=cli.ordinary_json(args.runs),trusted_root=args.trusted_root,clock=time.time)
                 observed=preflight.observe(census,args.repository,validation_source=True,
-                    operator_root=args.operator_root,retained_request=args.retained_request)
+                    operator_root=args.operator_root,retained_request=args.retained_request,
+                    source_parser=capability.source_parser())
                 observed['native_qualification']=capability.bind_fresh(observed)
                 packet=cli.prepare(observed,selected_runner=cli.runner(),standard=session.standard(),
                     scope='foundation-transition',operations=['retire-legacy-admission'],

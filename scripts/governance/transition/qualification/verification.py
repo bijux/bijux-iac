@@ -82,6 +82,9 @@ class Capability:
     def bind_fresh(self,observed):
         self._owner.admitted.current(observed=observed)
         return self.summary()
+    def source_parser(self):
+        from scripts.governance.transition.qualification.session import SourceParser
+        return SourceParser(self._owner.admitted,self._owner.parse)
     def fresh(self):
         self._owner.fresh()
         return self.summary()

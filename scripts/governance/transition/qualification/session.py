@@ -45,12 +45,39 @@ def standard():
     return {'repository':'bijux/bijux-std','revision':selected}
 
 
-def collect(operator_root,repository,*,ledger,broker,runs,trusted_root,clock):
+def admission(operator_root,repository,*,ledger,broker,clock):
     require(broker.write_enabled is False,'Production proof session must begin without settings write authority')
-    # The settings broker enables one guarded mutation before its final callback.
-    # Proof transport never receives that authority, even during the callback;
-    # both instances still share the identical finite invocation budget.
     readonly=Broker(broker.pins,write_enabled=False,execute=broker.execute,environment=broker.environment)
     admitted=Admitted(operator_root,repository,ledger=ledger,runner=cli.runner,standard=standard,
         sources=lambda:sources(readonly),operator=lambda:actors(readonly),clock=clock)
+    return admitted,readonly
+
+
+class SourceParser:
+    """Use only the parser bytes authenticated by separate private policy consent."""
+    def __init__(self,admitted,parser):
+        from scripts.governance.transition.qualification.parser import Parser
+        require(isinstance(admitted,Admitted) and isinstance(parser,Parser),
+                'Independently admitted structural parser required')
+        current=admitted.recheck()
+        require(parser.value==current['policy']['parser'],'Structural parser bytes differ from admitted policy')
+        self.admitted,self.parser=admitted,parser;self.sha256=current['policy_sha256']
+    def bind(self,observed):
+        require(self.admitted.current(observed=observed)['policy_sha256']==self.sha256,
+                'Structural parser consent or fresh source/operator changed')
+    def __call__(self,body):
+        self.admitted.recheck();value=self.parser(body);self.admitted.recheck();return value
+
+
+def source_parser(operator_root,repository,*,ledger,broker,clock):
+    from scripts.governance.transition.qualification.parser import Parser
+    from scripts.governance.transition.qualification.process import Processes
+    admitted,readonly=admission(operator_root,repository,ledger=ledger,broker=broker,clock=clock)
+    return SourceParser(admitted,Parser(admitted.recheck()['policy']['parser'],execute=Processes(readonly).parser))
+
+
+def collect(operator_root,repository,*,ledger,broker,runs,trusted_root,clock):
+    # The settings broker arms one guarded mutation. Its proof instance never
+    # receives that authority; both retain the same actual finite executor.
+    admitted,readonly=admission(operator_root,repository,ledger=ledger,broker=broker,clock=clock)
     return Proofs(admitted,broker=readonly,trusted_root=trusted_root,runs=runs).observe()

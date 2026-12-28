@@ -51,16 +51,24 @@ def main(argv=None):
         old=controller.original_request(args.operator_root,old_sha,repository)
         budget=InvocationBudget()
         broker=Broker(cli.ordinary_json(args.broker_pins),execute=budget,write_enabled=False)
-        observe,_,_=operator.observers(broker,old,args.operator_root)
-        if args.action=='prepare':
-            request,inspection=controller.prepare(args.operator_root,old_sha,repository,
-                observe=observe,runner=cli.runner,standard=standard,lifetime=args.lifetime)
-            value={'request':request,'inspection':inspection,'transport':budget.observation(),
-                   'application_ready':False,'external_decision_required':True}
-        else:
-            value=controller.adopt(request,args.operator_root,broker=broker,observe=observe,
-                                   runner=cli.runner,standard=standard)
-            value['transport']=budget.observation()
+        from contextlib import ExitStack
+        with ExitStack() as context:
+            source_parser=None
+            if old['before'].get('validation_source',{}).get('parser_policy_sha256') is not None:
+                from scripts.governance.transition.decisions import DecisionLedger
+                from scripts.governance.transition.qualification import session
+                ledger=context.enter_context(DecisionLedger(args.operator_root/'decisions'))
+                source_parser=session.source_parser(args.operator_root,repository,ledger=ledger,broker=broker,clock=time.time)
+            observe,_,_=operator.observers(broker,old,args.operator_root,source_parser=source_parser)
+            if args.action=='prepare':
+                request,inspection=controller.prepare(args.operator_root,old_sha,repository,
+                    observe=observe,runner=cli.runner,standard=standard,lifetime=args.lifetime)
+                value={'request':request,'inspection':inspection,'transport':budget.observation(),
+                       'application_ready':False,'external_decision_required':True}
+            else:
+                value=controller.adopt(request,args.operator_root,broker=broker,observe=observe,
+                                       runner=cli.runner,standard=standard)
+                value['transport']=budget.observation()
         cli.retain_output(args.output,value)
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         value={'status':'unavailable','error_type':type(error).__name__,'remote_writes':False,

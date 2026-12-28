@@ -353,3 +353,17 @@ passed maintained verification's complete final reobservation. Final admission
 reads physical manual and PR jobs again. Its independently repeated workflow
 catalogues also reject a newly queued manual execution or changed highest
 attempt; a successful earlier manual proof cannot hide either.
+
+On an operator host without the legacy Ruby 3.3.12 parser, source inspection uses
+that same separately admitted Python parser. First retain and genuinely admit the
+production policy envelope. Then pass `--production-parser --operator-root
+/absolute/private/operator` when preparing staging requests through
+`transition.cli`. This is explicit selection; it has no ambient parser fallback
+and cannot install or approve its own runtime. The prepared source inspection
+binds `parser_policy_sha256`. Apply reopens the matching private admission and
+uses those exact executable/distribution/package bytes. The dedicated activation
+prepare/apply commands select it from the already verified production capability.
+Supported outcome reconciliation also reopens that exact parser when the original
+request carried it. Missing, changed or expired parser consent refuses; no
+creation is replayed to work around that refusal. Post-native-commit freeze and
+execution-disable requests do not need an obsolete production parser policy.

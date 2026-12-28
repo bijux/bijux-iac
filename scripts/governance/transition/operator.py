@@ -29,15 +29,22 @@ SUPPORTED |= isolated_protocol.OPERATIONS
 SUPPORTED |= requests.OUTCOME_OPERATIONS|requests.POLICY_OPERATIONS
 
 
-def observers(broker,request,operator_root):
+def observers(broker,request,operator_root,*,source_parser=None):
     repository=request['repository']['name'];prefix='repos/'+repository;source_cache=None
     source_requested='validation_source' in request['before']
+    parser_sha=request['before'].get('validation_source',{}).get('parser_policy_sha256')
+    require((parser_sha is None)==(source_parser is None)
+        and (source_parser is None or source_parser.sha256==parser_sha),
+        'Source inspection requires its exact independently admitted parser')
     disable_only=request['before'].get('validation_source',{}).get('status')=='not-required-for-execution-disable'
     def inspected(current):
         nonlocal source_cache
         if disable_only:return {'status':'not-required-for-execution-disable'}
         if source_cache is None:
-            source_cache=validation_source.observe(repository,current)
+            if source_parser is None:source_cache=validation_source.observe(repository,current)
+            else:
+                source_cache=validation_source.observe(repository,current,parser=source_parser)
+                source_cache['parser_policy_sha256']=source_parser.sha256
         require(source_cache['revision']==current,'Accepted validation source advanced during the operation')
         return copy.deepcopy(source_cache)
     def current():
@@ -45,6 +52,7 @@ def observers(broker,request,operator_root):
         # reviewed before-image. Immutable workflow bytes may be reused only
         # while the freshly observed main revision remains identical.
         value=preflight.capture(operator_census(broker),repository)
+        if source_parser is not None:source_parser.bind(value)
         if source_requested:value['validation_source']=inspected(value['sources'][repository]['github'])
         if repository not in requests.FOUNDATIONS:
             from scripts.governance.transition.isolated.observation import capture as isolated
@@ -56,6 +64,7 @@ def observers(broker,request,operator_root):
                 from scripts.governance.transition.rehearsal import retained
             value['retained_custody']=retained(operator_root,historical['source_request_sha256'],
                                               repository,operator=value['operator'])
+        if source_parser is not None:source_parser.bind(value)
         return value
     def rulesets(selected):
         require(selected==repository,'Ruleset observer cannot change repository')
@@ -75,9 +84,9 @@ def observers(broker,request,operator_root):
     return current,rulesets,staging
 
 
-def execution_observers(broker,request,operator_root):
+def execution_observers(broker,request,operator_root,*,source_parser=None):
     """Keep complete admission reads separate from repeated owned-resource reads."""
-    current,rulesets,staging=observers(broker,request,operator_root)
+    current,rulesets,staging=observers(broker,request,operator_root,source_parser=source_parser)
     repository=request['repository']['name']
     def isolated(selected):
         require(selected==repository and selected not in requests.FOUNDATIONS,
@@ -126,23 +135,28 @@ def main(argv=None):
                 'Operator custody must be ordinary and outside candidate checkout')
         budget=InvocationBudget()
         broker=Broker(cli.ordinary_json(args.broker_pins),write_enabled=False,execute=budget)
-        observed=execution_observers(broker,request,args.operator_root)
         def standard():
             path=ROOT/'.github/standards/bijux-std.sha'
             require(path.resolve()==path and path.is_file(),'Ordinary accepted standard pin required')
             return {'repository':'bijux/bijux-std','revision':path.read_text().strip()}
         with IntentStore(root),IntentStore(root/'intents') as store,DecisionLedger(root/'decisions') as ledger:
-            qualification=None
+            qualification=None;source_parser=None
             if args.operation=='retire-legacy-admission':
                 require(args.production_runs is not None and args.trusted_root is not None,
                     'Actual production PR and existing-main families must be reverified before activation')
                 from scripts.governance.transition.qualification import session
                 qualification=session.collect(root,request['repository']['name'],ledger=ledger,broker=broker,
                     runs=cli.ordinary_json(args.production_runs),trusted_root=args.trusted_root,clock=time.time)
+                source_parser=qualification.source_parser()
+            elif request['before'].get('validation_source',{}).get('parser_policy_sha256') is not None:
+                from scripts.governance.transition.qualification import session
+                source_parser=session.source_parser(root,request['repository']['name'],ledger=ledger,broker=broker,clock=time.time)
+            observed=execution_observers(broker,request,args.operator_root,source_parser=source_parser)
+            if qualification is not None:
                 original=observed['observe']
                 def with_proof():return {**original(),'native_qualification':qualification.summary()}
                 observed['observe']=with_proof
-            else:
+            if args.operation!='retire-legacy-admission':
                 require(args.production_runs is None and args.trusted_root is None,
                     'Recovery and other operations cannot borrow or require an old proof policy')
             result=controller.apply(request,args.operation,store=store,ledger=ledger,broker=broker,
