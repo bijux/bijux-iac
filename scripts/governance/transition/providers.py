@@ -73,7 +73,8 @@ def endpoint(provider, method, path):
                     or (key in {'includes_parents', 'include_retried'} and value in {'true', 'false'})
                     or (key == 'state' and value in {'open', 'closed', 'all'})
                     or (key == 'status' and value in {'created', 'waiting_for_resource', 'preparing',
-                        'pending', 'running', 'success', 'failed', 'canceled', 'skipped', 'manual', 'scheduled'})
+                        'pending', 'running', 'success', 'failed', 'canceled', 'skipped', 'manual', 'scheduled',
+                        'queued', 'in_progress', 'waiting', 'requested'})
                     or (key == 'source' and value in {'push', 'web', 'api', 'schedule',
                         'merge_request_event', 'parent_pipeline'})
                     or (key == 'ref' and value == 'main'))
@@ -87,7 +88,8 @@ def endpoint(provider, method, path):
         suffix = match[2] or ''
         read = (suffix in {'', 'actions/permissions', 'actions/permissions/workflow',
                            'actions/workflows', 'actions/runs', 'rulesets', 'rules/branches/main',
-                           'branches/main/protection', 'git/ref/heads/main', 'pulls'}
+                           'branches/main/protection', 'git/ref/heads/main', 'pulls',
+                           'collaborators', 'keys', 'installation'}
                 or re.fullmatch(r'rulesets/[1-9][0-9]*', suffix)
                 or re.fullmatch(r'actions/workflows/[1-9][0-9]*(?:/runs)?', suffix)
                 or re.fullmatch(r'actions/runs/[1-9][0-9]*(?:/jobs)?', suffix)

@@ -101,7 +101,7 @@ class Census:
                 require(total in (None,supplied),'Provider collection total changed')
                 total=supplied
             for row in rows:
-                key=row.get(identity)
+                key=identity(row) if callable(identity) else row.get(identity)
                 require((type(key) is int and key>0) or (isinstance(key,str) and key),
                         'Stable provider member identity is unavailable')
                 require((type(key).__name__,key) not in seen,'Provider collection repeated a member')
@@ -109,7 +109,8 @@ class Census:
             if next_page is None:
                 require(total is None or len(collected)==total,
                         'Provider collection omitted members from its declared total')
-                return sorted(collected,key=lambda row:canonical(row[identity]))
+                return sorted(collected,key=lambda row:canonical(
+                    identity(row) if callable(identity) else row[identity]))
             require(len(rows)==100 and page<10,'Provider collection is truncated or exceeds its bound')
         raise ValueError('Provider collection has no terminal page')
 
