@@ -22,6 +22,7 @@ class TerraformRenderTests(unittest.TestCase):
         self.output = Path(directory.name) / "terraform.auto.tfvars.json"
         self.output.write_bytes(b'{"drift": true}\n')
         self.expected = json.dumps(render.render_payload(), indent=2) + "\n"
+        self.output.with_name('main.tf.json').write_text(json.dumps(render.module_configuration(), indent=2) + "\n")
 
     def invoke(self, *arguments):
         with patch.object(render, "TFVARS_PATH", self.output), \

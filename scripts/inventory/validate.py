@@ -194,11 +194,11 @@ def validate_inventory(inventory: object) -> None:
         if len(required_status_checks) != len(set(required_status_checks)):
             fail(f"{name}: required status checks must be unique")
         if branch["engine"] == "ruleset" and branch["enabled"]:
-            if branch["required_approving_review_count"] != 0:
-                fail(
-                    f"{name}: ruleset-managed repositories must use "
-                    "required_approving_review_count=0"
-                )
+            from scripts.github.protection import configuration
+            try:
+                configuration(branch["required_approving_review_count"])
+            except ValueError as error:
+                fail(f"{name}: {error}")
             missing_checks = BASELINE_REQUIRED_STATUS_CHECKS - set(required_status_checks)
             if missing_checks:
                 fail(f"{name}: missing baseline status checks: {sorted(missing_checks)}")

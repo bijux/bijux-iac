@@ -21,8 +21,7 @@ variable "ruleset_repositories" {
 
 variable "ruleset_required_approving_review_count" {
   description = "Number of approving reviews required before merge for ruleset-managed repositories"
-  type        = number
-  default     = 0
+  type        = map(number)
 }
 
 variable "ruleset_required_status_checks" {

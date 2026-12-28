@@ -28,6 +28,12 @@ drift. Review arguments cannot enable an unsupported settings writer.
 
 ## Ruleset plan and review
 
+`scripts/github/protection.py` owns the shared protection envelope for API audit,
+API planning and generated Terraform JSON. Required check integrations, merge
+parameters and status-check defaults have one source. Repository-specific review
+counts and contexts come from the validated inventory. Render and workspace
+admission reject a changed generated module or additional unowned `main.tf`.
+
 The API transport retains each complete ruleset response as a before-image.
 It copies every rule and parameter into the request, including
 `require_extra_approval_for_unattributed_changes`, `required_reviewers`, and

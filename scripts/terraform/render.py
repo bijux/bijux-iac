@@ -7,6 +7,8 @@ from pathlib import Path
 
 from scripts.inventory.roles import github_development_inventory
 from scripts.inventory.repositories import ROOT, validated_inventory
+from scripts.terraform.protection import module_configuration
+from scripts.github.protection import configuration
 
 
 TFVARS_PATH = ROOT / "infra/github/repository-rulesets/terraform.auto.tfvars.json"
@@ -17,7 +19,9 @@ def render_payload(inventory: dict | None = None, *, transition=None) -> dict:
     repositories = {repository["name"]: repository for repository in inventory["repositories"]}
     return {
         "ruleset_repositories": sorted(repositories),
-        "ruleset_required_approving_review_count": 0,
+        "ruleset_required_approving_review_count": {
+            name: configuration(repositories[name]["governance"]["branch_protection"]["required_approving_review_count"])["pull_request"]["required_approving_review_count"]
+            for name in sorted(repositories)},
         "ruleset_required_status_checks": {
             name: repositories[name]["governance"]["branch_protection"]["required_status_checks"]
             for name in sorted(repositories)
@@ -46,12 +50,22 @@ def main() -> None:
     payload = render_payload(transition=transition)
     rendered = json.dumps(payload, indent=2, sort_keys=False) + "\n"
 
+    module = TFVARS_PATH.with_name('main.tf.json')
+    unowned_hcl = TFVARS_PATH.with_name('main.tf')
+    if unowned_hcl.exists() or unowned_hcl.is_symlink():
+        raise ValueError('Unowned main.tf cannot accompany the generated protection module')
+    if module.is_symlink() or module.exists() and not module.is_file():
+        raise ValueError('Generated Terraform protection module must be an ordinary file')
+    module_bytes = json.dumps(module_configuration(), indent=2) + "\n"
     if args.write:
+        module.write_text(module_bytes, encoding="utf-8")
         TFVARS_PATH.write_text(rendered, encoding="utf-8")
         print(f"wrote {TFVARS_PATH}")
         return
 
     if args.check:
+        if module.is_symlink() or not module.is_file() or module.read_text() != module_bytes:
+            raise ValueError('generated Terraform protection policy drift: render reviewed inputs')
         current = TFVARS_PATH.read_text(encoding="utf-8")
         if current != rendered:
             raise SystemExit(

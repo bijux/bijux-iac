@@ -55,7 +55,7 @@ class TerraformWorkspaceTests(unittest.TestCase):
                     run_terraform(workspace, "plan")
                 run.assert_not_called()
         workspace = prepare_workspace(self.inventory, self.root)
-        (workspace.directory / "main.tf").write_text("changed")
+        (workspace.directory / "main.tf.json").write_text("changed")
         with self.assertRaisesRegex(ValueError, "differ"):
             workspace_from_record(workspace.record(self.root), self.root)
 
@@ -97,10 +97,10 @@ class TerraformWorkspaceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare_workspace(self.inventory, self.root)
         extra.unlink()
-        original = self.source / "main.tf"
+        original = self.source / "main.tf.json"
         saved = original.read_bytes()
         original.unlink()
-        original.symlink_to(ROOT / "infra/github/repository-rulesets/main.tf")
+        original.symlink_to(ROOT / "infra/github/repository-rulesets/main.tf.json")
         with self.assertRaises(ValueError):
             prepare_workspace(self.inventory, self.root)
         original.unlink()

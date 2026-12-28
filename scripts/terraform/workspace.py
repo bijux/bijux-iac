@@ -15,7 +15,7 @@ from scripts.inventory.repositories import ROOT, unique_keys, validated_inventor
 from scripts.terraform.render import render_payload
 
 MODULE_INPUTS = frozenset({
-    "main.tf", "providers.tf", "variables.tf", "versions.tf", "outputs.tf",
+    "main.tf.json", "providers.tf", "variables.tf", "versions.tf", "outputs.tf",
     ".terraform.lock.hcl", "terraform.auto.tfvars.json",
 })
 
@@ -108,6 +108,9 @@ def prepare_workspace(inventory: dict, repository_root: Path = ROOT, *, transiti
     root = repository_root.resolve()
     source = root / "infra/github/repository-rulesets"
     source_hashes = input_hashes(source)
+    from scripts.terraform.protection import module_configuration
+    if (source / 'main.tf.json').read_text() != json.dumps(module_configuration(), indent=2) + '\n':
+        raise ValueError('Terraform protection module differs from its owned policy')
     variables = json.loads((source / "terraform.auto.tfvars.json").read_text(), object_pairs_hook=unique_keys)
     if variables != render_payload(inventory):
         raise ValueError("Terraform variables differ from the accepted repository inventory")
