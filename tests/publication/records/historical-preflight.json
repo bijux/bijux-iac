@@ -1,0 +1,17 @@
+{
+  "intent": {
+    "candidate_run": "",
+    "destination": {
+      "commit": "8bc852f739cb3656dd04bf9371b8a52c8a3a6a01",
+      "path": "/standards/",
+      "repository": "bijux.github.io"
+    },
+    "operation": "preflight",
+    "release_tag": "",
+    "source_commit": "718205998095d71b8339e54fd7d0eb70e2cbd2dd",
+    "source_repository": "bijux-std",
+    "workflow": "deploy-docs"
+  },
+  "schema_version": 1,
+  "sha256": "d1a5623cd17b0ff13c107d22b7d4758124024882a291f40a19f0dec69a7de43a"
+}
