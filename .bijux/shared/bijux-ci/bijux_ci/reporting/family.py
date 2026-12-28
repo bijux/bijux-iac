@@ -52,6 +52,9 @@ def population(expected,native,*,active_report=None):
             and all(isinstance(row,dict) and type(row.get('id')) is int and row['id']>0 for row in checks['check_runs'])
             and len({row['id'] for row in checks['check_runs']})==len(checks['check_runs']),
             'Complete independent filter-all check population is unavailable')
+    require(all(isinstance(row.get('url'),str) and row['url'] for row in checks['check_runs'])
+            and len({row['url'] for row in checks['check_runs']})==len(checks['check_runs']),
+            'Conflicting or missing physical check URLs in the independent population')
     by_url={row.get('url'):row for row in checks['check_runs']};seen_checks=set();observed=[]
     prefix='https://api.github.com/repos/'+repository['full_name']+'/check-runs/'
     started=stamp(frame.get('run_started_at'))
