@@ -185,6 +185,16 @@ reported as successful, empty, or part of the complete current image history.
 The current archived-writer and authenticated registry boundary governs that
 legacy limitation. An uncertain current image operation is never waived by it.
 
+Candidate payload ZIPs use a separate read-only binary evidence transport capped
+at 20 HTTP requests and 512 MiB of compressed plus expanded bytes. This allows
+the actual two-platform context payload without increasing the maintained
+source-proof reader's 32 MiB ZIP or 64 MiB family limits. The binary reader uses
+the maintained fixed GitHub/artifact-storage origins, exact owning repository,
+provider artifact digest and closed member population. It shares the controller's
+remaining 300-second deadline and aggregate 512-request ceiling. It neither
+downloads an executable OCI layout nor executes candidate content; the publisher
+must independently verify that layout before its exact-digest copy.
+
 A first registry namespace may remain unavailable before any image exists. That
 result grants no version-tag permission or empty-catalogue claim. After accepted
 source admission and durable publisher custody, the source publisher can upload
