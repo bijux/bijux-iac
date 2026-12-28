@@ -3,6 +3,7 @@ import hashlib
 import io
 from pathlib import Path
 import py_compile
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -32,6 +33,10 @@ class ExecutionInputTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('value = 1\n' if name.endswith('.py') else 'controlled input\n')
 
+    def compile_cache(self):
+        cache = self.root / 'scripts/__pycache__' / ('owned.' + sys.implementation.cache_tag + '.pyc')
+        return Path(py_compile.compile(str(self.root / 'scripts/owned.py'), cfile=str(cache), doraise=True))
+
     def test_make_standards_and_module_mutations_each_change_identity(self):
         for name in ['makes/bijux-std.mk', '.github/standards/repo-config.manifest.json',
                      '.github/bijux-std-shared.sha256', '.bijux/shared/shared-dir-sha256.txt',
@@ -49,7 +54,7 @@ class ExecutionInputTests(unittest.TestCase):
 
     def test_real_python_cache_and_unrelated_docs_keep_identity(self):
         before = inputs.local(self.root)
-        cache = Path(py_compile.compile(str(self.root / 'scripts/owned.py'), doraise=True))
+        cache = self.compile_cache()
         self.assertTrue(cache.is_file())
         (self.root / 'docs/unrelated.md').write_text('unrelated documentation changed\n')
         (self.root / 'infra/github/repository-rulesets/.terraform').mkdir()
@@ -70,7 +75,7 @@ class ExecutionInputTests(unittest.TestCase):
         self.assertTrue(inputs.selected('scripts/sourceless.pyc'))
 
     def test_local_and_immutable_archive_have_identical_source_membership(self):
-        cache = Path(py_compile.compile(str(self.root / 'scripts/owned.py'), doraise=True))
+        cache = self.compile_cache()
         expected = {}
         archive = io.BytesIO()
         with tarfile.open(fileobj=archive, mode='w:gz') as stream:
