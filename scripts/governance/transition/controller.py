@@ -248,6 +248,7 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
     decision=ledger.verify(request,operator=current['operator'],now=int(clock()))
     journal.retain_admission(decision)
     planned=proposal(request,current,operation,project_id=project_id,workflow_id=workflow_id)
+    last_observed={}
 
     def admitted(value):
         admission.require(value==planned,'Operation changed during admission')
@@ -257,6 +258,7 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
         requests.require_current(request,runner=runner(),sources=fresh['sources'],standard=standard(),now=int(clock()))
         admission.require(ledger.verify(request,operator=fresh['operator'],now=int(clock()))==decision,
                           'External user decision changed')
+        last_observed['current']=copy.deepcopy(fresh)
         return True
 
     def write(provider,method,path,body):
@@ -267,11 +269,13 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
         def final_decision():
             # The broker calls this after its authenticated identity, target
             # and configuration reads, so their latency cannot outlive consent.
+            admitted(planned)
+            fresh=last_observed['current']
             selected_runner=runner();selected_standard=standard()
             latest=int(clock())
-            requests.require_current(request,runner=selected_runner,sources=retained['sources'],
+            requests.require_current(request,runner=selected_runner,sources=fresh['sources'],
                                      standard=selected_standard,now=latest)
-            admission.require(ledger.verify(request,operator=current['operator'],now=latest)==decision,
+            admission.require(ledger.verify(request,operator=fresh['operator'],now=latest)==decision,
                               'Final external user decision changed or expired')
             return True
         broker.mutation_guard=final_decision

@@ -25,7 +25,7 @@ def effective(rows):
 class Broker:
     write_enabled=False
     def __init__(self,current):
-        self.current=current;self.writes=[]
+        self.current=current;self.writes=[];self.before_guard=None
         self.pins={provider:{**value,'path':'/fixture/'+provider}
                    for provider,value in current['operator_transport'].items()}
     def read(self,provider,path):
@@ -44,6 +44,8 @@ class Broker:
         return copy.deepcopy(controller.one(project['deploy_keys'],int(parts[-1])))
     def write(self,provider,method,path,body):
         assert self.write_enabled is True
+        if self.before_guard is not None:self.before_guard()
+        if self.mutation_guard is not None:assert self.mutation_guard() is True
         self.writes.append((provider,method,path,copy.deepcopy(body)))
         parts=path.split('/')
         if provider=='github':
@@ -184,6 +186,22 @@ class AdmittedControllerTests(unittest.TestCase):
         self.broker.pins['github']['sha256']='f'*64
         with self.assertRaises(ValueError):self.apply('freeze-admission')
         self.assertEqual(self.broker.writes,[])
+
+    def assert_late_drift(self,field):
+        def changed():
+            if field=='source':self.current['sources']['bijux/bijux-iac']['github']='f'*40
+            else:self.current['github']['collaborators']=[{'id':7,'role_name':'admin'}]
+        self.broker.before_guard=changed
+        with self.assertRaises(ValueError):self.apply('freeze-admission')
+        self.assertEqual(self.broker.writes,[])
+        self.assertFalse(self.broker.write_enabled)
+        self.assertEqual(len(list(Path(self.directory.name).glob('*.unresolved.json'))),1)
+
+    def test_source_drift_during_broker_latency_refuses_before_mutation(self):
+        self.assert_late_drift('source')
+
+    def test_role_drift_during_broker_latency_refuses_before_mutation(self):
+        self.assert_late_drift('role')
 
     def test_complete_recovery_retains_environment_rows_and_all_writer_custody(self):
         original=copy.deepcopy(self.current['gitlab'])
