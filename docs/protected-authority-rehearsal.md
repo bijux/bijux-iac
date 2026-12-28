@@ -102,6 +102,52 @@ retained by exact request/operation identity. An interrupted or uncertain write
 leaves a persistent hold. Missing receipts or claims, changed source, expired
 decisions and unknown disposition forbid replay. Never remove a hold to retry.
 
+## Later native-effect reconciliation
+
+Only uncertain `install-native-policy` and `install-rehearsal-native` creations
+have a later-effect reconciliation route. It never repeats a provider POST or
+changes an original intent, unknown outcome or historical decision. The new
+record says that a unique current effect was independently observed; it does not
+claim that the original request succeeded or prove historical causation.
+
+The operator retains private `outcomes` custody outside the candidate checkout,
+with a private subdirectory named by the governed numeric repository ID. The
+directories must already exist and be owned by the operator. Preparation reads
+the original authentic request, decision, surviving intent, ordered journal and
+exact marker while holding repository exclusion. Two complete fresh equal
+provider observations must prove one distinct native ID with the exact owned
+body and unchanged global/history fences, main, branch, settings and workflows.
+
+```bash
+python3 -B -m scripts.governance.transition.outcomes.cli prepare \
+  --repository bijux/bijux-iac-qualification \
+  --uncertain-request "$uncertain_request_sha256" \
+  --operator-root "$operator_root" \
+  --broker-pins artifacts/authority-governance/broker-pins.json \
+  --output artifacts/authority-governance/native-effect-review.json
+```
+
+This command creates no decision or authority. A **new authenticated external
+user decision** must bind its exact request, runner, source references, original
+uncertainty hashes, complete outcome-file census, both observations and expiry.
+Only after that decision exists in the external ledger may the operator use
+`outcomes.cli adopt --request artifacts/authority-governance/native-effect-review.json`
+with the same operator-root and broker-pins options and a distinct artifact
+output. All provider access remains read-only. Three complete fresh observations
+span the new claim and durable append; final source, runner, expiry and genuine
+decision checks precede closing the original hold. The original marker bytes are
+preserved inside the later record, and the original unknown journal stays intact.
+
+An interruption after the append retains the hold. Preparation must then account
+for that record, and another new decision must bind the refreshed packet and
+preceding record digest. Conflicting histories, lost claims, malformed files or
+missing decisions refuse rather than selecting a convenient record. Restore
+damaged custody only from independently verified private recovery evidence; do
+not delete records or manufacture consent. Other uncertain operation types remain
+blocked without an admitted reconciliation route. A later recovery operation also
+requires its own current externally approved request; reconciliation grants no
+native merge or publication authority.
+
 ## Protective operations
 
 | Surface | Owned effect and recovery |

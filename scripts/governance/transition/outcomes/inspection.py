@@ -64,7 +64,17 @@ def capture(store,ledger,request_sha256,repository,*,operator,key):
             and context.get('directory')==(directory.st_dev,directory.st_ino)
             and key==hashlib.sha256(repository.encode()).hexdigest(),
             'Actual process-held repository custody is required')
-    marker=private_read(store,key+'.unresolved.json');marked=strict_json(marker)
+    marker=private_read(store,key+'.unresolved.json')
+    value=facts(store,ledger,request_sha256,repository,operator=operator,marker=marker)
+    require(private_read(store,key+'.unresolved.json')==marker
+            and RequestStore(store,value['request'],now=value['request']['issued_at']).observations()==value['observations'],
+            'Uncertain custody changed during inspection')
+    return value
+
+
+def facts(store,ledger,request_sha256,repository,*,operator,marker):
+    """Authenticate historical facts; the caller separately proves any current hold."""
+    marked=strict_json(marker)
     require(isinstance(marked,dict)
             and set(marked)=={'state','descriptor','request_sha256'}
             and marked['state']=='unresolved' and marked['request_sha256']==request_sha256
@@ -74,8 +84,7 @@ def capture(store,ledger,request_sha256,repository,*,operator,key):
     rows,completed,operation=pending(journal)
     require(marked['descriptor']==operation,'Unresolved marker belongs to another operation')
     intent=private_read(store,journal.descriptor(operation)['sha256']+'.intent.json')
-    require(private_read(store,key+'.unresolved.json')==marker
-            and journal.observations()==rows,'Uncertain custody changed during inspection')
+    require(journal.observations()==rows,'Uncertain custody changed during inspection')
     journal.require_intent(operation)
     value={'schema':1,'kind':'unresolved-operation-custody','repository':repository,
            'request':old,'prior_decision':prior,'operation':operation,
@@ -85,3 +94,24 @@ def capture(store,ledger,request_sha256,repository,*,operator,key):
            'status':'unresolved','retry_allowed':False,'application_ready':False,
            'claim':'historical custody only; no observed effect or renewed consent'}
     return {**value,'sha256':requests.digest(value)}
+
+
+def bind_read_custody(store,value):
+    """Permit historical reads under the positively held original native-create claim."""
+    checked=copy.deepcopy(value);digest=checked.pop('sha256',None)
+    require(digest==requests.digest(checked)
+            and value['operation']['operation'] in {'install-native-policy','install-rehearsal-native'},
+            'Only exact inspected native creation custody may be bound')
+    repository=value['repository'];context=CURRENT_CUSTODY.get();directory=os.fstat(store.directory)
+    require(isinstance(context,dict) and context.get('repository')==repository
+            and context.get('directory')==(directory.st_dev,directory.st_ino)
+            and context.get('claim') is None,'Exclusive unbound process custody is required')
+    journal=RequestStore(store,value['request'],now=value['request']['issued_at'])
+    journal.require_intent(value['operation'])
+    marker=private_read(store,hashlib.sha256(repository.encode()).hexdigest()+'.unresolved.json')
+    require(hashlib.sha256(marker).hexdigest()==value['marker_sha256']
+            and strict_json(marker)=={'state':'unresolved','descriptor':value['operation'],
+                                     'request_sha256':value['request']['sha256']},
+            'The original unresolved native-create marker changed')
+    CURRENT_CUSTODY.set({**context,'claim':{'store':journal,'operation':value['operation'],
+        'request_sha256':value['request']['sha256'],'marker':marker}})

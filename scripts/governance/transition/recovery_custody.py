@@ -52,7 +52,11 @@ def read_history(operator_root,request_sha256,repository,*,operator):
         else:
             require(owns_current_hold(store,repository),
                     'Prior or unowned unresolved disposition requires external reconciliation')
-        journal=RequestStore(store,old,now=old['issued_at']);completed=journal.completed()
+        journal=RequestStore(store,old,now=old['issued_at'])
+        try:completed=journal.completed()
+        except ValueError:
+            from scripts.governance.transition.outcomes.history import completed as reconciled
+            completed=reconciled(root,store,ledger,journal,repository,operator=operator)
         return old,prior,completed
 
 

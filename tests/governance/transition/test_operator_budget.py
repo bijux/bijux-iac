@@ -12,6 +12,8 @@ from tests.governance.transition import test_preflight as observations
 from tests.governance.transition import test_providers as transport
 from tests.governance.transition import test_recovery_custody as custody
 from tests.governance.transition.isolated import test_protocol as isolated
+from scripts.governance.transition.outcomes import controller as outcome_controller
+from scripts.governance.transition.outcomes import custody as outcome_custody
 
 
 class Clock:
@@ -147,6 +149,7 @@ class StagingCensusBudgetTests(unittest.TestCase):
         self.assertLess(self.server.budget.observation()['seconds'],300)
         self.assertEqual(self.server.mutations,[])
 
+
     def test_changed_roles_during_source_inspection_do_not_qualify(self):
         def inspect(*args):
             self.server.overrides[('github','repos/bijux/bijux-iac/collaborators')]=[{'id':7,'role_name':'admin'}]
@@ -166,3 +169,75 @@ class StagingCensusBudgetTests(unittest.TestCase):
         self.server.clock.value=300
         with self.assertRaises(ValueError):reader.read('github','user')
         self.assertEqual(self.server.mutations,[])
+
+class OutcomeBudgetTests(unittest.TestCase):
+    def setUp(self):
+        self.server=ProviderCLI();self.addCleanup(self.server.tools.doCleanups)
+        self.host=custody.HistoricalCustodyTests();self.host.setUp();self.addCleanup(self.host.doCleanups)
+        self.base=150;self.repository=self.server.qualification.repository
+        self.server.connect();current=preflight.observe(Census(self.server.broker),self.repository)
+        payload=copy.deepcopy(self.host.fixture.request);payload.pop('sha256')
+        payload.update(repository={'name':self.repository,'id':1513781568,'owner_id':222414480,
+                                   'ref':'refs/heads/authority-rehearsal'},
+            scope='isolated-rehearsal',before=current,sources=current['sources'],expires_at=10000,
+            allowed_operations=sorted(isolated.protocol.OPERATIONS))
+        self.original=requests.seal(payload,now=150)
+        self.approve(self.original,120,9900)
+        for operation in ('install-rehearsal-history','install-rehearsal-legacy','freeze-rehearsal-legacy'):
+            self.operation(operation)
+        self.server.qualification.fail_after_write=True
+        with self.assertRaises(ValueError):self.operation('install-rehearsal-native')
+        self.server.qualification.fail_after_write=False
+        (self.host.operator/'outcomes').mkdir(mode=0o700)
+        (self.host.operator/'outcomes'/'1513781568').mkdir(mode=0o700)
+        patcher=patch.object(outcome_controller,'ROOT',self.host.candidate)
+        patcher.start();self.addCleanup(patcher.stop)
+        self.server.connect()
+        self.observe=operator.observers(self.server.broker,self.original,self.host.operator)[0]
+        self.request,_=outcome_controller.prepare(self.host.operator,self.original['sha256'],self.repository,
+            observe=self.observe,runner=lambda:self.original['runner'],standard=lambda:self.original['standard'],
+            clock=self.clock,lifetime=1000)
+        self.approve(self.request,self.request['issued_at']+1,self.request['expires_at']-1)
+        self.base=self.request['issued_at']+2;self.server.connect()
+        self.observe=operator.observers(self.server.broker,self.original,self.host.operator)[0]
+
+    def approve(self,request,issued,expiry):
+        record={**copy.deepcopy(self.host.record),'request_sha256':request['sha256'],
+                'repository_id':1513781568,'recorded_at':issued,'expires_at':expiry}
+        path=self.host.operator/'decisions'/(request['sha256']+'.decision.json')
+        path.write_text(json.dumps(record));path.chmod(0o600)
+
+    def clock(self):return self.base+int(self.server.clock.value)
+
+    def operation(self,operation):
+        self.server.connect()
+        try:
+            return controller.apply(self.original,operation,store=self.host.fixture.store,ledger=self.host.ledger,
+                broker=self.server.broker,**operator.execution_observers(self.server.broker,self.original,self.host.operator),
+                runner=lambda:self.original['runner'],standard=lambda:self.original['standard'],clock=self.clock)
+        finally:self.base+=int(self.server.clock.value)+1
+
+    def adopt(self):
+        return outcome_controller.adopt(self.request,self.host.operator,broker=self.server.broker,
+            observe=self.observe,runner=lambda:self.original['runner'],standard=lambda:self.original['standard'],
+            clock=self.clock)
+
+    def test_complete_reconciliation_callback_graph_stays_read_only_and_within_original_bounds(self):
+        writes=len(self.server.mutations);result=self.adopt();usage=self.server.budget.observation()
+        self.assertEqual(result['status'],'reconciled-current-effect')
+        self.assertEqual(len(self.server.mutations),writes);self.assertEqual(usage['mutation_invocations'],0)
+        self.assertLess(usage['seconds'],300);self.assertLess(usage['api_invocations'],512)
+        self.assertLess(usage['captured_bytes'],64*1024*1024)
+        self.assertFalse(list((self.host.operator/'intents').glob('*.unresolved.json')))
+        self.usage=usage
+
+    def test_source_drift_after_later_record_keeps_the_original_hold(self):
+        retain=outcome_custody.retain
+        def delayed(*args):
+            value=retain(*args)
+            self.server.overrides[('github','repos/bijux/bijux-iac/git/ref/heads/main')]={'object':{'sha':'f'*40}}
+            return value
+        with patch.object(outcome_custody,'retain',side_effect=delayed):
+            with self.assertRaises(ValueError):self.adopt()
+        self.assertEqual(self.server.budget.mutations,0)
+        self.assertTrue(list((self.host.operator/'intents').glob('*.unresolved.json')))
