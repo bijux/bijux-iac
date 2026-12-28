@@ -164,7 +164,19 @@ requires native Actions check bindings and a complete bounded `github.ruleset_pa
 population proving the old publisher admission is absent. It also requires actual
 nonexecuting GitLab projects, zero ordinary/deploy-key grants, disabled publication,
 and preserved history guards. Frozen readback requires an active update guard with
-no bypass. Hidden administrative fields remain unavailable. A matching comparison
+no bypass. Frozen and `github-validation` rehearsal states preserve the personal
+mirror's dormant branch grant while the retained key has `can_push: false`; final
+GitHub-owned history separately requires removal of that branch grant. Canonical
+protected environments retain their actual pre-disable grant IDs and supported
+roles, together with the reviewed drained queue. Once CI is disabled, their live
+surface is recorded as unavailable, never as an invented zero-role grant.
+
+`github-validation` enables only source-bound read-only roots behind the surviving
+zero-bypass update fence. Its readback requires read-default job tokens, no native
+review approval, a complete source/workflow census and every historical writer
+quarantined. Candidate contexts are separate from required admission contexts;
+this profile grants no development, integration or publication writer. Hidden
+administrative fields remain unavailable. A matching comparison
 still returns `application_ready: false`; it does not qualify producers, authorize
 a transition or establish continuous protection.
 

@@ -246,7 +246,8 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
         check(prefix + '.id', identity['id'])
         check(prefix + ('.full_name' if role == 'github' else '.path_with_namespace'), identity['path'])
         check(prefix + '.default_branch', 'main')
-    check('github.actions.enabled', row['desired'] == 'github-owned')
+    staging = row['desired'] in {'frozen', 'github-validation'}
+    check('github.actions.enabled', row['desired'] in {'github-owned', 'github-validation'})
     for provider in ('canonical', 'personal'):
         check(provider + '.project.builds_access_level', 'disabled')
         for key in ('jobs_enabled', 'shared_runners_enabled', 'group_runners_enabled', 'auto_devops_enabled'):
@@ -254,17 +255,41 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
         check(provider + '.main.allow_force_push', False)
         check(provider + '.main.unprotect_access_levels', [])
         for operation in ('push', 'merge'):
+            dormant_key = legacy['personal_mirror']['deploy_key_id'] if staging and provider == 'personal' and operation == 'push' else None
             check(provider + '.main.' + operation + '_access_levels',
-                  [{'access_level': 0, 'user_id': None, 'group_id': None, 'deploy_key_id': None}])
-    check('canonical.environment.name', 'publication')
-    check('canonical.environment.deploy_access_levels',
-          [{'access_level': 0, 'user_id': None, 'group_id': None, 'deploy_key_id': None}])
+                  [{'access_level': 40 if dormant_key else 0, 'user_id': None,
+                    'group_id': None, 'deploy_key_id': dormant_key}])
+    if staging:
+        check('personal.deploy_key.id', legacy['personal_mirror']['deploy_key_id'])
+        check('personal.deploy_key.can_push', False)
+    # Protected environments become unreadable once CI is disabled. Preserve
+    # their complete real grant IDs and roles from before the runtime fence;
+    # an unavailable live surface cannot be represented as a zero-role grant.
+    from scripts.governance.transition.gitlab import runtime
+    canonical = observed.get('canonical', {})
+    for key in ('retained_runtime', 'drained_queue'):
+        if key not in canonical: unavailable.append('canonical.' + key)
+    if (all(key in canonical for key in ('project', 'retained_runtime', 'drained_queue'))
+            and isinstance(canonical['project'], dict) and {'id', 'path_with_namespace', 'default_branch',
+                *runtime.CI_FIELDS} <= set(canonical['project'])):
+        try:
+            runtime.closed_custody(contract['identities']['gitlab']['id'], canonical['project'],
+                                   retained=canonical['retained_runtime'])
+            runtime.quiet_queue(canonical['drained_queue'])
+        except (ValueError, KeyError, TypeError):
+            differences.append({'field': 'canonical.runtime_custody',
+                                'expected': 'complete retained pre-disable grants and drained queue',
+                                'actual': 'invalid or contradictory retained runtime custody'})
+    check('canonical.environment.status', 'unavailable')
+    if isinstance(canonical.get('environment'), dict) and 'deploy_access_levels' in canonical['environment']:
+        differences.append({'field': 'canonical.environment', 'expected': 'unavailable while CI is disabled',
+                            'actual': 'fresh grants asserted after runtime disable'})
     selector = {'ref_name': {'include': ['~DEFAULT_BRANCH'], 'exclude': []}}
     for field, expected in {'id': legacy['github_mirror']['history_ruleset_id'], 'target': 'branch',
                             'enforcement': 'active', 'bypass_actors': [], 'conditions': selector,
                             'rules': [{'type': 'deletion'}, {'type': 'non_fast_forward'}]}.items():
         check('github.history_guard.' + field, expected)
-    if row['desired'] == 'frozen':
+    if staging:
         for field, expected in {'id': legacy['github_mirror']['admission_ruleset_id'], 'target': 'branch', 'enforcement': 'active', 'bypass_actors': [],
                                 'conditions': selector, 'rules': [{'type': 'update'}]}.items():
             check('github.freeze_guard.' + field, expected)
@@ -306,6 +331,26 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
             check('github.main_policy.source_type', 'Repository')
             differences.extend({'field': 'github.main_policy', 'expected': 'exact native policy', 'actual': message}
                                for message in ruleset_mismatches(name, contract['profiles']['github-owned']['required_contexts'], main))
+    if row['desired'] == 'github-validation':
+        from scripts.governance.transition.github import validation
+        github = observed.get('github', {})
+        required = {'actions', 'workflow_permissions', 'workflows', 'validation_source', 'source_revision'}
+        absent = required - set(github)
+        unavailable.extend('github.' + key for key in absent)
+        if not absent:
+            try:
+                current = validation.state('bijux/' + name, {key: github[key] for key in required - {'source_revision'}})
+                if current['workflow_permissions'] != validation.RIGHTS or current['validation_source']['revision'] != github['source_revision']:
+                    raise ValueError('Validation permission or source readback differs')
+                allowed = {path for path, value in current['validation_source']['files'].items()
+                           if value['execution'] == 'validation-only'}
+                actual = {value['path']: value['state'] for value in current['workflows']}
+                if not allowed <= set(actual) or any(actual[path] != 'active' for path in allowed) or any(
+                        value['state'] == 'active' for value in current['workflows'] if value['path'] not in allowed):
+                    raise ValueError('Historical writer execution is not quarantined')
+            except (ValueError, KeyError, TypeError):
+                differences.append({'field': 'github.validation', 'expected': 'accepted read-only roots and quarantined writers',
+                                    'actual': 'invalid or contradictory validation staging'})
     return {'repository': name, 'profile': row['desired'], 'generation': view.data()['generation'],
             'standard': view.data()['standard'], 'status': 'drift' if differences else 'unavailable' if unavailable else 'matched',
             'differences': differences, 'unavailable': sorted(set(unavailable)), 'declaration': 'desired',

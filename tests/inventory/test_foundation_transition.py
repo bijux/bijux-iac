@@ -48,6 +48,21 @@ class FoundationTransitionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             require_github_development_repository('bijux-std', transition=view)
 
+    def test_read_only_validation_retains_custody_without_a_writer(self):
+        document = copy.deepcopy(self.document)
+        row = document['repositories'][0]; row['desired'] = 'github-validation'
+        view = transition_view(document)
+        self.assertNotIn('bijux-std', view.repositories(self.inventory))
+        self.assertEqual(view.profile('bijux-std')['github_execution'], 'read-only')
+        self.assertEqual(view.profile('bijux-std')['required_contexts'], [])
+        self.assertTrue(all(view.profile('bijux-std')[key] == 'none' for key in (
+            'development_owner', 'integration_writer', 'publication_writer')))
+        row['activated'] = {'profile': 'github-owned', 'generation': 1}
+        view = transition_view(document)
+        self.assertIn('bijux-std', view.repositories(self.inventory))
+        with self.assertRaises(ValueError):
+            require_github_development_repository('bijux-std', transition=view)
+
     def test_iac_cannot_precede_std(self):
         with self.assertRaisesRegex(ValueError, 'predecessor'):
             self.stages('gitlab-owned', 'github-owned')
