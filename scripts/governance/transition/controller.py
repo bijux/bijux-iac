@@ -352,6 +352,10 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
     journal=RequestStore(store,request,now=now)
     completed=journal.completed();retained,changed=expected(request,completed)
     current=observe();compare(current,retained,changed)
+    if operation==activation.OPERATION:
+        admission.require(qualification is not None
+            and qualification.bind_fresh(current)==request['before'].get('native_qualification'),
+            'Initial production policy does not bind the actual fresh complete source/operator frame')
     admission.require(current['operator_transport']==preflight.broker_view(broker),
                       'Actual broker executable identity differs from reviewed custody')
     requests.require_current(request,runner=runner(),sources=current['sources'],standard=standard(),now=int(clock()))
@@ -377,6 +381,9 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
                 admission.require(qualification.fresh()==request['before']['native_qualification'],
                     'Final current production qualification changed')
             fresh=observe();compare(fresh,retained,changed)
+            if operation==activation.OPERATION:
+                admission.require(qualification.bind_fresh(fresh)==request['before']['native_qualification'],
+                    'Final external production policy does not bind fresh sources/operator after proof latency')
             admission.require(fresh['operator_transport']==preflight.broker_view(broker),
                               'Actual broker executable identity changed')
             selected_runner=runner();selected_standard=standard()

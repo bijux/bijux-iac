@@ -50,7 +50,7 @@ def main(argv=None):
                     runs=cli.ordinary_json(args.runs),trusted_root=args.trusted_root,clock=time.time)
                 observed=preflight.observe(census,args.repository,validation_source=True,
                     operator_root=args.operator_root,retained_request=args.retained_request)
-                observed['native_qualification']=capability.summary()
+                observed['native_qualification']=capability.bind_fresh(observed)
                 packet=cli.prepare(observed,selected_runner=cli.runner(),standard=session.standard(),
                     scope='foundation-transition',operations=['retire-legacy-admission'],
                     now=int(time.time()),lifetime=args.lifetime)

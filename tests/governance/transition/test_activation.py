@@ -16,6 +16,7 @@ class ActivationTests(unittest.TestCase):
             'current_production_proof':True,'accepted_main':self.host.source,'writer_grants':False,'required_contexts':fixture.declared()['contexts']}
         owner=self
         class Qualified:
+            admitted=type('Admitted',(),{'current':lambda self,**kwargs:None})()
             def fresh(self):
                 if owner.revoked:raise ValueError('controlled revoked review')
         self.revoked=False;self.cap=Capability(Qualified(),self.summary,_TOKEN)
@@ -95,6 +96,7 @@ class AdmittedActivationControllerTests(unittest.TestCase):
                 'drained_queue':{'pipelines':old['pipelines'],'schedules':old['schedules']}}}}
         self.revoked=False;owner=self
         class Qualified:
+            admitted=type('Admitted',(),{'current':lambda self,**kwargs:None})()
             def fresh(self):
                 if owner.revoked:raise ValueError('controlled late review revocation')
         self.cap=Capability(Qualified(),{'repository':'bijux/bijux-iac','repository_id':1223469411,

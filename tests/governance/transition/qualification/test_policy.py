@@ -64,6 +64,43 @@ class ProductionPolicyTests(unittest.TestCase):
             value=copy.deepcopy(self.policy);mutate(value)
             with self.subTest(value=value),self.assertRaises(ValueError):policy.validate(value)
 
+    def test_actual_session_callbacks_run_once_then_fresh_full_frames_supply_exact_bindings(self):
+        from scripts.governance.transition.qualification import session
+        from scripts.governance.transition.providers import Broker,InvocationBudget,PROJECTS
+        from scripts.governance.transition.gitlab.custody import PROJECTS as OWNERS
+        from tests.governance.transition import test_providers as provider_fixture
+        import subprocess
+        tools=provider_fixture.OperatorCliTests();tools.setUp();self.addCleanup(tools.doCleanups)
+        calls=[]
+        def execute(argv,**kwargs):
+            if argv[1]!='api':return tools.executor(argv,**kwargs)
+            path=next(arg for arg in argv if arg=='user' or arg.startswith(('repos/','projects/')))
+            calls.append(path);provider='github' if argv[0]==tools.pins['github']['path'] else 'gitlab'
+            if path=='user':value=({'id':222414480,'login':'bijux'} if provider=='github' else {'id':29627979,'username':'bijux'})
+            elif path.startswith('repos/'):
+                name='/'.join(path.split('/')[1:3])
+                value=({'object':{'sha':self.request['sources'][name]['github']}} if path.endswith('/main') else
+                    {'id':1223469411 if name.endswith('iac') else 1212849789,'full_name':name,
+                     'owner':{'id':222414480},'default_branch':'main'})
+            else:
+                number=int(path.split('/')[1]);spec=OWNERS[number]
+                value=({'commit':{'id':self.request['sources'][spec['repository']][spec['kind']]}} if path.endswith('/main') else
+                    {'id':number,'path_with_namespace':PROJECTS[number],'default_branch':'main'})
+            return subprocess.CompletedProcess(argv,0,provider_fixture.envelope(value),b'')
+        budget=InvocationBudget(execute=execute);broker=Broker(tools.pins,execute=budget,environment={})
+        self.host.retain_fixture()
+        loaded=policy.Admitted(self.root,'bijux/bijux-iac',ledger=self.ledger,
+            runner=lambda:self.request['runner'],standard=lambda:self.request['standard'],
+            sources=lambda:session.sources(broker),operator=lambda:session.actors(broker),clock=lambda:self.now)
+        self.assertEqual(len(calls),14)
+        for _ in range(5):loaded.recheck()
+        frame={'sources':copy.deepcopy(self.request['sources']),'operator':copy.deepcopy(self.host.actors)}
+        loaded.current(observed=frame);self.assertEqual(len(calls),14)
+        frame['sources']['bijux/bijux-iac']['github']='4'*40
+        with self.assertRaises(ValueError):loaded.current(observed=frame)
+        self.now=190
+        with self.assertRaises(ValueError):loaded.recheck()
+
     def test_public_or_aliased_private_policy_refuses(self):
         self.host.retain_fixture();self.path.chmod(0o644)
         with self.assertRaises(ValueError):self.load()

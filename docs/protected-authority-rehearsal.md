@@ -325,3 +325,12 @@ implicitly enabled. Post-GitHub-commit recovery uses a fresh source-bound decisi
 to freeze the **same retained native policy ID** and preserve the new head and
 history guard. It does not require an obsolete production policy to remain
 current, resurrect the old admission ID or restore a GitLab/App writer.
+
+Within one invocation, intermediate policy rechecks validate private bytes,
+ledger consent, runner, standard and expiry without claiming a new provider
+observation. The initial policy observation reads the actual source and operator
+bindings. Activation then binds the independently captured complete initial frame
+and, after proof and broker latency, the independently captured complete final
+frame to that same request. A cached intermediate frame cannot replace this final
+binding. This avoids repeating fourteen source/actor API calls at every private
+ledger check while preserving the write-boundary source and role checks.

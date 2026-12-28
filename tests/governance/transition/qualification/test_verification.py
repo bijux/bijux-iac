@@ -74,7 +74,7 @@ class FinalPhysicalCensusTests(unittest.TestCase):
         self.proofs=object.__new__(v.Proofs);self.proofs.repository='bijux/bijux-iac'
         self.proofs.policy={'repository_id':1223469411,'roles':{}}
         self.proofs.runs={'pull_request':{'number':7}};self.proofs.frames={};self.proofs.decisions={};self.proofs.bindings={}
-        self.proofs.admitted=type('Admission',(),{'current':lambda owner:None})()
+        self.proofs.admitted=type('Admission',(),{'recheck':lambda owner:None})()
         for index,(mode,name,names) in enumerate([
                 ('pull_request','common',['policy / github','std / standard','std / report','common / origin / execution origin']),
                 ('pull_request','review',['policy / pr approval','review / origin / execution origin']),

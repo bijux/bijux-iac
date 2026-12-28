@@ -73,6 +73,9 @@ class Capability:
         require(token is _TOKEN,'Saved status fields cannot supply current production proof')
         self._owner=owner;self._summary=copy.deepcopy(summary)
     def summary(self):return copy.deepcopy(self._summary)
+    def bind_fresh(self,observed):
+        self._owner.admitted.current(observed=observed)
+        return self.summary()
     def fresh(self):
         self._owner.fresh()
         return self.summary()
@@ -81,7 +84,7 @@ class Capability:
 class Proofs:
     def __init__(self,admitted,*,broker,trusted_root,runs):
         require(isinstance(admitted,Admitted),'Genuine private production policy admission required')
-        self.admitted=admitted;self.value=admitted.current();self.policy=self.value['policy']
+        self.admitted=admitted;self.value=admitted.recheck();self.policy=self.value['policy']
         self.repository=self.policy['repository'];self.broker=broker;self.modules=load_ci(ROOT)
         _,attestation,_,_,native=self.modules
         self.closure=importlib.import_module(attestation.__package__+'.closure')
@@ -214,7 +217,7 @@ class Proofs:
 
     def observe(self):
         require(not self.frames,'A production capability may only be collected once per invocation')
-        self.admitted.current()
+        self.admitted.recheck()
         for mode,selection in self.runs.items():
             for name,selected in selection['roles'].items():
                 key=(mode,name);frame=self.api.snapshot(selected['run_id']);run=frame['run']
@@ -307,7 +310,7 @@ class Proofs:
         census.observe(Census(),head,contract(self.repository)['contexts'],self.bindings)
 
     def fresh(self):
-        self.admitted.current();frames={};checks={};catalogues={}
+        self.admitted.recheck();frames={};checks={};catalogues={}
         metadata=self.api.metadata(self.repository)
         for (mode,name),frame in self.frames.items():
             self.current(mode,name,frame,catalogues=catalogues)
@@ -321,4 +324,4 @@ class Proofs:
                     self.runs['pull_request']['number'],self.policy['repository_id'])
                 require(decision==self.decisions[(mode,name)],'Current complete review decision changed or was revoked')
         self.check_contexts(frames=frames,checks=checks,catalogues=catalogues)
-        self.admitted.current()
+        self.admitted.recheck()

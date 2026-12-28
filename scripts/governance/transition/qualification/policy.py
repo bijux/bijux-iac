@@ -66,10 +66,18 @@ class Admitted:
                 'Production proof policy must be outside candidate custody')
         self.repository=repository;self.ledger=ledger;self.runner=runner;self.standard=standard
         self.sources=sources;self.operator=operator;self.clock=clock
-        self.initial=None
+        self.initial=None;self.context=None
         self.current()
 
-    def current(self):
+    def current(self,*,observed=None):
+        return self._check(observed=observed,fresh=True)
+
+    def recheck(self):
+        """Consent/bytes/runner/clock only; this does not assert a fresh provider census."""
+        require(self.context is not None,'Initial independent source and operator observation required')
+        return self._check(observed=self.context,fresh=False)
+
+    def _check(self,*,observed,fresh):
         with IntentStore(self.root),IntentStore(self.root/'policies') as store:
             name=str(contract(self.repository)['declaration']['identities']['github']['id'])+'.policy.json'
             descriptor=os.open(name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=store.directory)
@@ -86,7 +94,15 @@ class Admitted:
         require(isinstance(envelope,dict) and set(envelope)=={'policy','admission_request'},
                 'Private policy and authentic external admission request required')
         value=validate(envelope['policy']);request=envelope['admission_request']
-        runner=self.runner();standard=self.standard();sources=self.sources();operator=self.operator()
+        runner=self.runner();standard=self.standard()
+        if observed is None:
+            require(fresh,'Initial provider source/actor callbacks cannot be omitted')
+            sources=self.sources();operator=self.operator()
+        else:
+            require(isinstance(observed,dict) and isinstance(observed.get('sources'),dict)
+                    and isinstance(observed.get('operator'),dict),
+                    'Complete trusted fresh source/operator frame required')
+            sources=observed['sources'];operator=observed['operator']
         now=int(self.clock())
         checked=requests.require_current(request,runner=runner,standard=standard,sources=sources,now=now)
         require(checked['repository']['name']==self.repository
@@ -98,4 +114,5 @@ class Admitted:
                 'policy_sha256':requests.digest(value)}
         require(self.initial is None or self.initial==result,'Production proof policy or external decision changed')
         self.initial=copy.deepcopy(result)
+        if fresh:self.context={'sources':copy.deepcopy(sources),'operator':copy.deepcopy(operator)}
         return copy.deepcopy(result)
