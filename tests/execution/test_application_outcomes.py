@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.execution import application
+from scripts.execution import application, receipts
 from scripts.execution.decision_binding import canonical_digest, create_review
 from scripts.github import ruleset_transport
 from scripts.github.identity import require_repository_identity
@@ -97,6 +97,87 @@ class ApplicationOutcomeTests(unittest.TestCase):
         for name in self.written:
             self.assertEqual(self.fresh['operations']['ruleset:' + name]['state'], 'observed-converged')
         self.assertEqual(self.fresh['attempted'], ['ruleset:bijux-canon', 'ruleset:bijux-core'])
+
+    def test_reviewed_settings_drift_persists_refusal_before_any_operation(self):
+        application.write_receipt(self.fresh)
+        self.live_settings['bijux-canon']['has_wiki'] = False
+        with self.assertRaisesRegex(ValueError, 'live settings changed'):
+            self.apply()
+        final = json.loads(application.RECEIPT.read_bytes())
+        self.assertEqual(final['status'], 'application-refused')
+        self.assertIn('live settings changed', final['error'])
+        self.assertEqual(final['attempted'], [])
+        self.assertIs(final['remote_writes'], False)
+        self.assertEqual(self.written, [])
+
+    def test_reviewed_ruleset_drift_persists_refusal_before_any_operation(self):
+        application.write_receipt(self.fresh)
+        with patch.object(application, 'require_ruleset_snapshot', side_effect=ValueError('ruleset changed after review')):
+            with self.assertRaisesRegex(ValueError, 'ruleset changed after review'):
+                self.apply()
+        final = json.loads(application.RECEIPT.read_bytes())
+        self.assertEqual(final['status'], 'application-refused')
+        self.assertIn('ruleset changed', final['error'])
+        self.assertEqual(final['attempted'], [])
+        self.assertIs(final['remote_writes'], False)
+        self.assertEqual(self.written, [])
+
+    def test_interrupted_preoperation_read_is_terminal_without_attempts(self):
+        with patch.object(application, 'settings_plan', side_effect=KeyboardInterrupt('settings interrupted')):
+            with self.assertRaises(KeyboardInterrupt):
+                self.apply()
+        final = json.loads(application.RECEIPT.read_bytes())
+        self.assertEqual(final['status'], 'interrupted')
+        self.assertEqual(final['attempted'], [])
+        self.assertIs(final['remote_writes'], False)
+        self.assertEqual(self.written, [])
+
+    def test_entry_capacity_refuses_before_remote_write(self):
+        application.write_receipt(self.fresh)
+        # Two further states can retain applying/intent but cannot retain readback.
+        with patch.object(receipts, 'MAX_HISTORY_ENTRIES', 3):
+            with self.assertRaisesRegex(ValueError, 'bound|capacity'):
+                self.apply()
+        self.assertEqual(self.written, [])
+
+    def test_byte_capacity_refuses_before_remote_write(self):
+        from scripts.execution.receipt_outcomes import prepare_outcomes, record_intent
+        application.write_receipt(self.fresh)
+        projected = copy.deepcopy(self.fresh)
+        application.bind_review(projected, self.review, canonical_digest(self.review), SOURCE)
+        projected['review_artifact'] = {'source': SOURCE, 'artifact_id': 33}
+        prepare_outcomes(projected, projected['ruleset_plan'])
+        def size(value):
+            return len((json.dumps(value, indent=2, sort_keys=True) + '\n').encode())
+        available = size(projected)
+        record_intent(projected, projected['ruleset_plan'][0])
+        available += size(projected)
+        existing = sum(p.stat().st_size for p in (self.directory / 'receipt-history').iterdir())
+        with patch.object(receipts, 'MAX_HISTORY_BYTES', existing + available):
+            with self.assertRaisesRegex(ValueError, 'bound|capacity'):
+                self.apply()
+        self.assertEqual(self.written, [])
+
+    def test_reserved_capacity_preserves_intent_and_terminal_failure(self):
+        application.write_receipt(self.fresh)
+        history = self.directory / 'receipt-history'
+        count = len(list(history.iterdir()))
+        size = sum(p.stat().st_size for p in history.iterdir())
+        publications = 2 * len(self.fresh['ruleset_plan']) + 2
+        def fail_after_write(name):
+            raise ValueError('simulated lost acknowledgement')
+        self.after_write = fail_after_write
+        with patch.object(receipts, 'MAX_HISTORY_ENTRIES', count + publications), \
+                patch.object(receipts, 'MAX_HISTORY_BYTES', size + publications * receipts.MAX_JSON_BYTES):
+            with self.assertRaisesRegex(ValueError, 'lost acknowledgement'):
+                self.apply()
+        final = json.loads(application.RECEIPT.read_bytes())
+        self.assertEqual(final['status'], 'failed')
+        self.assertEqual(final['operations']['ruleset:bijux-canon']['state'], 'uncertain')
+        self.assertEqual(self.written, ['bijux-canon'])
+        retained = [json.loads(p.read_bytes()) for p in history.iterdir()]
+        self.assertTrue(any(v.get('operations', {}).get('ruleset:bijux-canon', {}).get('state') == 'intent-recorded'
+                            for v in retained))
 
     def test_later_target_drift_stops_its_write_and_preserves_uncertainty_despite_green_audit(self):
         def drift(name):

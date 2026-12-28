@@ -108,6 +108,26 @@ def retain(history: Path, body: bytes, staging_directory: Path) -> None:
         publish_bytes(path, body, staging_directory)
 
 
+def require_sequence_capacity(path: Path, publications: int) -> None:
+    """Admit a sole-writer sequence with room for every maximum-size state."""
+    if type(publications) is not int or publications <= 0:
+        raise ValueError('receipt sequence requires a positive bounded publication count')
+    path = Path(path).absolute()
+    if '..' in path.parts or any(os.path.lexists(parent)
+            and not stat.S_ISDIR(parent.lstat().st_mode) for parent in path.parents):
+        raise ValueError('receipt capacity requires canonical ordinary directories')
+    previous = complete_bytes(path) if regular_file(path) else None
+    history = path.parent / 'receipt-history'
+    if os.path.lexists(history) and not stat.S_ISDIR(history.lstat().st_mode):
+        raise ValueError('receipt history requires an ordinary directory')
+    observed = validate_history(history) if history.exists() else {}
+    if previous is not None:
+        observed.setdefault(hashlib.sha256(previous).hexdigest(), len(previous))
+    if (len(observed) + publications > MAX_HISTORY_ENTRIES
+            or sum(observed.values()) + publications * MAX_JSON_BYTES > MAX_HISTORY_BYTES):
+        raise ValueError('receipt sequence capacity requires verified history retirement before remote writes')
+
+
 def persist_receipt(path: Path, receipt: dict) -> None:
     if not isinstance(receipt, dict):
         raise ValueError('receipt must be an object')

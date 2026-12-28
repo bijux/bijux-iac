@@ -7,6 +7,35 @@ from scripts.inventory.authority import GITHUB_IDENTITIES
 
 
 class ApplicationBoundaryTests(unittest.TestCase):
+    def test_inventory_validation_exits_retain_terminal_evidence(self):
+        import copy
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from scripts.execution import application
+        from scripts.inventory import repositories
+        for invalid in ('class', 'owner'):
+            inventory = copy.deepcopy(load_inventory())
+            inventory['repositories'][0]['class'] = 'unsupported'
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory(dir=ROOT / 'artifacts') as directory:
+                receipt = Path(directory) / 'receipt.json'
+                with patch('sys.argv', ['application', 'plan']), \
+                        patch.object(application, 'RECEIPT', receipt), \
+                        patch.object(application, 'API_PLAN', Path(directory) / 'rulesets.json'), \
+                        patch.object(application, 'git_head', return_value='a' * 40), \
+                        patch.object(application, 'input_digests', return_value={'inventory': 'observed'}), \
+                        patch.object(repositories, 'load_inventory', return_value=inventory), \
+                        patch.dict('os.environ', {'TF_VAR_github_owner': 'other' if invalid == 'owner' else 'bijux'}), \
+                        patch.object(application.subprocess, 'run') as process:
+                    with self.assertRaises(SystemExit):
+                        application.main()
+                final = json.loads(receipt.read_bytes())
+                self.assertEqual(final['status'], 'preflight-failed')
+                self.assertTrue(final['error'])
+                self.assertIs(final['remote_writes'], False)
+                process.assert_not_called()
+
     def test_stopped_preflight_retains_attempted_commit_and_digests_without_writes(self):
         import copy
         import json
@@ -34,6 +63,26 @@ class ApplicationBoundaryTests(unittest.TestCase):
         self.assertIs(receipts[-1]["remote_writes"], False)
         settings_write.assert_not_called()
         terraform.assert_not_called()
+
+    def test_interrupted_preflight_persists_terminal_state_and_reraises(self):
+        import copy
+        import json
+        from unittest.mock import patch
+        from scripts.execution import application
+        records = []
+        with patch('sys.argv', ['application', 'plan']), \
+                patch.object(application, 'git_head', return_value='a' * 40), \
+                patch.object(application, 'input_digests', return_value={}), \
+                patch.object(application, 'write_receipt', side_effect=lambda value: records.append(copy.deepcopy(value))), \
+                patch.object(application, 'RECEIPT') as path, \
+                patch.object(application, 'API_PLAN') as plan, \
+                patch.object(application, 'preflight', side_effect=KeyboardInterrupt('operator interrupted')):
+            path.read_text.side_effect = lambda: json.dumps(records[-1])
+            plan.exists.return_value = False
+            with self.assertRaises(KeyboardInterrupt):
+                application.main()
+        self.assertEqual(records[-1]['status'], 'interrupted')
+        self.assertEqual(records[-1]['error'], 'operator interrupted')
 
     def test_credential_verification_reads_the_family_and_never_writes(self):
         from unittest.mock import patch

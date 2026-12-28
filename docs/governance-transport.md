@@ -100,6 +100,24 @@ before publication, with limits of 4,096 entries and 64 MiB; extending either
 bound requires verified evidence retirement. Successful retries reestablish
 directory and snapshot durability barriers rather than trusting a prior attempt.
 
+Before the first operation, the sole receipt writer admits capacity for the
+whole sequence: one applying state, an intent/readback pair for each target,
+and one terminal audit or failure state. Every publication is budgeted at the
+existing 1 MiB JSON maximum, rather than its expected smaller size. The 4,096-entry
+and 64 MiB history limits are unchanged. Insufficient capacity refuses before a
+remote operation; verified history retirement is required before another attempt.
+This conservative quota check does not reserve filesystem free space or admit
+concurrent writers to the same receipt directory. Storage failures and abrupt
+process termination retain their existing reconciliation requirements.
+
+After review binding, changed settings, rulesets or unavailable validation inputs
+publish `application-refused`, with no attempted operations and `remote_writes:
+false`. A pre-operation interrupt publishes `interrupted` and is re-raised.
+Inventory validators that exit through `SystemExit` also produce a terminal
+preflight failure; they cannot leave a provisional receipt looking unfinished.
+Caught failures after operation intent retain their existing uncertain outcomes,
+not a claim that no write occurred.
+
 Receipt persistence refuses duplicate or non-finite JSON, corrupt history,
 symlink and hardlink aliases, and non-directory parents. A failure before atomic
 replacement leaves the previous complete pointer intact; an interruption after replacement
@@ -172,3 +190,19 @@ claiming to eliminate that race. No fixture establishes hosted dispatch success
 or live convergence. The GitLab foundation admission refusal, independent
 publication controls, authority roles and product publication holds still apply;
 this review mechanism grants none of those authorities.
+
+## Provider process inputs
+
+The isolated Terraform child receives only executable search paths, its home and
+temporary directories, locale/platform inputs, and the declared GitHub owner/token
+variables. Its provider-data directory, disabled CLI configuration, automation
+mode and noninteractive input mode are source-controlled values. Unrelated job
+variables, CLI authentication fallbacks, provider logging and ambient API endpoint
+overrides are not inherited.
+
+The anonymous read-plan route additionally admits its paired loopback `/api/v3`
+gateway and legacy-client setting, with an empty provider token. A foreign or
+inconsistent gateway, or a token in this mode, refuses before the child starts.
+Authenticated execution uses only the explicit `TF_VAR_github_token`; other job
+credentials are not a substitute. These local process controls neither grant
+administrative access nor qualify a live governance application.
