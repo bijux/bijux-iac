@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#102](https://github.com/bijux/bijux-iac/pull/102) — qualification target retirement admission
+
+- Retire the installed inert publication descriptor before native admission, token minting, history reads or dispatch, and prevent a supplied selection from overriding its installed contract.
+- Refuse archived, disabled or unavailable receiver/isolated-target metadata before further source or resource reads.
+- Preserve historical receiver, controller and receipt fixtures with explicit local active descriptors; keep provider archival, outside evidence and unresolved custody separate from source retirement.
+
 ### [#101](https://github.com/bijux/bijux-iac/pull/101) — complete saved protection plans
 
 - Require explicit complete/error/applyability facts, typed no-op and omitted-resource reconciliation, known critical controls and the complete owned protection envelope before Terraform preflight publishes a plan.
