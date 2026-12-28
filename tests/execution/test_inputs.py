@@ -58,13 +58,15 @@ class ExecutionInputTests(unittest.TestCase):
         self.assertFalse(inputs.selected(cache.relative_to(self.root).as_posix()))
 
     def test_unexpected_source_in_cache_directory_is_not_hidden(self):
-        path = self.root / 'scripts/__pycache__/unexpected.py'
-        path.parent.mkdir()
-        path.write_text('unexpected = 1\n')
-        before = inputs.local(self.root)
-        path.write_text('unexpected = 2\n')
-        self.assertNotEqual(before, inputs.local(self.root))
-        self.assertIn(path.relative_to(self.root).as_posix(), before)
+        for name in ['scripts/__pycache__/unexpected.py', 'scripts/.terraform/owned.py',
+                     'tests/.terraform/test_owned.py']:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('unexpected = 1\n')
+            before = inputs.local(self.root)
+            path.write_text('unexpected = 2\n')
+            self.assertNotEqual(before, inputs.local(self.root))
+            self.assertIn(name, before)
         self.assertTrue(inputs.selected('scripts/sourceless.pyc'))
 
     def test_local_and_immutable_archive_have_identical_source_membership(self):

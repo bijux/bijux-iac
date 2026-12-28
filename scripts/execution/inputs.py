@@ -19,7 +19,8 @@ def selected(name):
     require(isinstance(name,str),'Execution input path must be text');path=PurePosixPath(name)
     require(name and path.as_posix()==name and not path.is_absolute() and '..' not in path.parts
         and '\\' not in name and not any(ord(char)<32 for char in name), 'Execution input path is not canonical')
-    if '.terraform' in path.parts or '__pycache__' in path.parts and path.suffix in {'.pyc','.pyo'}:
+    if (name.startswith('infra/github/repository-rulesets/.terraform/')
+            or '__pycache__' in path.parts and path.suffix in {'.pyc','.pyo'}):
         return False
     return name in FILES or any(name.startswith(root+'/') for root in DIRECTORIES)
 
