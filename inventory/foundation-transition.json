@@ -1,13 +1,13 @@
 {
-  "generation": 1,
+  "generation": 2,
   "repositories": [
     {
       "activated": {
-        "generation": 0,
-        "profile": "gitlab-owned"
+        "generation": 2,
+        "profile": "github-owned"
       },
       "contract_sha256": "e290ec69366fc67f5d1d58c0448ba10786e18f3de99780191ade862c440c75e8",
-      "desired": "gitlab-owned",
+      "desired": "github-owned",
       "name": "bijux-std",
       "observed": {
         "generation": null,
@@ -21,11 +21,11 @@
     },
     {
       "activated": {
-        "generation": 0,
-        "profile": "gitlab-owned"
+        "generation": 2,
+        "profile": "github-owned"
       },
       "contract_sha256": "f3c7dc17f61b0227a6c24ff9328550b92306852c6ca4a96670a1a412d3f382aa",
-      "desired": "gitlab-owned",
+      "desired": "github-owned",
       "name": "bijux-iac",
       "observed": {
         "generation": null,

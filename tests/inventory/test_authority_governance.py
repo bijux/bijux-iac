@@ -4,6 +4,7 @@ import copy
 import unittest
 
 from scripts.inventory import authority_governance
+from tests.inventory.authority_fixtures import legacy_authority
 
 
 class AuthorityGovernanceTests(unittest.TestCase):
@@ -12,7 +13,7 @@ class AuthorityGovernanceTests(unittest.TestCase):
         from scripts.inventory.authority import load_authority
 
         for name in ('bijux-std', 'bijux-iac'):
-            authority = load_authority()
+            authority = legacy_authority()
             for other in authority['repositories']:
                 if other['name'] in ('bijux-std', 'bijux-iac'):
                     other['authority']['status'] = 'preparing'
@@ -51,7 +52,7 @@ class AuthorityGovernanceTests(unittest.TestCase):
             {r["name"] for r in policy["repositories"]}, {"bijux-std", "bijux-iac"}
         )
         for row in policy["repositories"]:
-            self.assertTrue(row["publication_enabled"])
+            self.assertFalse(row["publication_enabled"])
             self.assertEqual(row["github_mirror"]["app_id"], 5768636)
             self.assertEqual(
                 row["github_mirror"]["required_check"],
@@ -92,7 +93,7 @@ class AuthorityGovernanceTests(unittest.TestCase):
             lambda r: r["canonical"]["publication_environment"].update(
                 deploy_access_level=30
             ),
-            lambda r: r.update(publication_enabled=False),
+            lambda r: r.update(publication_enabled=True),
         ]:
             altered = copy.deepcopy(policy)
             modify(altered["repositories"][0])
