@@ -111,6 +111,27 @@ class ImageLifecycleTests(unittest.TestCase):
             with self.assertRaises(lifecycle.Failure): self.run_image()
             self.rows = []
 
+    def test_final_history_latency_cannot_borrow_old_controller_source_or_publisher(self):
+        for changed in ('controller', 'source', 'publisher'):
+            controller = copy.deepcopy(self.controller); source = copy.deepcopy(self.source)
+            publisher = copy.deepcopy(self.source); reads = 0; posts = []
+            def census():
+                nonlocal reads
+                reads += 1
+                if reads == 2:
+                    target = {'controller': controller, 'source': source, 'publisher': publisher}[changed]
+                    target['commit_sha' if changed == 'controller' else 'commit'] = 'f' * 40
+                return {'complete': True, 'executions': []}
+            with self.subTest(changed=changed), self.assertRaises(lifecycle.Failure) as caught:
+                self.run_image(read_history=census, read_controller=lambda: copy.deepcopy(controller),
+                    admit_source=lambda subject: copy.deepcopy(source),
+                    admit_publisher=lambda subject: copy.deepcopy(publisher),
+                    dispatch=lambda inputs: posts.append(inputs))
+            self.assertEqual(posts, [])
+            self.assertFalse(caught.exception.receipt['remote_writes'])
+            self.assertEqual(caught.exception.receipt['failed_stage'], 'write-boundary-refresh')
+            self.assertEqual(self.published, [])
+
     def test_lost_acknowledgment_retention_or_claim_upload_does_not_clear_package(self):
         for stage in ('dispatched', 'claim-issued', 'publish'):
             def retain(value):

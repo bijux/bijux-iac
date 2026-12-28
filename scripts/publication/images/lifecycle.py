@@ -93,13 +93,13 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
             receipt['status'] = 'already-dispatched'; keep()
             return copy.deepcopy(receipt)
         phase = 'write-boundary-refresh'
+        fresh = exclusion.available(image, read_history(), contract=contract,
+                                    verify_completed=verify_completed)
+        require(fresh == lease, 'Complete package history changed before image dispatch')
         require(read_controller() == controller
                 and admit_source(copy.deepcopy(subject)) == source
                 and admit_publisher(copy.deepcopy(subject)) == publisher,
                 'Source, native controller or publisher changed before image dispatch')
-        fresh = exclusion.available(image, read_history(), contract=contract,
-                                    verify_completed=verify_completed)
-        require(fresh == lease, 'Complete package history changed before image dispatch')
         # A crash after this fsynced state is unknown even if POST never starts.
         # A subsequent invocation cannot erase it using an old no-write result.
         receipt.update(status='dispatching', remote_write_attempted=True, remote_writes=None)
