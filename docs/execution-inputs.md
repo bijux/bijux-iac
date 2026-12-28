@@ -19,7 +19,8 @@ Mandatory entrypoints and manifests must exist; selected symbolic links, hard
 links, special files and directory aliases refuse rather than disappear from the
 population. Source reads are bounded and reject a changed file during capture.
 
-Generated `.terraform/` trees are excluded: executions create fresh isolated
+The generated `infra/github/repository-rulesets/.terraform/` tree is excluded:
+executions create fresh isolated
 provider/state directories and use the committed module and provider lock.
 Python `.pyc`/`.pyo` files below `__pycache__/` are also excluded consistently from
 local and immutable archive observations. Warming an interpreter cache does not
