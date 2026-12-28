@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#107](https://github.com/bijux/bijux-iac/pull/107) — source-based foundation image admission
+
+- Bind typed image requests, retained package exclusion, durable dispatch outcomes and minimal signed-claim inputs without adding App or registry grants.
+- Add maintained claim verification, exact native/source/publisher bindings and separate copy versus read-only receipt lifetimes.
+- Preserve unavailable retired-provider history and require current runtime/registry observations; exact digest bootstrap never implies permission to overwrite a version tag.
+- Controller/workflow integration, accepted shared capability adoption and actual release acceptance remain pending; publication stays inactive.
+
 ### [#106](https://github.com/bijux/bijux-iac/pull/106) — deterministic proof deadline regression
 
 - Start the proof transport fixture at a fixed clock origin so its exact-deadline assertion is independent of floating-point cancellation at ambient monotonic origins.
