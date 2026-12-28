@@ -3,6 +3,13 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#103](https://github.com/bijux/bijux-iac/pull/103) — complete execution source identities
+
+- Hash actual Make, standards, contract-test and module inputs consistently in local and immutable observations, excluding generated caches without hiding unexpected source.
+- Refuse aliased source and module files, and reconcile installer/module/provider pins with actual initialized Terraform tool metadata before a planned receipt.
+- Seal the complete selector dependencies into all three owning collector packets and pin their producer roots to the immutable source ancestor.
+- Qualify source mutations, warm caches, linked inputs and tool disagreement through retained controls; preserve read-only scope and existing execution limits.
+
 ### [#102](https://github.com/bijux/bijux-iac/pull/102) — qualification target retirement admission
 
 - Retire the installed inert publication descriptor before native admission, token minting, history reads or dispatch, and prevent a supplied selection from overriding its installed contract.

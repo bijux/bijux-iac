@@ -68,6 +68,26 @@ class TerraformWorkspaceTests(unittest.TestCase):
         self.assertEqual(workspace_from_record(record, self.root).record(self.root), record)
         self.assertNotIn("provider-cache", str(record))
 
+    def test_hard_linked_source_module_refuses_before_creating_execution(self):
+        sibling = self.root / 'mutable-sibling'
+        sibling.hardlink_to(self.source / 'variables.tf')
+        sibling.write_bytes(sibling.read_bytes() + b'\n# sibling mutation\n')
+        with self.assertRaisesRegex(ValueError, 'alias'):
+            prepare_workspace(self.inventory, self.root)
+        self.assertFalse((self.root / 'artifacts/terraform/runs').exists())
+
+    def test_hard_linked_execution_module_refuses_before_terraform(self):
+        workspace = prepare_workspace(self.inventory, self.root)
+        sibling = self.root / 'mutable-sibling'
+        sibling.hardlink_to(workspace.directory / 'variables.tf')
+        with patch('scripts.terraform.workspace.subprocess.run') as run:
+            with self.assertRaisesRegex(ValueError, 'alias'):
+                run_terraform(workspace, 'plan')
+            run.assert_not_called()
+        sibling.write_bytes(sibling.read_bytes() + b'\n# sibling mutation\n')
+        with self.assertRaisesRegex(ValueError, 'alias'):
+            workspace.verify()
+
     def test_undeclared_environment_overrides_refuse_without_running_terraform(self):
         workspace = prepare_workspace(self.inventory, self.root)
         for name, value in (("TF_VAR_ruleset_repositories", "[]"), ("TF_CLI_ARGS_plan", "-var-file=other"),
