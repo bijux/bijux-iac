@@ -64,16 +64,19 @@ def collect(api,environment,config,*,modules,event=None):
     owners=population(before,modules[0])
     require(next(row for row in owners if row['owner']==SIGNER)['status']=='pending',
         'Common signer is not its actual current running execution')
-    inputs=source_inputs.observe(api,tested)
+    inputs=source_inputs.observe(api,tested,authentication=config.get('public_read_authentication','anonymous'))
     refreshed,after=identity.execution(environment,api,config,event,root_path=PATH)
     require(refreshed==observed and before==after and population(after,modules[0])==owners,
         'Common producer execution changed during collection')
     signer=next(row for row in owners if row['owner']==SIGNER)
-    return {'schema':1,'role':'infrastructure-common-qualification','scope':'isolated-qualification-only',
+    result={'schema':1,'role':'infrastructure-common-qualification','scope':'isolated-qualification-only',
         'validation':'passed','native':observed,'tested_source':{**SOURCE,'revision':tested},
         'native_owners':[row for row in owners if row['owner']!=SIGNER], 'input_digests':inputs,
         'signer':signer,'observation':api.observation(),'application_ready':False,'remote_writes':False,
         'production_admission':False}
+    if config['schema']==2:
+        result.update(schema=2,public_read_authentication=config['public_read_authentication'])
+    return result
 
 
 def signed_main():

@@ -10,17 +10,22 @@ from urllib.request import Request
 from scripts.execution.inputs import FILES,selected
 from scripts.io.json import strict_json
 from scripts.standards.source import commit_id,require
-from scripts.validation.github.contracts import SOURCE
+from scripts.validation.github.contracts import SOURCE, PUBLIC_READ_AUTHENTICATION
 
 API='https://api.github.com/repos/bijux/bijux-iac'
 
 
-def read(api,url,*,maximum=16*1024*1024):
+def read(api,url,*,maximum=16*1024*1024,authentication='anonymous'):
+    require(authentication in {'anonymous',PUBLIC_READ_AUTHENTICATION},'Unadmitted immutable public read authentication')
     require(url==API or re.fullmatch(re.escape(API)+r'/git/(?:commits/[a-f0-9]{40}|trees/[a-f0-9]{40}\?recursive=1)',url)
         or re.fullmatch(r'https://codeload.github.com/bijux/bijux-iac/tar.gz/[a-f0-9]{40}',url),
         'Immutable input read left fixed public source origins')
     api.reserve()
-    with api.opener.open(Request(url,headers={'Accept':'application/vnd.github+json','User-Agent':'bijux-infrastructure-source','Cache-Control':'no-cache'}),
+    headers={'Accept':'application/vnd.github+json','User-Agent':'bijux-infrastructure-source','Cache-Control':'no-cache'}
+    if authentication != 'anonymous' and url.startswith(API):
+        require(isinstance(api.token,str) and api.token,'Explicit native read-only source token is unavailable')
+        headers['Authorization']='Bearer '+api.token
+    with api.opener.open(Request(url,headers=headers),
         timeout=min(30,max(1,api.seconds-(time.monotonic()-api.started)))) as response:
         require(response.status==200 and response.geturl()==url,'Immutable public source input is unavailable')
         body=response.read(maximum+1)
@@ -28,14 +33,14 @@ def read(api,url,*,maximum=16*1024*1024):
     return body
 
 
-def observe(api,revision):
-    commit_id(revision);metadata=strict_json(read(api,API))
+def observe(api,revision,*,authentication='anonymous'):
+    commit_id(revision);metadata=strict_json(read(api,API,authentication=authentication))
     require(metadata.get('id')==SOURCE['repository_id'] and type(metadata.get('id')) is int
         and metadata.get('full_name')==SOURCE['repository'] and metadata.get('owner',{}).get('id')==SOURCE['owner_id']
         and metadata.get('private') is False,'Immutable source repository ownership differs')
-    commit=strict_json(read(api,API+'/git/commits/'+revision));tree_id=commit.get('tree',{}).get('sha')
+    commit=strict_json(read(api,API+'/git/commits/'+revision,authentication=authentication));tree_id=commit.get('tree',{}).get('sha')
     require(commit.get('sha')==revision and isinstance(tree_id,str) and re.fullmatch(r'[a-f0-9]{40}',tree_id), 'Immutable source commit is unavailable')
-    tree=strict_json(read(api,API+'/git/trees/'+tree_id+'?recursive=1'))
+    tree=strict_json(read(api,API+'/git/trees/'+tree_id+'?recursive=1',authentication=authentication))
     require(tree.get('sha')==tree_id and tree.get('truncated') is False and isinstance(tree.get('tree'),list)
         and len(tree['tree'])<=20000,'Complete immutable input tree is unavailable')
     rows=tree['tree'];require(all(isinstance(row,dict) and isinstance(row.get('path'),str) for row in rows)
@@ -43,7 +48,7 @@ def observe(api,revision):
     expected={row['path']:row for row in rows if selected(row['path']) and row.get('type')!='tree'}
     require(FILES<=set(expected) and 0<len(expected)<=2000 and all(row.get('type')=='blob' and row.get('mode') in {'100644','100755'}
         and isinstance(row.get('sha'),str) and re.fullmatch(r'[a-f0-9]{40}',row['sha']) for row in expected.values()), 'Complete ordinary source input population is required')
-    return archive_inputs(api,read(api,'https://codeload.github.com/bijux/bijux-iac/tar.gz/'+revision),expected)
+    return archive_inputs(api,read(api,'https://codeload.github.com/bijux/bijux-iac/tar.gz/'+revision,authentication=authentication),expected)
 
 
 def archive_inputs(api,body,expected):

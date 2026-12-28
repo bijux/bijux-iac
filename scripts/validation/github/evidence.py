@@ -25,7 +25,8 @@ def collect(api,native,identity,config,*,archive_members,inventory=None):
         require(len(rows)==1,'Exact physical duty owner is missing or duplicated')
         job=rows[0];member=duty+'.json';name='iac-duty-'+duty+'-'+suffix
         metadata,body,digest=receive(api,native,inventory,name,member,archive_members=archive_members)
-        value=strict_json(body);validate(value,duty,identity,terraform=config['terraform'],plan_scope=config['plan_scope'])
+        value=strict_json(body);validate(value,duty,identity,terraform=config['terraform'],plan_scope=config['plan_scope'],
+            authentication=config.get('public_read_authentication','anonymous'))
         require(value['native'].get('job_id')==job['id'] and value['native'].get('check_run_url')==job['check_run_url'],
                 'Duty receipt borrows another physical native executor')
         require(inputs is None or inputs==value['input_digests'],'Duty source input population changed between owners')
@@ -34,6 +35,7 @@ def collect(api,native,identity,config,*,archive_members,inventory=None):
             'artifact_id':metadata['id'],'archive_sha256':digest,'member':member,'member_sha256':hashlib.sha256(body).hexdigest()})
         if duty=='plan':plan=value['plan']
     require(inputs and plan is not None,'Complete infrastructure obligations and nonempty plan inputs are required')
-    require(inputs==source_inputs.observe(api,identity['tested_source']['revision']),
+    require(inputs==source_inputs.observe(api,identity['tested_source']['revision'],
+        authentication=config.get('public_read_authentication','anonymous')),
             'Duty input map differs from complete independently read immutable source bytes')
     return {'artifacts':artifacts,'input_digests':inputs,'plan_summary':plan}

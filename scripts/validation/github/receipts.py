@@ -3,10 +3,10 @@ from __future__ import annotations
 import re
 from pathlib import PurePosixPath
 from scripts.standards.source import require
-from scripts.validation.github.contracts import DUTIES, COMMANDS
+from scripts.validation.github.contracts import DUTIES, COMMANDS, PUBLIC_READ_AUTHENTICATION
 
 
-def validate(value,duty,identity,*,terraform=None,plan_scope=None):
+def validate(value,duty,identity,*,terraform=None,plan_scope=None,authentication='anonymous'):
     expected={'schema','duty','status','native','input_digests','commands','application_ready','remote_writes'}
     if duty in {'terraform-format','terraform-validate','plan'}:expected.add('terraform')
     if duty=='plan':expected.add('plan')
@@ -30,15 +30,21 @@ def validate(value,duty,identity,*,terraform=None,plan_scope=None):
     require([row['argv'] for row in commands]==COMMANDS[duty], 'Duty command population differs from its owned recipe')
     if duty in {'terraform-format','terraform-validate','plan'} and terraform is not None:
         require(value['terraform']==terraform,'Terraform installation differs from independently admitted supply')
-    if duty=='plan':validate_plan(value,identity,plan_scope=plan_scope)
+    if duty=='plan':validate_plan(value,identity,plan_scope=plan_scope,authentication=authentication)
     return value
 
 
-def validate_plan(value,identity,*,plan_scope=None):
-    plan=value.get('plan',{});require(plan.get('github_authentication')=='anonymous' and plan.get('application_ready') is False
+def validate_plan(value,identity,*,plan_scope=None,authentication='anonymous'):
+    require(authentication in {'anonymous',PUBLIC_READ_AUTHENTICATION},'Unadmitted expected plan authentication')
+    plan=value.get('plan',{});require(plan.get('github_authentication')==authentication and plan.get('application_ready') is False
         and plan.get('remote_writes') is False and isinstance(plan.get('scope'),list) and len(set(plan['scope']))==12
         and not set(plan['scope'])&{'bijux-std','bijux-iac'} and plan.get('public_reads',{}).get('failures')==0,
         'Plan scope or anonymous read-only boundary differs')
+    if authentication != 'anonymous':
+        require(plan['public_reads'].get('version')==2
+                and plan['public_reads'].get('authentication')==authentication
+                and plan['public_reads'].get('remote_writes') is False,
+                'Plan did not retain the independently admitted public read mode')
     receipt=plan.get('plan',{})
     require(receipt.get('status')=='planned' and receipt.get('privileged') is False and receipt.get('remote_writes') is False
         and receipt.get('commit')==identity['tested_source']['revision'] and receipt.get('input_digests')==value['input_digests'],
