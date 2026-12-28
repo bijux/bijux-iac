@@ -185,6 +185,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          action_profile=consumer
+          if [[ "${GITHUB_REPOSITORY}" == "bijux/bijux-std" ]]; then action_profile=source; fi
           python3 .github/scripts/check_pinned_actions.py \
             --manifest-managed .github/standards/repo-config.manifest.json \
+            --profile "${action_profile}" --repository "${GITHUB_REPOSITORY##*/}" \
             .github/workflows

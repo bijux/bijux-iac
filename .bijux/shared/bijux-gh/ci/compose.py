@@ -112,7 +112,7 @@ PY_PLAN
          'run':'''set -euo pipefail
 if [[ "$CONTRACT_OPERATION" == standard ]]; then
   sha256sum --check .github/bijux-std-shared.sha256
-  python3 .github/scripts/check_pinned_actions.py --manifest-managed .github/standards/repo-config.manifest.json .github/workflows
+  python3 .github/scripts/check_pinned_actions.py --manifest-managed .github/standards/repo-config.manifest.json --profile source .github/workflows
   make bijux-std-checks
   python3 -B shared/bijux-gitlab/pipeline.py --check
   python3 -B shared/bijux-gh/ci/compose.py --check

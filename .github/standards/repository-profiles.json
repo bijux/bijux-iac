@@ -244,7 +244,8 @@
             "owner": "bijux/bijux-iac",
             "path": ".github/workflows/github-governance-plan.yml",
             "events": [
-              "pull_request"
+              "pull_request",
+              "workflow_dispatch"
             ],
             "app_id": 15368,
             "source_path": ".github/workflows/github-governance-plan.yml",

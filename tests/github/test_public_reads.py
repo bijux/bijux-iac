@@ -20,6 +20,11 @@ class Response(BytesIO):
         self.headers = headers or {}
 
 
+class RefusalBody(BytesIO):
+    def read(self, *args):
+        raise AssertionError('Refusal bodies must not be read for diagnostics')
+
+
 class PublicReadsTests(unittest.TestCase):
     def gateway(self, root, **kwargs):
         from scripts.github.public_reads import ReadGateway
@@ -110,6 +115,84 @@ class PublicReadsTests(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError):
                     urllib.request.urlopen(gateway.url + '/repos/bijux/bijux-iac')
             self.assertEqual(len(calls), 3)
+
+    def test_http_refusal_retains_only_validated_rate_diagnostics(self):
+        for status, headers, reason, expected in [
+            (403, {'X-RateLimit-Limit': '60', 'X-RateLimit-Remaining': '0',
+                   'X-RateLimit-Used': '60', 'X-RateLimit-Reset': '1800000000',
+                   'X-RateLimit-Resource': 'core'}, 'rate-limit-exhausted',
+             {'x-ratelimit-limit': 60, 'x-ratelimit-remaining': 0,
+              'x-ratelimit-used': 60, 'x-ratelimit-reset': 1800000000,
+              'x-ratelimit-resource': 'core'}),
+            (403, {'X-RateLimit-Remaining': '7'}, 'forbidden-unclassified',
+             {'x-ratelimit-remaining': 7}),
+            (403, {}, 'forbidden-unclassified', {}),
+            (429, {}, 'rate-limit-response', {}),
+            (503, {}, 'upstream-server-error', {}),
+            (403, {'Retry-After': 'Wed, 21 Oct 2015 07:28:00 GMT'},
+             'retry-after-response', {'retry-after': {'at_unix': 1445412480}}),
+        ]:
+            with self.subTest(status=status, headers=headers), tempfile.TemporaryDirectory(dir=ROOT / 'artifacts') as directory:
+                bodies = []
+                def upstream(request, timeout):
+                    body = RefusalBody(b'{"private":"raw-body-marker"}'); bodies.append(body)
+                    raise urllib.error.HTTPError(request.full_url, status, 'private-body-marker',
+                        {**headers, 'Authorization': 'credential-marker',
+                         'Set-Cookie': 'cookie-marker', 'X-Unreviewed': 'other-marker'},
+                        body)
+                with self.gateway(Path(directory), opener=upstream) as gateway, \
+                        patch('scripts.github.public_reads.time.sleep'):
+                    with self.assertRaises(ValueError):
+                        gateway.fetch('/repos/bijux/bijux-iac')
+                self.assertTrue(bodies and all(body.closed for body in bodies))
+                record = gateway.receipt['requests'][0]
+                self.assertEqual(record, {'path': '/repos/bijux/bijux-iac', 'status': status,
+                                         'failure_reason': reason, 'response_headers': expected})
+                serialized = Path(directory, 'reads.json').read_text()
+                for marker in ('private-body-marker', 'credential-marker', 'cookie-marker',
+                               'other-marker', 'raw-body-marker', 'Authorization', 'Set-Cookie'):
+                    self.assertNotIn(marker, serialized)
+
+    def test_duplicate_and_malformed_rate_headers_cannot_classify_exhaustion(self):
+        from email.message import Message
+        for pairs in [
+            [('X-RateLimit-Remaining', '0'), ('x-ratelimit-remaining', '7')],
+            [('X-RateLimit-Remaining', '-1'), ('Retry-After', 'credential-marker')],
+            [('X-RateLimit-Remaining', '0\ncredential-marker')],
+            [('X-RateLimit-Remaining', '0\n')],
+            [('X-RateLimit-Remaining', '0\u2028')],
+            [('X-RateLimit-Remaining', '999999999999999999999999999')],
+            [('X-RateLimit-Resource', 'credential-marker')],
+            [('Retry-After', 'Wed, 21 Oct 2015 07:28:00 GMT credential-marker')],
+        ]:
+            headers = Message()
+            for name, value in pairs:
+                headers[name] = value
+            with self.subTest(pairs=pairs), tempfile.TemporaryDirectory(dir=ROOT / 'artifacts') as directory:
+                def upstream(request, timeout):
+                    raise urllib.error.HTTPError(request.full_url, 403, 'forbidden', headers, None)
+                with self.gateway(Path(directory), opener=upstream) as gateway:
+                    with self.assertRaises(ValueError):
+                        gateway.fetch('/repos/bijux/bijux-iac')
+                record = gateway.receipt['requests'][0]
+                self.assertEqual(record['failure_reason'], 'forbidden-unclassified')
+                self.assertEqual(record['response_headers'], {})
+
+    def test_numeric_retry_after_diagnostics_preserve_bounded_backoff(self):
+        for value, calls, delay in [('2', 3, 2), ('3', 1, None)]:
+            with self.subTest(value=value), tempfile.TemporaryDirectory(dir=ROOT / 'artifacts') as directory:
+                def upstream(request, timeout):
+                    raise urllib.error.HTTPError(request.full_url, 403, 'forbidden', {'Retry-After': value}, None)
+                with self.gateway(Path(directory), opener=upstream) as gateway, \
+                        patch('scripts.github.public_reads.time.sleep') as sleep:
+                    with self.assertRaises(ValueError):
+                        gateway.fetch('/repos/bijux/bijux-iac')
+                    self.assertEqual(gateway.receipt['upstream_requests'], calls)
+                    self.assertEqual(sleep.call_count, calls - 1)
+                    if delay is not None:
+                        sleep.assert_called_with(delay)
+                self.assertTrue(all(row['response_headers'] == {'retry-after': {'seconds': int(value)}}
+                                    for row in gateway.receipt['requests']))
 
     def test_existing_api_uses_explicit_loopback_transport_without_cli_fallback(self):
         from scripts.github.api import gh_api_json, list_rulesets

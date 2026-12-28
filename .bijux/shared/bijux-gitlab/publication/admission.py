@@ -180,8 +180,10 @@ def snapshot(read, route, sha, child, caller, parent, contracts):
     rows = inventory(read, prefix, parent, 'jobs')
     require({row.get('name') for row in rows if isinstance(row, dict)} == set(contracts),
             'Parent physical execution differs from source-owned contracts')
+    frontend = {name for name, contract in contracts.items() if contract['frontend']}
+    renderer_controls = {name for name in frontend if contracts[name]['operation'] == 'renderer'}
     qualified = JOBS.qualify_jobs(rows, project_id=project, pipeline_id=parent, commit_sha=sha,
-        required_names=set(contracts), frontend_names={name for name, contract in contracts.items() if contract['frontend']})
+        required_names=set(contracts), frontend_names=frontend, renderer_control_names=renderer_controls)
     return qualified['selected_jobs'], parent_row['source'], bridge['id']
 
 

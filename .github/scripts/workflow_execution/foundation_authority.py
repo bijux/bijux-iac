@@ -50,7 +50,7 @@ def contract_schema(name: str) -> dict:
     }
     if name == 'bijux-iac':
         workflows['infrastructure'] = workflow('bijux/bijux-iac', '.github/workflows/github-governance-plan.yml',
-                                               ['pull_request'], native[4:])
+                                               ['pull_request', 'workflow_dispatch'], native[4:])
     return {
         'schema': 1, 'default_profile': 'gitlab-owned',
         'identities': {

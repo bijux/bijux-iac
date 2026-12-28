@@ -419,3 +419,54 @@ retry resumes missing immutable versions. Authentication or network failures
 are never interpreted as absent packages. The controller re-admits source,
 checks and tag at the write boundary. Configuring this contract does not execute
 publication, reserve names, bootstrap credentials or attest a registry release.
+
+## Workflow action-pin input selection
+
+Run the checker from the repository root. Owning standards gates select the
+`source` profile; the manifest-only legacy invocation also defaults to `source`:
+
+```sh
+python3 .github/scripts/check_pinned_actions.py \
+  --manifest-managed .github/standards/repo-config.manifest.json \
+  --profile source .github/workflows
+```
+
+This requires every canonical managed workflow source, the authored base workflow
+sources, and Std's selected runtime workflows. A consumer gate selects its exact
+manifest repository instead:
+
+```sh
+python3 .github/scripts/check_pinned_actions.py \
+  --manifest-managed .github/standards/repo-config.manifest.json \
+  --profile consumer --repository bijux-atlas .github/workflows
+```
+
+Consumer requirements come from the base workflow mappings, `workflow_allowlist`,
+selected `ci`/`verify` wrappers and `repository_owned_workflows`. Canonical
+source-only files and disabled managed runtimes need not exist in a consumer.
+Raw synchronized mirrors remain governed by projection and checksum verification.
+Additional runtime YAML files present in `.github/workflows` are inspected as
+optional repository-owned inputs. Every declared required file must exist even
+when other valid workflows are present; an empty explicitly supplied directory
+fails admission. The JSON result names required and inspected inputs, deliberate
+exclusions with reasons, and references outside the pin guarantee. It supplies
+this gate's effective membership for aggregate decisions; it does not claim a
+complete product or release decision.
+
+Without a manifest, explicit workflow paths form the required selection. A
+repository or isolated input with no workflows must deliberately select
+`--profile workflow-free [<empty-directory>]`. With no directory argument, this
+checks `.github/workflows` when present. This selection rejects any workflow and
+cannot replace a manifest-managed source or consumer profile; the governed
+profiles currently all require base workflows.
+
+The pin guarantee covers remote GitHub job and step `uses` references, including
+reusable workflows and remote composite action entrypoints: each must use a full
+40-character commit SHA. It does not recursively certify an action's internals.
+`docker://` references, job/service container images, local actions, local
+reusable workflows and local composite internals are explicitly reported outside
+that guarantee. Their executable content and image identities remain under the
+repository owner's action/container policy and, where selected, the existing
+source-closure and runtime supply verification. A successful action-pin result
+alone is not evidence that these inputs have immutable image pins or complete
+transitive provenance.

@@ -1,66 +1,330 @@
-name: github-governance-plan
-
-on:
-  pull_request:
-    branches: [main]
-
-permissions:
-  contents: read
-
-jobs:
-  contracts:
-    name: "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / contracts"
-    if: ${{ (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh')) }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-      - name: Run inventory and application contracts
-        run: make contract-tests
-
-  plan:
-    name: "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / plan"
-    if: ${{ (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh')) }}
-    needs: contracts
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TF_VAR_github_token: ${{ github.token }}
-      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/artifacts/python/pycache
-    steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@5e8dbf3c6d9deaf4193ca7a8fb23f2ac83bb6c85 # v4.0.0
-        with:
-          terraform_version: 1.16.5
-          terraform_wrapper: false
-      - name: Plan repository settings and rulesets without write credentials
-        run: python3 -m scripts.execution.application plan
-      - name: Retain governance receipt
-        if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: governance-plan-receipt
-          path: artifacts/governance/receipt.json
-          if-no-files-found: error
-
-  governance:
-    name: "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / governance"
-    if: ${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh'))) && (always()) }}
-    needs: [contracts, plan]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require successful contracts and read-only plan
-        env:
-          CONTRACTS_RESULT: ${{ needs.contracts.result }}
-          PLAN_RESULT: ${{ needs.plan.result }}
-        run: |
-          set -euo pipefail
-          [[ "$CONTRACTS_RESULT" == "success" ]] || exit 1
-          [[ "$PLAN_RESULT" == "success" ]] || exit 1
+{
+  "name": "native infrastructure validation",
+  "on": {
+    "pull_request": {
+      "branches": [
+        "main"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read",
+    "actions": "read",
+    "pull-requests": "read"
+  },
+  "defaults": {
+    "run": {
+      "shell": "bash",
+      "working-directory": "tested-source"
+    }
+  },
+  "jobs": {
+    "contracts": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / contracts",
+      "runs-on": "ubuntu-24.04",
+      "container": {
+        "image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+      },
+      "timeout-minutes": 20,
+      "env": {
+        "BIJUX_TESTED_SOURCE_REVISION": "${{ github.sha }}",
+        "BIJUX_NATIVE_READ_TOKEN": "${{ github.token }}",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "steps": [
+        {
+          "name": "Checkout exact infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Admit checkout and verified runtime",
+          "run": "python3 -B -m scripts.validation.github.cli setup"
+        },
+        {
+          "name": "Execute owned infrastructure obligation",
+          "run": "python3 -B -m scripts.validation.github.cli duty --duty contracts"
+        },
+        {
+          "name": "Retain sanitized contracts receipt",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+          "with": {
+            "name": "iac-duty-contracts-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "tested-source/artifacts/validation/duties/contracts/contracts.json",
+            "if-no-files-found": "error",
+            "retention-days": 14
+          }
+        }
+      ],
+      "if": "${{ (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh')) }}"
+    },
+    "terraform-format": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / terraform format",
+      "runs-on": "ubuntu-24.04",
+      "container": {
+        "image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+      },
+      "timeout-minutes": 20,
+      "env": {
+        "BIJUX_TESTED_SOURCE_REVISION": "${{ github.sha }}",
+        "BIJUX_NATIVE_READ_TOKEN": "${{ github.token }}",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "steps": [
+        {
+          "name": "Checkout exact infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Admit checkout and verified runtime",
+          "run": "python3 -B -m scripts.validation.github.cli setup"
+        },
+        {
+          "name": "Execute owned infrastructure obligation",
+          "run": "python3 -B -m scripts.validation.github.cli duty --duty terraform-format"
+        },
+        {
+          "name": "Retain sanitized terraform-format receipt",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+          "with": {
+            "name": "iac-duty-terraform-format-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "tested-source/artifacts/validation/duties/terraform-format/terraform-format.json",
+            "if-no-files-found": "error",
+            "retention-days": 14
+          }
+        }
+      ],
+      "if": "${{ (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh')) }}"
+    },
+    "terraform-validate": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / terraform validation",
+      "runs-on": "ubuntu-24.04",
+      "container": {
+        "image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+      },
+      "timeout-minutes": 20,
+      "env": {
+        "BIJUX_TESTED_SOURCE_REVISION": "${{ github.sha }}",
+        "BIJUX_NATIVE_READ_TOKEN": "${{ github.token }}",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "steps": [
+        {
+          "name": "Checkout exact infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Admit checkout and verified runtime",
+          "run": "python3 -B -m scripts.validation.github.cli setup"
+        },
+        {
+          "name": "Execute owned infrastructure obligation",
+          "run": "python3 -B -m scripts.validation.github.cli duty --duty terraform-validate"
+        },
+        {
+          "name": "Retain sanitized terraform-validate receipt",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+          "with": {
+            "name": "iac-duty-terraform-validate-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "tested-source/artifacts/validation/duties/terraform-validate/terraform-validate.json",
+            "if-no-files-found": "error",
+            "retention-days": 14
+          }
+        }
+      ],
+      "if": "${{ (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh')) }}"
+    },
+    "standards": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / pinned standards",
+      "runs-on": "ubuntu-24.04",
+      "container": {
+        "image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+      },
+      "timeout-minutes": 20,
+      "env": {
+        "BIJUX_TESTED_SOURCE_REVISION": "${{ github.sha }}",
+        "BIJUX_NATIVE_READ_TOKEN": "${{ github.token }}",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "steps": [
+        {
+          "name": "Checkout exact infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Admit checkout and verified runtime",
+          "run": "python3 -B -m scripts.validation.github.cli setup"
+        },
+        {
+          "name": "Execute owned infrastructure obligation",
+          "run": "python3 -B -m scripts.validation.github.cli duty --duty standards"
+        },
+        {
+          "name": "Retain sanitized standards receipt",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+          "with": {
+            "name": "iac-duty-standards-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "tested-source/artifacts/validation/duties/standards/standards.json",
+            "if-no-files-found": "error",
+            "retention-days": 14
+          }
+        }
+      ],
+      "if": "${{ (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh')) }}"
+    },
+    "plan": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / plan",
+      "runs-on": "ubuntu-24.04",
+      "container": {
+        "image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+      },
+      "timeout-minutes": 20,
+      "env": {
+        "BIJUX_TESTED_SOURCE_REVISION": "${{ github.sha }}",
+        "BIJUX_NATIVE_READ_TOKEN": "${{ github.token }}",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "steps": [
+        {
+          "name": "Checkout exact infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Admit checkout and verified runtime",
+          "run": "python3 -B -m scripts.validation.github.cli setup"
+        },
+        {
+          "name": "Execute owned infrastructure obligation",
+          "run": "python3 -B -m scripts.validation.github.cli duty --duty plan"
+        },
+        {
+          "name": "Retain sanitized plan receipt",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+          "with": {
+            "name": "iac-duty-plan-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "tested-source/artifacts/validation/duties/plan/plan.json",
+            "if-no-files-found": "error",
+            "retention-days": 14
+          }
+        }
+      ],
+      "needs": [
+        "contracts",
+        "terraform-format",
+        "terraform-validate",
+        "standards"
+      ],
+      "if": "${{ (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh')) }}"
+    },
+    "governance": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / governance",
+      "runs-on": "ubuntu-24.04",
+      "container": {
+        "image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+      },
+      "timeout-minutes": 20,
+      "env": {
+        "BIJUX_TESTED_SOURCE_REVISION": "${{ github.sha }}",
+        "BIJUX_NATIVE_READ_TOKEN": "${{ github.token }}",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "BIJUX_VALIDATION_NEEDS": "${{ toJSON(needs) }}"
+      },
+      "steps": [
+        {
+          "name": "Checkout exact infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Admit checkout and verified runtime",
+          "run": "python3 -B -m scripts.validation.github.cli setup"
+        },
+        {
+          "name": "Require complete successful infrastructure evidence",
+          "run": "python3 -B -m scripts.validation.github.cli governance"
+        },
+        {
+          "name": "Retain sanitized governance receipt",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+          "with": {
+            "name": "iac-governance-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "tested-source/artifacts/validation/governance/governance.json",
+            "if-no-files-found": "error",
+            "retention-days": 14
+          }
+        }
+      ],
+      "needs": [
+        "contracts",
+        "terraform-format",
+        "terraform-validate",
+        "standards",
+        "plan"
+      ],
+      "if": "${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh'))) && (always()) }}"
+    },
+    "origin": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}iac / origin",
+      "needs": "governance",
+      "permissions": {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read",
+        "id-token": "write",
+        "attestations": "write"
+      },
+      "uses": "bijux/bijux-iac/.github/workflows/infrastructure-origin.yml@5bf8ccfeece3ee1ca0856204ef30794e0cb9afcf",
+      "with": {
+        "tested-source-revision": "${{ github.sha }}"
+      },
+      "if": "${{ (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh')) }}"
+    }
+  }
+}

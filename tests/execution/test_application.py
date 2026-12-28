@@ -107,21 +107,26 @@ class ApplicationBoundaryTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/github-governance-plan.yml").read_text()
         self.assertNotIn("secrets.", workflow)
         document = workflow_policy().parse_workflow(workflow.encode(), "github-governance-plan.yml")
-        self.assertEqual(document["on"], {"pull_request": {"branches": ["main"]}})
+        self.assertEqual(document["on"], {"pull_request": {"branches": ["main"]},"workflow_dispatch":{}})
         self.assertNotIn("contents: write", workflow)
-        self.assertIn("TF_VAR_github_token: ${{ github.token }}", workflow)
+        self.assertFalse(any(name.startswith('TF_VAR_') for name in document['jobs']['plan']['env']))
+        from scripts.execution.gitlab_plan import anonymous_environment
+        environment=anonymous_environment({'TF_VAR_github_token':'must-be-discarded'},'http://127.0.0.1',ROOT/'artifacts/native-infrastructure/environment-contract')
+        self.assertEqual(environment['TF_VAR_github_token'],'')
+        self.assertNotIn('GH_TOKEN',environment)
 
     def test_owned_aggregate_rejects_failure_cancellation_and_skips(self):
-        import subprocess
-        workflow = (ROOT / ".github/workflows/github-governance-plan.yml").read_text()
-        command = workflow.rsplit("        run: |\n", 1)[1]
-        command = "\n".join(line[10:] for line in command.splitlines())
-        for dependency in ["CONTRACTS_RESULT", "PLAN_RESULT"]:
+        import json
+        from scripts.validation.github.contracts import DUTIES
+        from scripts.validation.github.governance import prerequisites
+        for dependency in DUTIES:
             for result in ["success", "failure", "cancelled", "skipped"]:
                 with self.subTest(dependency=dependency, result=result):
-                    environment = {"CONTRACTS_RESULT": "success", "PLAN_RESULT": "success", dependency: result}
-                    status = subprocess.run(["bash", "-c", command], env=environment, capture_output=True).returncode
-                    self.assertEqual(status == 0, result == "success")
+                    needs={key:{'result':result if key==dependency else 'success'} for key in DUTIES}
+                    environment={'BIJUX_VALIDATION_NEEDS':json.dumps(needs)}
+                    if result=='success':self.assertEqual(prerequisites(environment),needs)
+                    else:
+                        with self.assertRaises(ValueError):prerequisites(environment)
 
     def test_changed_inputs_and_nonprivileged_plans_are_rejected_before_writes(self):
         from unittest.mock import patch

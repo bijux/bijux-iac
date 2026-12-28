@@ -24,7 +24,7 @@
         "generation": 0,
         "profile": "gitlab-owned"
       },
-      "contract_sha256": "8d1ff858f7b3e0341538ca6f6b84437258f4acbfc20fa5cf5c950b144b4712fd",
+      "contract_sha256": "c56faa9cfceef0237cf56a463f9fbd3b13aaa1594c4109241c69c6b9bfcf1cc2",
       "desired": "gitlab-owned",
       "name": "bijux-iac",
       "observed": {
@@ -41,6 +41,6 @@
   "schema": 1,
   "standard": {
     "repository": "bijux/bijux-std",
-    "sha": "e72af78cd28e08512ea0de1557afeba3f5b87be5"
+    "sha": "8f0e4a8a49d89c2a5b2130e2d9965a412cd33528"
   }
 }
