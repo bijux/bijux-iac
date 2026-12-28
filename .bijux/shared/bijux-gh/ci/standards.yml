@@ -1,5 +1,5 @@
 {
-  "name": "bijux-std native qualification",
+  "name": "bijux-std native verification",
   "on": {
     "workflow_dispatch": {
       "inputs": {

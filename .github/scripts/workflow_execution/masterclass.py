@@ -23,7 +23,7 @@ ACTION_PIN_SOURCES = {
     'actions/upload-artifact': 'shared/bijux-gh/workflows/release-artifacts.yml',
     'actions/download-artifact': 'shared/bijux-gh/workflows/release-ghcr.yml',
     'actions/setup-node': 'shared/bijux-gh/workflows/deploy-docs.yml',
-    'astral-sh/setup-uv': '.github/workflows/bijux-std.yml',
+    'astral-sh/setup-uv': '.github/standards/workflow-sources/bijux-std.yml',
     'ruby/setup-ruby': 'shared/bijux-gh/workflows/github-policy.yml',
 }
 

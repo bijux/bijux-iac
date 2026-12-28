@@ -70,7 +70,7 @@ class FoundationTransition:
         for name in FOUNDATIONS:
             row = self.row(name)
             # Freezing an existing GitHub owner must retain its resource custody.
-            if row['desired'] == 'github-owned' or (row['desired'] == 'frozen' and row['activated']['profile'] == 'github-owned'):
+            if row['desired'] == 'github-owned' or (row['desired'] in {'frozen', 'github-validation'} and row['activated']['profile'] == 'github-owned'):
                 selected.add(name)
         return selected
 
@@ -144,7 +144,7 @@ def require_view(view: FoundationTransition) -> FoundationTransition:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    choices = ['gitlab-owned', 'github-qualification', 'frozen', 'github-owned']
+    choices = ['gitlab-owned', 'github-qualification', 'github-validation', 'frozen', 'github-owned']
     parser.add_argument('--std-profile', choices=choices)
     parser.add_argument('--iac-profile', choices=choices)
     parser.add_argument('--output', type=Path, help='write a new prospective declaration under repository artifacts')

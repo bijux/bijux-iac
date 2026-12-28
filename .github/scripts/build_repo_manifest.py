@@ -330,10 +330,10 @@ def reviewed_profiles() -> dict[str, dict]:
 
 
 def merge_repository_profile(existing: dict, profile: dict) -> dict:
-    """Authority-only declarations extend captured Std state without adopting live files."""
-    if set(profile) == {'name', 'foundation_authority'}:
+    """Reviewed Std declarations extend captured state without adopting live files."""
+    if profile.get('name') == 'bijux-std' or set(profile) == {'name', 'foundation_authority'}:
         if not existing or profile['name'] != 'bijux-std':
-            raise ValueError('authority-only profile requires the existing captured Std declaration')
+            raise ValueError('Std profile extensions require the existing captured Std declaration')
         return {**copy.deepcopy(existing), **copy.deepcopy(profile)}
     return copy.deepcopy(profile)
 

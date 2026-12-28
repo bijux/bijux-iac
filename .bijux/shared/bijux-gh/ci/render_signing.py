@@ -16,7 +16,9 @@ ATTEST='actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
 UPLOAD='actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f'
 
 
-def source_inputs():
+def source_inputs(*,include_github_policy=False):
+    if type(include_github_policy) is not bool:
+        raise ValueError('Explicit owned signer family profile required')
     package=ROOT/'shared/bijux-ci'
     paths=['bijux_ci/__init__.py','bijux_ci/contracts/__init__.py','bijux_ci/contracts/discovery.py',
         'bijux_ci/contracts/coverage.py','bijux_ci/contracts/partitioning.py','bijux_ci/contracts/layout.json',
@@ -29,18 +31,22 @@ def source_inputs():
     def admission(identity,scope):
         return dict(repository_id=identity,owner_id=222414480,scope=scope,
             roots={'standards':['.github/workflows/bijux-std.yml'],'review':['.github/workflows/review-decision.yml','.github/workflows/pr-approval-policy.yml']})
-    config=dict(schema_version=1,owners=native_owners(ROOT),admissions={
+    config=dict(schema_version=1,owners=native_owners(ROOT,include_github_policy=include_github_policy),admissions={
         'bijux/bijux-std':admission(1212849789,'foundation'),
         'bijux/bijux-std-qualification':admission(1513781568,'isolated-qualification-only'),
         'bijux/bijux-iac-qualification':admission(1513781654,'isolated-qualification-only')},
         runtime_contract=dict(supply_lock_sha256=hashlib.sha256((package/'bijux_ci/runtime/supply.lock.json').read_bytes()).hexdigest(),
             interpretation='Source-owned locked bootstrap prerequisite with successful native job correlation; audit findings remain unresolved.'))
+    if include_github_policy:
+        config.update(schema_version=2,family_profile='standards-with-github-policy')
+        config['admissions']={'bijux/bijux-std':config['admissions']['bijux/bijux-std']}
+        config['admissions']['bijux/bijux-std']['roots']['review']=['.github/workflows/review-decision.yml']
     result['accepted-contract.json']=json.dumps(config,sort_keys=True,separators=(',',':')).encode()
     return result
 
 
-def render():
-    inputs=source_inputs()
+def render(*,include_github_policy=False):
+    inputs=source_inputs(include_github_policy=include_github_policy)
     document={'files':{name:base64.b64encode(body).decode('ascii') for name,body in inputs.items()},
               'sha256':{name:hashlib.sha256(body).hexdigest() for name,body in inputs.items()}}
     raw=json.dumps(document,sort_keys=True,separators=(',',':')).encode();compressed=gzip.compress(raw,mtime=0)
@@ -93,11 +99,25 @@ PY_SOURCE
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');args=parser.parse_args()
-    body=render()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true')
+    parser.add_argument('--output',type=Path,default=TARGET)
+    args=parser.parse_args()
+    target=args.output.absolute()
+    if any(path.is_symlink() for path in (target,*target.parents)):
+        raise ValueError('Trusted reusable output cannot contain symbolic path aliases')
+    target=target.resolve()
+    if target not in {TARGET,ROOT/'.github/workflows/producer-signing.yml'} and not target.is_relative_to(ROOT/'artifacts'):
+        raise ValueError('Trusted reusable output requires its owning source, Std workflow, or repository artifacts')
+    if target.exists() and (not target.is_file() or target.stat().st_nlink!=1):
+        raise ValueError('Trusted reusable output requires an unaliased regular file')
+    body=render(include_github_policy=target==ROOT/'.github/workflows/producer-signing.yml')
     if args.check:
-        if TARGET.read_text()!=body:raise ValueError('Trusted reusable source differs from its accepted embedded closure')
-    else:TARGET.write_text(body)
+        if not target.is_file() or target.read_text()!=body:
+            raise ValueError('Trusted reusable source differs from its accepted embedded closure')
+    else:
+        target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_text(body)
+        target.chmod(0o644)
 
 
 if __name__=='__main__':main()

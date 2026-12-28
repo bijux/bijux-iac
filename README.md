@@ -167,6 +167,11 @@ no bypass actors. GitHub Actions and personal GitLab mirror CI remain disabled.
 See [role-specific governance](docs/repository-authority.md) for the complete
 desired policy and observation requirements.
 
+The [protected authority rehearsal](docs/protected-authority-rehearsal.md) describes
+source-bound read-only packets, authentic external decisions, serialized protective
+operations and recovery that preserves new GitHub history. Source delivery alone
+does not activate that route.
+
 Merged pull-request branches are deleted automatically at the repository
 settings layer. That setting does not weaken the ruleset prohibition against
 deleting `main`.

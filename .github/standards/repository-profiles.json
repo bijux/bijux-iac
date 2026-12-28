@@ -105,7 +105,7 @@
         "gitlab"
       ],
       "foundation_authority": {
-        "schema": 1,
+        "schema": 2,
         "default_profile": "gitlab-owned",
         "identities": {
           "github": {
@@ -158,7 +158,10 @@
               "std / report",
               "iac / contracts",
               "iac / plan",
-              "iac / governance"
+              "iac / governance",
+              "iac / origin / execution origin",
+              "common / origin / execution origin",
+              "review / origin / execution origin"
             ],
             "canonical_gitlab_execution": "owner",
             "personal_gitlab_execution": "prohibited"
@@ -185,58 +188,69 @@
               "std / report",
               "iac / contracts",
               "iac / plan",
-              "iac / governance"
+              "iac / governance",
+              "iac / origin / execution origin",
+              "common / origin / execution origin",
+              "review / origin / execution origin"
             ],
             "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-validation": {
+            "development_owner": "none",
+            "integration_writer": "none",
+            "publication_writer": "none",
+            "github_execution": "read-only",
+            "required_contexts": [],
+            "candidate_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report",
+              "iac / contracts",
+              "iac / plan",
+              "iac / governance",
+              "iac / origin / execution origin",
+              "common / origin / execution origin",
+              "review / origin / execution origin"
+            ],
             "canonical_gitlab_execution": "prohibited",
             "personal_gitlab_execution": "prohibited"
           }
         },
         "workflows": {
-          "policy": {
-            "owner": "bijux/bijux-std",
-            "path": ".github/workflows/github-policy.yml",
+          "common": {
+            "owner": "bijux/bijux-iac",
+            "path": ".github/workflows/infrastructure-common.yml",
             "events": [
               "pull_request",
-              "merge_group"
+              "workflow_dispatch"
             ],
             "app_id": 15368,
-            "source_path": "shared/bijux-gh/workflows/github-policy.yml",
-            "source_ref": "exact-accepted-std-sha",
+            "source_path": ".github/workflows/infrastructure-common.yml",
+            "source_ref": "qualified-accepted-repository-sha",
             "contexts": [
-              "policy / github"
+              "policy / github",
+              "std / standard",
+              "std / report",
+              "common / origin / execution origin"
             ],
             "qualification": "unverified"
           },
-          "approval": {
-            "owner": "bijux/bijux-std",
-            "path": ".github/workflows/pr-approval-policy.yml",
+          "review": {
+            "owner": "bijux/bijux-iac",
+            "path": ".github/workflows/review-decision.yml",
             "events": [
               "pull_request_target",
               "pull_request_review"
             ],
             "app_id": 15368,
-            "source_path": "shared/bijux-gh/workflows/pr-approval-policy.yml",
-            "source_ref": "exact-accepted-std-sha",
+            "source_path": ".github/workflows/review-decision.yml",
+            "source_ref": "qualified-accepted-repository-sha",
             "contexts": [
-              "policy / pr approval"
-            ],
-            "qualification": "unverified"
-          },
-          "standard": {
-            "owner": "bijux/bijux-std",
-            "path": ".github/workflows/bijux-std.yml",
-            "events": [
-              "workflow_dispatch",
-              "pull_request",
-              "merge_group"
-            ],
-            "app_id": 15368,
-            "source_path": ".github/standards/workflow-sources/bijux-std.yml",
-            "source_ref": "exact-accepted-std-sha",
-            "contexts": [
-              "std / standard",
-              "std / report"
+              "policy / pr approval",
+              "review / origin / execution origin"
             ],
             "qualification": "unverified"
           },
@@ -253,7 +267,8 @@
             "contexts": [
               "iac / contracts",
               "iac / plan",
-              "iac / governance"
+              "iac / governance",
+              "iac / origin / execution origin"
             ],
             "qualification": "unverified"
           }
@@ -290,14 +305,56 @@
           "foundation_predecessor": "bijux-std",
           "gitlab_publisher_requires_actions_disabled": true,
           "rollback": "fresh-qualified-evidence-through-frozen-interval",
-          "historical_identities": "retain-projects-refs-tags-protections-and-review-evidence"
+          "historical_identities": "retain-projects-refs-tags-protections-and-review-evidence",
+          "read_only_validation": "zero-writers-retained-history-custody-and-source-bound-quarantined-roots",
+          "activation": "refuse-unqualified-production-producers-or-unverified-closure"
+        },
+        "producer_bindings": {
+          "schema": 1,
+          "repository": "bijux/bijux-iac",
+          "repository_id": 1223469411,
+          "owner_id": 222414480,
+          "app_id": 15368,
+          "qualification": "unverified",
+          "writer_grants": false,
+          "roles": {
+            "common": {
+              "root": ".github/workflows/infrastructure-common.yml",
+              "callee_repository": "bijux/bijux-iac",
+              "callee": ".github/workflows/common-origin.yml",
+              "callee_source_ref": "qualified-accepted-repository-signer-sha",
+              "signer_context": "common / origin / execution origin"
+            },
+            "review": {
+              "root": ".github/workflows/review-decision.yml",
+              "callee_repository": "bijux/bijux-iac",
+              "callee": ".github/workflows/review-origin.yml",
+              "callee_source_ref": "qualified-accepted-repository-signer-sha",
+              "signer_context": "review / origin / execution origin"
+            },
+            "infrastructure": {
+              "root": ".github/workflows/github-governance-plan.yml",
+              "callee_repository": "bijux/bijux-iac",
+              "callee": ".github/workflows/infrastructure-origin.yml",
+              "callee_source_ref": "qualified-accepted-repository-signer-sha",
+              "signer_context": "iac / origin / execution origin"
+            }
+          },
+          "acceptance": [
+            "maintained-authenticated-origin",
+            "complete-accepted-root-callee-action-closure",
+            "current-source-run-attempt",
+            "complete-native-job-check-populations",
+            "original-complete-case-or-review-inputs",
+            "final-successful-signer"
+          ]
         }
       }
     },
     {
       "name": "bijux-std",
       "foundation_authority": {
-        "schema": 1,
+        "schema": 2,
         "default_profile": "gitlab-owned",
         "identities": {
           "github": {
@@ -347,7 +404,9 @@
               "policy / github",
               "policy / pr approval",
               "std / standard",
-              "std / report"
+              "std / report",
+              "std / origin / execution origin",
+              "policy / origin / execution origin"
             ],
             "canonical_gitlab_execution": "owner",
             "personal_gitlab_execution": "prohibited"
@@ -371,44 +430,33 @@
               "policy / github",
               "policy / pr approval",
               "std / standard",
-              "std / report"
+              "std / report",
+              "std / origin / execution origin",
+              "policy / origin / execution origin"
             ],
             "candidate_contexts": [],
+            "canonical_gitlab_execution": "prohibited",
+            "personal_gitlab_execution": "prohibited"
+          },
+          "github-validation": {
+            "development_owner": "none",
+            "integration_writer": "none",
+            "publication_writer": "none",
+            "github_execution": "read-only",
+            "required_contexts": [],
+            "candidate_contexts": [
+              "policy / github",
+              "policy / pr approval",
+              "std / standard",
+              "std / report",
+              "std / origin / execution origin",
+              "policy / origin / execution origin"
+            ],
             "canonical_gitlab_execution": "prohibited",
             "personal_gitlab_execution": "prohibited"
           }
         },
         "workflows": {
-          "policy": {
-            "owner": "bijux/bijux-std",
-            "path": ".github/workflows/github-policy.yml",
-            "events": [
-              "pull_request",
-              "merge_group"
-            ],
-            "app_id": 15368,
-            "source_path": "shared/bijux-gh/workflows/github-policy.yml",
-            "source_ref": "exact-accepted-std-sha",
-            "contexts": [
-              "policy / github"
-            ],
-            "qualification": "unverified"
-          },
-          "approval": {
-            "owner": "bijux/bijux-std",
-            "path": ".github/workflows/pr-approval-policy.yml",
-            "events": [
-              "pull_request_target",
-              "pull_request_review"
-            ],
-            "app_id": 15368,
-            "source_path": "shared/bijux-gh/workflows/pr-approval-policy.yml",
-            "source_ref": "exact-accepted-std-sha",
-            "contexts": [
-              "policy / pr approval"
-            ],
-            "qualification": "unverified"
-          },
           "standard": {
             "owner": "bijux/bijux-std",
             "path": ".github/workflows/bijux-std.yml",
@@ -418,11 +466,29 @@
               "merge_group"
             ],
             "app_id": 15368,
-            "source_path": ".github/standards/workflow-sources/bijux-std.yml",
+            "source_path": "shared/bijux-gh/ci/compose.py",
             "source_ref": "exact-accepted-std-sha",
             "contexts": [
+              "policy / github",
               "std / standard",
-              "std / report"
+              "std / report",
+              "std / origin / execution origin"
+            ],
+            "qualification": "unverified"
+          },
+          "approval": {
+            "owner": "bijux/bijux-std",
+            "path": ".github/workflows/review-decision.yml",
+            "events": [
+              "pull_request_target",
+              "pull_request_review"
+            ],
+            "app_id": 15368,
+            "source_path": "shared/bijux-gh/policy/render_approval.py",
+            "source_ref": "exact-accepted-std-sha",
+            "contexts": [
+              "policy / pr approval",
+              "policy / origin / execution origin"
             ],
             "qualification": "unverified"
           }
@@ -459,9 +525,67 @@
           "foundation_predecessor": null,
           "gitlab_publisher_requires_actions_disabled": true,
           "rollback": "fresh-qualified-evidence-through-frozen-interval",
-          "historical_identities": "retain-projects-refs-tags-protections-and-review-evidence"
+          "historical_identities": "retain-projects-refs-tags-protections-and-review-evidence",
+          "read_only_validation": "zero-writers-retained-history-custody-and-source-bound-quarantined-roots",
+          "activation": "refuse-unqualified-production-producers-or-unverified-closure"
+        },
+        "producer_bindings": {
+          "schema": 1,
+          "repository": "bijux/bijux-std",
+          "repository_id": 1212849789,
+          "owner_id": 222414480,
+          "app_id": 15368,
+          "qualification": "unverified",
+          "writer_grants": false,
+          "roles": {
+            "standards": {
+              "root": ".github/workflows/bijux-std.yml",
+              "callee_repository": "bijux/bijux-std",
+              "callee": ".github/workflows/producer-signing.yml",
+              "callee_source_ref": "qualified-accepted-std-signer-sha",
+              "signer_context": "std / origin / execution origin"
+            },
+            "review": {
+              "root": ".github/workflows/review-decision.yml",
+              "callee_repository": "bijux/bijux-std",
+              "callee": ".github/workflows/producer-signing.yml",
+              "callee_source_ref": "qualified-accepted-std-signer-sha",
+              "signer_context": "policy / origin / execution origin"
+            }
+          },
+          "acceptance": [
+            "maintained-authenticated-origin",
+            "complete-accepted-root-callee-action-closure",
+            "current-source-run-attempt",
+            "complete-native-job-check-populations",
+            "original-complete-case-or-review-inputs",
+            "final-successful-signer"
+          ]
         }
-      }
+      },
+      "repository_owned_workflows": [
+        ".github/workflows/producer-signing.yml",
+        ".github/workflows/review-decision.yml"
+      ],
+      "native_workflows": {
+        "schema": 1,
+        "signer_revision": "5991ae658bd42e3ec60b123e08cf38d9ea3e5280",
+        "signer_sha256": "d7cbf5d310f6243aa1b4e84c4a7b7bcdf268fdeefe7fe1ac567f1816eebd752e"
+      },
+      "workflow_allowlist": [
+        "dependency-notice",
+        "deploy-docs"
+      ],
+      "additional_required_status_checks": [
+        {
+          "context": "std / origin / execution origin",
+          "workflow": "bijux-std native verification"
+        },
+        {
+          "context": "policy / origin / execution origin",
+          "workflow": "pull request approval"
+        }
+      ]
     }
   ]
 }

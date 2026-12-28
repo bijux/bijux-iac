@@ -1,0 +1,158 @@
+{
+  "name": "read-only infrastructure common verification",
+  "on": {
+    "pull_request": {
+      "branches": [
+        "main"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read",
+    "actions": "read",
+    "pull-requests": "read"
+  },
+  "jobs": {
+    "standard": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}std / standard",
+      "if": "${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh'))) && (github.repository_id == '1223469411' && github.repository_owner_id == '222414480') }}",
+      "runs-on": "ubuntu-24.04",
+      "container": {
+        "image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+      },
+      "timeout-minutes": 20,
+      "permissions": {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read"
+      },
+      "defaults": {
+        "run": {
+          "shell": "bash",
+          "working-directory": "tested-source"
+        }
+      },
+      "env": {
+        "BIJUX_TESTED_SOURCE_REVISION": "${{ github.sha }}",
+        "BIJUX_NATIVE_READ_TOKEN": "${{ github.token }}",
+        "BIJUX_PRODUCER_CONFIG": "{\"callee_path\":\".github/workflows/common-origin.yml\",\"events\":[\"pull_request\",\"workflow_dispatch\"],\"execution\":{\"application_ready\":false,\"mode\":\"production-qualification-only\",\"owner_id\":222414480,\"repository\":\"bijux/bijux-iac\",\"repository_id\":1223469411,\"writer_grants\":false},\"owners\":{\"policy / github\":{\"frontend\":false,\"timeout_seconds\":1200},\"std / report\":{\"frontend\":false,\"timeout_seconds\":1200},\"std / standard\":{\"frontend\":false,\"timeout_seconds\":1200}},\"policy_identity\":{\"projected_name_sha256\":\"dd521166a5807386aa443bf4b0e0f36024240c39e31a5015a7fa6afc1ce5bf3e\",\"skipped_name_sha256\":\"ada042a8f411a24c93643fe8cb2c0cadee55fd5963ce61dd57a14f4648e6e939\"},\"public_read_authentication\":\"native-job-token-public-read\",\"role\":\"common\",\"root_path\":\".github/workflows/infrastructure-common.yml\",\"schema\":1,\"signer\":\"common / origin / execution origin\",\"standard\":\"222ff81f93f07912ace9690eea1207dd368572be\",\"tested_revision\":null}",
+        "BIJUX_REPOSITORY_PATH_BIJUX_IAC": "${{ github.workspace }}/tested-source",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "steps": [
+        {
+          "name": "Checkout exact tested infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Admit physical checkout and verified runtime",
+          "run": "python3 -B -m scripts.validation.github.cli setup"
+        },
+        {
+          "name": "Run complete owned common standards",
+          "run": "python3 -B -m scripts.validation.github.common.cli standard"
+        }
+      ]
+    },
+    "policy": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}policy / github",
+      "if": "${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh'))) && (github.repository_id == '1223469411' && github.repository_owner_id == '222414480' && github.event_name == 'pull_request') }}",
+      "runs-on": "ubuntu-24.04",
+      "container": {
+        "image": "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+      },
+      "timeout-minutes": 20,
+      "permissions": {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read"
+      },
+      "defaults": {
+        "run": {
+          "shell": "bash",
+          "working-directory": "tested-source"
+        }
+      },
+      "env": {
+        "BIJUX_TESTED_SOURCE_REVISION": "${{ github.sha }}",
+        "BIJUX_NATIVE_READ_TOKEN": "${{ github.token }}",
+        "BIJUX_PRODUCER_CONFIG": "{\"callee_path\":\".github/workflows/common-origin.yml\",\"events\":[\"pull_request\",\"workflow_dispatch\"],\"execution\":{\"application_ready\":false,\"mode\":\"production-qualification-only\",\"owner_id\":222414480,\"repository\":\"bijux/bijux-iac\",\"repository_id\":1223469411,\"writer_grants\":false},\"owners\":{\"policy / github\":{\"frontend\":false,\"timeout_seconds\":1200},\"std / report\":{\"frontend\":false,\"timeout_seconds\":1200},\"std / standard\":{\"frontend\":false,\"timeout_seconds\":1200}},\"policy_identity\":{\"projected_name_sha256\":\"dd521166a5807386aa443bf4b0e0f36024240c39e31a5015a7fa6afc1ce5bf3e\",\"skipped_name_sha256\":\"ada042a8f411a24c93643fe8cb2c0cadee55fd5963ce61dd57a14f4648e6e939\"},\"public_read_authentication\":\"native-job-token-public-read\",\"role\":\"common\",\"root_path\":\".github/workflows/infrastructure-common.yml\",\"schema\":1,\"signer\":\"common / origin / execution origin\",\"standard\":\"222ff81f93f07912ace9690eea1207dd368572be\",\"tested_revision\":null}",
+        "BIJUX_REPOSITORY_PATH_BIJUX_IAC": "${{ github.workspace }}/tested-source",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "steps": [
+        {
+          "name": "Checkout exact tested infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Admit physical checkout and verified runtime",
+          "run": "python3 -B -m scripts.validation.github.cli setup"
+        },
+        {
+          "name": "Run actual source-owned structural PR policy",
+          "run": "python3 -B -m scripts.validation.github.common.cli policy"
+        }
+      ]
+    },
+    "report": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}std / report",
+      "if": "${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh'))) && (always()) }}",
+      "needs": [
+        "standard",
+        "policy"
+      ],
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 20,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "name": "Require actual complete applicable common results",
+          "shell": "bash",
+          "env": {
+            "STANDARD_RESULT": "${{ needs.standard.result }}",
+            "POLICY_RESULT": "${{ needs.policy.result }}"
+          },
+          "run": "set -euo pipefail\ntest \"$STANDARD_RESULT\" = success\nif [[ \"$GITHUB_EVENT_NAME\" == workflow_dispatch ]]; then test \"$POLICY_RESULT\" = skipped; else test \"$POLICY_RESULT\" = success; fi\n"
+        }
+      ]
+    },
+    "origin": {
+      "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}common / origin",
+      "needs": [
+        "standard",
+        "policy",
+        "report"
+      ],
+      "if": "${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh'))) && (always() && needs.standard.result == 'success' && needs.report.result == 'success' && (needs.policy.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.policy.result == 'skipped'))) }}",
+      "uses": "bijux/bijux-iac/.github/workflows/common-origin.yml@7a8de56c481cccc8b774bf9e1aad0208c50cd587",
+      "permissions": {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read",
+        "id-token": "write",
+        "attestations": "write"
+      },
+      "with": {
+        "tested-source-revision": "${{ github.sha }}"
+      }
+    }
+  }
+}

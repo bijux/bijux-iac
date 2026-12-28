@@ -3,6 +3,11 @@
 This directory owns shared-directory synchronization, checksum validation, and
 standards check execution.
 
+Unregistered repositories use the versioned
+[consumer declaration and CLI](consumer/README.md) to discover, check, plan and
+explicitly update immutable standards without an upstream roster change.
+Existing registered consumers retain the interfaces documented below.
+
 The canonical managed workflow is `.github/workflows/bijux-std.yml`.
 `scripts/validate-shared-contracts.sh` validates synchronized shell, Python, and
 JSON assets in both this repository and downstream consumer layouts.

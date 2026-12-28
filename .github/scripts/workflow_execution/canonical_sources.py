@@ -100,6 +100,16 @@ def capture_sources(source_root: Path) -> dict[str, bytes]:
     paths.update(entry["source"] for entry in manifest["workflow_inventory"]["managed_workflows"])
     # Std's canonical authored workflow stays authoritative when its runtime projection changes.
     paths.update(AUTHORED_WORKFLOW_SOURCES.values())
+    standard = next(entry for entry in manifest['repositories'] if entry['name'] == 'bijux-std')
+    owned = standard.get('repository_owned_workflows', [])
+    if (not isinstance(owned, list) or any(not isinstance(path, str) for path in owned)
+            or len(set(owned)) != len(owned)):
+        raise ValueError('Std repository-owned workflow sources require distinct explicit paths')
+    for relative in owned:
+        path = PurePosixPath(relative)
+        if path.parent != PurePosixPath('.github/workflows') or path.suffix not in {'.yml', '.yaml'} or str(path) != relative:
+            raise ValueError('Std repository-owned workflow source must use its canonical workflow path')
+        paths.add(relative)
     paths.update(f".github/scripts/workflow_execution/{name}.py" for name in (*MODULE_ORDER, "__init__"))
     paths.update({manifest_path, ".github/scripts/check_workflow_projection.py",
                   "shared/bijux-checks/scripts/verify-accepted-source.sh",

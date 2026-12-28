@@ -68,6 +68,14 @@ Repository-owned extensions may append durable domain targets to these variables
 before including `bijux.mk`. A configured target that does not exist is an error
 reported by Make.
 
+## Effective gate reports
+
+`gate-plan` and `gate-run` observe explicit `GATE_TARGETS` through the existing
+entrypoint. See [effective gate membership](gate_reporting/CONTRACT.md) for native
+selection, outcomes, package/crate and reusable artifact contracts. A passing fast
+lane, a pinned checkout and an API freeze check have distinct meanings; none
+establishes a release decision.
+
 ## Documentation
 
 The common documentation component owns MkDocs execution and artifact placement.

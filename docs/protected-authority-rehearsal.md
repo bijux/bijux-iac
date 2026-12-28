@@ -1,0 +1,198 @@
+# Protected authority rehearsal
+
+The transition runner prepares expiring review packets and applies individual
+protective operations. Its default command is read-only. Source review, a passing
+test, a candidate producer declaration or a matching readback grants no writer.
+Current committed authority remains GitLab-owned.
+
+The route covers the two foundation repositories and the two existing public
+qualification repositories. Foundation operations target `main`. Isolated rule
+operations target only `refs/heads/authority-rehearsal`; they preserve default
+main, existing helper workflows, unrelated rules and Actions settings. The inert
+fixture may execute on `authority-rehearsal-candidate` to attach genuine checks to
+an intentionally unmerged candidate. It supplies no production producer proof.
+
+## Review packet and decision
+
+Use a clean physical checkout of the reviewed, accepted IaC GitHub source. The
+runner checks its actual origin, revision, tree and index. It independently reads
+both foundations' GitHub/canonical/personal source revisions, authenticated
+operator identities, complete protections and effective rules, collaborators,
+deploy keys, workflows, execution rights and writer queues. Pages, member
+identities and terminal evidence are bounded and checked. Unavailable data stays
+unavailable; it is never an empty population.
+
+The repository installation endpoint describes only the authenticated App; it is
+not a full installed-writer census. App-specific unavailable evidence remains
+explicit. The zero-bypass global update fence must exclude every App writer,
+including unknown installation grants. Final grant retirement cannot be inferred
+from that fence or from an unavailable inventory.
+
+The broker pin file contains exactly `github` and `gitlab`, each with an ordinary
+absolute executable `path`, exact semantic `version` and executable `sha256`.
+These are pins for the existing authenticated `gh` and `glab` installations, not
+credential values. Origin/TLS/debug/token overrides are refused. Actual CLI API
+invocations and captured output share a 512-invocation, 64-MiB, 300-second budget.
+The byte bound is checked after CLI capture; it is not a streaming network cap.
+Each individual CLI call also has a 30-second timeout and an 8-MiB JSON bound.
+
+For example, prepare an isolated settings packet after the separately reviewed
+fixture source and branch setup have been delivered:
+
+```bash
+python3 -B -m scripts.governance.transition.cli \
+  --repository bijux/bijux-iac-qualification \
+  --scope isolated-rehearsal \
+  --broker-pins artifacts/authority-governance/broker-pins.json \
+  --operation install-rehearsal-history \
+  --operation install-rehearsal-legacy \
+  --operation freeze-rehearsal-legacy \
+  --operation restore-rehearsal-legacy \
+  --lifetime 3600 \
+  --output artifacts/authority-governance/isolated-request.json
+```
+
+Output is an exclusive, private artifact. It binds a random request ID, exact
+numeric target/ref, runner revision/tree, accepted standard, all source revisions,
+complete before-image, allowed operations, recovery boundaries and expiry.
+Lifetime cannot exceed 24 hours. An incomplete packet remains nonaccepting.
+Preparation neither applies settings nor creates a decision.
+
+The authenticated user reviews the exact stable runner and per-repository packet
+digest, expiry and recovery plan. The previously trusted external operator-session
+adapter records that actual decision in private custody outside the candidate
+checkout. Agent comments, owner self-signoff, repository labels and request fields
+cannot authenticate this decision. A distinct GitHub account or a fabricated
+native approval is not required or substituted.
+
+The preexisting operator directory, `intents` and `decisions` directories must be
+ordinary, operator-owned and mode `0700`. Decision files are ordinary, single-link
+mode `0600` files named `<request_sha256>.decision.json`. The exact fields are:
+
+| Field | Binding |
+| --- | --- |
+| `schema` | Integer `1` |
+| `request_sha256`, `runner_revision`, `repository_id` | The reviewed packet and actual target |
+| `decision` | `approve-protected-request` |
+| `reviewer` | `kind: authenticated-user` and the actual external reviewer identity |
+| `operator` | Actual independently authenticated GitHub and GitLab IDs/logins |
+| `provenance` | `surface: authenticated-user-conversation` and the genuine decision reference |
+| `recorded_at`, `expires_at` | Chronology inside the reviewed request lifetime |
+
+The product exposes only the reader for this ledger. It cannot authenticate a
+conversation or write an approval record. Custody assumes a cooperating trusted
+operator on one host; it is not a distributed or adversarial-host lock.
+
+Apply one operation from the approved packet:
+
+```bash
+python3 -B -m scripts.governance.transition.operator apply \
+  --request artifacts/authority-governance/isolated-request.json \
+  --operation install-rehearsal-history \
+  --operator-root "$operator_root" \
+  --broker-pins artifacts/authority-governance/broker-pins.json \
+  --output artifacts/authority-governance/isolated-history-result.json
+```
+
+The runner starts with a read-only broker. A repository lock spans final reads,
+durable intent, the request and verified readback. The complete current source and
+role census is repeated inside the final mutation guard, after broker identity
+latency; expiry and decision are checked after those reads. Successful effects are
+retained by exact request/operation identity. An interrupted or uncertain write
+leaves a persistent hold. Missing receipts or claims, changed source, expired
+decisions and unknown disposition forbid replay. Never remove a hold to retry.
+
+## Protective operations
+
+| Surface | Owned effect and recovery |
+| --- | --- |
+| GitHub admission | Freeze the existing legacy ID to update-only/no bypass; restore its complete retained PR/check parameters only while GitHub history and GitLab custody still match |
+| GitLab writers | Set canonical merge access to zero and the existing personal deploy key to `can_push: false`, preserving all branch/access/key IDs and other fields |
+| GitLab runtime | Drain all active pipeline states, including `canceling`, and retain inactive schedules plus complete protected-environment grants before disabling CI and runners |
+| Historical workflows | Disable individual existing workflow IDs while global execution remains off; retain the complete unchanged catalogue |
+| Native policy | Install a distinct prospective native policy behind the surviving legacy global fence and independent history guard; uncertain creation never retries |
+| Review events | Install only the source-declared review root's two review events for actual owner `222414480`, with a complete Actions-policy census and unchanged source/execution fences; removal targets only its exact retained identity |
+| Read-only validation | Narrow job defaults, stage only accepted inspected root/callee IDs and enable Actions only after historical writers are quarantined, the review event policy is present, and both GitLab paths are fenced |
+| Post-GitHub recovery | Freeze the positively retained native ID, disable execution and preserve the observed GitHub-only commit; never recreate a retired legacy ID or rewind history |
+
+Use `--project-id` only for an explicitly allowed GitLab operation and
+`--workflow-id` only for the selected owned workflow operation. The accepted Std
+contract declares six prospective Std contexts and ten IaC contexts, including
+their distinct execution-origin jobs. Declarations remain unverified and grant no
+writer. The owning corrected Std family and each actual IaC common,
+infrastructure and review family require separate maintained signature, immutable
+root/callee/action closure, current run/attempt, complete physical-job/check
+census, original input and final signer verification. Historical isolated proofs
+cannot stand in for current production qualification.
+
+The IaC common and review producer APIs live under
+`scripts.validation.github.common` and `scripts.validation.github.review`.
+Their workflow owners render immutable same-repository callees without candidate
+checkout. Their `verification.observe` entrypoints accept an independently admitted
+numeric/root/callee/trusted-root policy and use accepted Std verification
+primitives. They do not learn trust from a request, candidate metadata or signed
+self-reported claims. Candidate workload subprocesses receive a verified runtime
+whitelist and owned home/cache paths; parent credentials are excluded.
+
+The runner does not retire production legacy admission or resume a production
+native writer. Those actions need their separately qualified transition route.
+The isolated protocol can retire its fixture legacy ID behind distinct native
+admission and continuous history protection to rehearse that boundary safely.
+
+## Runtime custody and recovery
+
+GitLab protected-environment APIs become unavailable when project CI is disabled.
+The runner retains the actual pre-disable grant IDs and supported roles, together
+with the drained queue. It preserves those dormant grants during rehearsal;
+invented role-zero grants and hidden-empty observations are refused. An already
+disabled personal project retains an unavailable environment observation. Final
+grant retirement, if required, is a separate reviewed change.
+
+Before a GitHub-only merge, recovery restores runtime first, verifies the same
+environment grant IDs and reviewed empty queue/inactive schedules, restores exact
+GitLab branch/key custody, and only then restores legacy GitHub admission with
+Actions disabled. Every operation needs current consent and exact source.
+
+If the original consent expires, prepare a different request using
+`--operator-root "$operator_root" --retained-request ORIGINAL_REQUEST_SHA256`.
+The reader verifies the old authentic decision and surviving successful journal
+claims as historical facts. It does not renew them. A fresh user decision binds
+the new request and current source. Prior or unowned unresolved holds still
+refuse; only the positively authenticated current intent under its held repository
+lock is distinguished from prior uncertainty.
+
+After GitHub history advances, legacy restore refuses. A fresh request freezes
+the same positively retained native identity and preserves the new head. This
+recovery does not require or imply resuming native integration/publication.
+
+## Real rehearsal evidence
+
+The inert fixture renderer is
+`scripts.governance.transition.isolated.fixture.render`. Its two manual jobs have
+no token permissions, checkout, secrets, environment, deployment, package or
+network operation. The exact namespace, owner, actor, event, workflow ref/SHA and
+expected candidate SHA are checked. Deliver its source normally and independently
+compare candidate bytes before using it. A new manual root must first be
+registered on default main; avoid accidentally replaying an unrelated historical
+full workload when contributing fixture source.
+
+The separate trusted external `gh` probe adapter binds the settings request digest
+and an explicit probe-plan digest into the same user-reviewed composite packet.
+It owns only exact qualification-target dispatch, non-force branch-update and
+commit-preserving PR-merge probes, with fresh source/ref/check readback and durable
+unknown disposition. The product settings broker exposes none of those mutations.
+
+Retain each actual failed-test, genuinely missing-context, changed-base,
+direct-update, old-fixture-publisher, interrupted-replacement and stale-plan
+refusal separately. A bare403/404 or missing credential is unavailable, not proof
+that a rule rejected a write. A skipped check is present and may satisfy GitHub
+status admission; prove missing context using a different probe name at a fresh
+candidate SHA. Capture the passing PR's actual merge and the later same-ID freeze
+that preserves its new commit. Compare full before/after rules, unchanged main,
+unrelated settings/workflows and current custody after every case.
+
+Production qualification PRs remain nonmerging behind the zero-bypass writer
+fence. Record each repository's actual producer families, independently verified
+context census, source/protection readbacks and genuine external decision
+separately. Local controls, accepted source delivery and dormant workflow files
+are preparation evidence; they do not complete protected operational acceptance.
