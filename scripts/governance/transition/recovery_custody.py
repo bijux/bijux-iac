@@ -16,6 +16,28 @@ from scripts.inventory.repositories import ROOT
 from scripts.io.json import strict_json
 
 
+def admitted_request(store,ledger,request_sha256,repository,*,operator):
+    """Authenticate historical admission without assigning an operation outcome."""
+    body=private_read(store,request_sha256+'.request.json');value=strict_json(body)
+    require(isinstance(value,dict) and set(value)=={'schema','kind','request','decision'}
+            and type(value['schema']) is int and value['schema']==1
+            and value['kind']=='admitted-review-request' and encoded(value)==body,
+            'Complete canonical historical request custody required')
+    old=value['request']
+    require(isinstance(old,dict) and type(old.get('issued_at')) is int,
+            'Historical request chronology required')
+    # Recorded issuance validates historical facts without renewing consent.
+    old=requests.validate(old,now=old['issued_at'])
+    require(old['sha256']==request_sha256 and old['repository']['name']==repository,
+            'Historical custody belongs to another request or repository')
+    decision=strict_json(private_read(ledger.store,request_sha256+'.decision.json',maximum=64*1024))
+    require(isinstance(decision,dict) and type(decision.get('recorded_at')) is int,
+            'Actual historical external decision chronology required')
+    prior=ledger.verify(old,operator=operator,now=decision['recorded_at'])
+    require(prior==value['decision'],'Historical decision or its provenance changed')
+    return old,prior
+
+
 def read_history(operator_root,request_sha256,repository,*,operator):
     require(isinstance(request_sha256,str) and re.fullmatch('[a-f0-9]{64}',request_sha256),
             'Exact historical request digest required')
@@ -23,24 +45,7 @@ def read_history(operator_root,request_sha256,repository,*,operator):
     require(root.resolve()==root and not root.is_relative_to(ROOT.resolve()),
             'Historical operator custody must remain outside candidate checkout')
     with IntentStore(root),IntentStore(root/'intents') as store,DecisionLedger(root/'decisions') as ledger:
-        body=private_read(store,request_sha256+'.request.json');value=strict_json(body)
-        require(isinstance(value,dict) and set(value)=={'schema','kind','request','decision'}
-                and type(value['schema']) is int and value['schema']==1
-                and value['kind']=='admitted-review-request' and encoded(value)==body,
-                'Complete canonical historical request custody required')
-        old=value['request']
-        require(isinstance(old,dict) and type(old.get('issued_at')) is int,
-                'Historical request chronology required')
-        # Structural validation at issuance does not renew or apply this
-        # request. Every new operation requires a different current decision.
-        old=requests.validate(old,now=old['issued_at'])
-        require(old['sha256']==request_sha256 and old['repository']['name']==repository,
-                'Historical custody belongs to another request or repository')
-        decision=strict_json(private_read(ledger.store,request_sha256+'.decision.json',maximum=64*1024))
-        require(isinstance(decision,dict) and type(decision.get('recorded_at')) is int,
-                'Actual historical external decision chronology required')
-        prior=ledger.verify(old,operator=operator,now=decision['recorded_at'])
-        require(prior==value['decision'],'Historical decision or its provenance changed')
+        old,prior=admitted_request(store,ledger,request_sha256,repository,operator=operator)
         marker=hashlib.sha256(repository.encode()).hexdigest()+'.unresolved.json'
         try:private_read(store,marker)
         except FileNotFoundError:pass
