@@ -40,7 +40,7 @@ def observed_controller(value):
 
 def execute(image, *, contract, operation, read_controller, admit_source, admit_publisher,
             read_history, dispatch, observe_publisher, retain, publish_claim,
-            verify_completed=None, clock=time.time):
+            verify_completed=None, final_admission=None, clock=time.time):
     """Capabilities must come from the source-owned admitted native adapters.
 
     The controller finishes after claim publication, without waiting for the
@@ -96,9 +96,13 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
         fresh = exclusion.available(image, read_history(), contract=contract,
                                     verify_completed=verify_completed)
         require(fresh == lease, 'Complete package history changed before image dispatch')
-        require(read_controller() == controller
-                and admit_source(copy.deepcopy(subject)) == source
-                and admit_publisher(copy.deepcopy(subject)) == publisher,
+        if final_admission is None:
+            admitted = {'controller': read_controller(), 'source': admit_source(copy.deepcopy(subject)),
+                        'publisher': admit_publisher(copy.deepcopy(subject))}
+        else:
+            require(callable(final_admission), 'Combined final admission must be a source-owned reader')
+            admitted = final_admission(copy.deepcopy(subject))
+        require(admitted == {'controller': controller, 'source': source, 'publisher': publisher},
                 'Source, native controller or publisher changed before image dispatch')
         # A crash after this fsynced state is unknown even if POST never starts.
         # A subsequent invocation cannot erase it using an old no-write result.

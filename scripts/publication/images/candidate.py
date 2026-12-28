@@ -105,6 +105,7 @@ class VerifiedCandidate:
         return {'status': 'verified-candidate', 'repository': self.subject['repository'],
             'commit': self.subject['source_revision'], 'run_id': self.subject['candidate_run'],
             'attempt': self.subject['candidate_attempt'],
+            'workflow_id': self._frame['run']['workflow_id'], 'root_path': self._frame['run']['path'],
             'candidate_evidence_sha256': self.subject['candidate_evidence_sha256'],
             'proof_sha256': hashlib.sha256(canonical(self.result)).hexdigest()}
 

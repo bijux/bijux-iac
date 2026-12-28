@@ -11,6 +11,31 @@ JOBS = ('image / prepare', 'image / build / linux-amd64', 'image / build / linux
         'image / assemble', 'image / candidate origin', 'image / promote', 'image / release origin')
 
 
+def current_run(api, subject, run_id):
+    """Bind an acknowledged new dispatch without waiting for claim-consuming jobs."""
+    require(claims.positive(run_id), 'Exact acknowledged publisher run required')
+    run = api.request('/actions/runs/' + str(run_id))
+    workflow = api.request('/actions/workflows/release-foundation-image.yml')
+    require(run.get('id') == run_id and type(run.get('id')) is int
+            and type(run.get('run_attempt')) is int and run['run_attempt'] == 1
+            and run.get('repository', {}).get('id') == subject['repository_id']
+            and run.get('head_sha') == subject['source_revision'] and run.get('head_branch') == 'main'
+            and run.get('event') == 'workflow_dispatch' and run.get('path') == workflow.get('path')
+            == '.github/workflows/release-foundation-image.yml'
+            and run.get('workflow_id') == workflow.get('id') and claims.positive(workflow.get('id'))
+            and workflow.get('state') == 'active'
+            and run.get('status') in {'queued', 'in_progress', 'waiting', 'pending', 'requested'}
+            and run.get('conclusion') is None
+            and all(run.get(key, {}).get('id') == ACTOR_ID for key in ('actor', 'triggering_actor'))
+            and run.get('actor', {}).get('login') == ACTOR,
+            'Acknowledged target differs from its exact new App-dispatched native invocation')
+    require(api.request('/commits/main').get('sha') == subject['source_revision']
+            and api.request('/branches/main').get('protected') is True,
+            'Acknowledged publisher source advanced or lost its protected main custody')
+    return {**{key: subject[key] for key in ('repository', 'repository_id', 'owner_id', 'source_revision')},
+            'workflow': workflow['path'], 'run_id': run_id, 'attempt': 1}
+
+
 def timestamp(value):
     require(isinstance(value, str), 'Publisher actual native lifecycle timestamp required')
     value = datetime.fromisoformat(value.replace('Z', '+00:00'))

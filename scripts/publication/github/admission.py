@@ -10,6 +10,15 @@ from scripts.publication.native import clean_checkout, commit_id
 
 
 def main():
+    if os.environ.get('PUBLICATION_TARGET_WORKFLOW') == 'release-foundation-image':
+        from scripts.publication.images.controller import admit_request
+        from scripts.standards.images import load_api
+        checkout, capability = load_api(ROOT)
+        modules = owning_modules(ROOT, checkout=checkout)
+        api = modules[-1].NativeAPI('bijux/bijux-iac', os.environ.get('GH_TOKEN', ''))
+        admit_request(ROOT, os.environ, contract=capability.contracts, api=api)
+        print('Source-owned foundation request admitted before protected credentials; no dispatch performed')
+        return
     require_controller(ROOT, 'github')
     require(all(os.environ.get(key) == value for key, value in {'GITHUB_ACTIONS': 'true',
         'GITHUB_REPOSITORY': 'bijux/bijux-iac', 'GITHUB_REPOSITORY_ID': '1223469411',

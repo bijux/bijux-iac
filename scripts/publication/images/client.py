@@ -1,12 +1,39 @@
 """Dispatch only the exact typed foundation publisher through the existing App."""
 from __future__ import annotations
 
+import time
+
 from scripts.inventory.authority import GITHUB_IDENTITIES
 from scripts.publication.credentials import Client as ProductClient
 from scripts.publication.credentials import positive, require, selected_installation_client
 from scripts.publication.images.request import FOUNDATIONS, ImageRequest
+from scripts.publication.images.request import canonical
 
 WORKFLOW = 'release-foundation-image'
+
+
+def bounded_factory(budget, *, factory, account_http):
+    """Keep existing App mint/read/dispatch transport inside its owning deadline."""
+    require(callable(factory) and callable(account_http), 'Source-owned App transport and accounting required')
+    def create(token):
+        delegate = factory(token)
+        class Bounded:
+            _token = token
+            def request(self, method, path, payload=None, *, deadline=None, expected=None):
+                seconds = budget.seconds - (budget.clock() - budget.started)
+                require(seconds > 0, 'Shared App controller deadline exhausted')
+                account_http()
+                options = {'deadline': time.monotonic() + seconds}
+                if deadline is not None: options['deadline'] = min(options['deadline'], deadline)
+                if expected is not None: options['expected'] = expected
+                value, headers = delegate.request(method, path, payload, **options)
+                budget.bytes += len(canonical(value))
+                require(budget.bytes <= budget.maximum_bytes
+                        and budget.clock() - budget.started < budget.seconds,
+                        'Shared App controller response byte or deadline budget exhausted')
+                return value, headers
+        return Bounded()
+    return create
 
 
 class Client(ProductClient):

@@ -19,20 +19,23 @@ MAX_REQUESTS = 20
 
 class CandidateArtifacts:
     """Use maintained fixed-origin HTTP; source-proof limits remain unchanged."""
-    def __init__(self, repository, token, *, native_class, budget):
+    def __init__(self, repository, token, *, native_class, budget, account_http=None):
         require(repository in {'bijux/' + name for name in FOUNDATIONS}
                 and isinstance(budget, InvocationBudget), 'Fixed owning binary candidate reader required')
         self.budget = budget
+        require(account_http is None or callable(account_http), 'Source-owned aggregate HTTP accounting required')
         self.api = native_class(repository, token, requests=MAX_REQUESTS, seconds=300, bytes_limit=MAX_BYTES)
         reserve = self.api.reserve
         def bounded_reserve(count=0):
+            if account_http is not None: account_http()
             remaining = budget.seconds - (budget.clock() - budget.started)
-            require(remaining > 0 and budget.calls + self.api.requests < budget.maximum_calls,
+            require(remaining > 0 and (budget.calls <= budget.maximum_calls if account_http is not None
+                    else budget.calls + self.api.requests < budget.maximum_calls),
                     'Shared candidate/source deadline or request count exhausted')
             self.api.seconds = min(300, time.monotonic() - self.api.started + remaining)
             reserve(count)
         self.api.reserve = bounded_reserve
-        self.repository = repository; self.bytes = 0
+        self.repository = repository; self.bytes = 0; self.account_http = account_http
 
     def read(self, metadata, run, name, *, names, output):
         require(isinstance(metadata, dict) and type(metadata.get('id')) is int and metadata['id'] > 0
@@ -67,7 +70,7 @@ class CandidateArtifacts:
                 files[row.filename] = body
         self.bytes += len(raw) + size
         require(self.budget.clock() - self.budget.started < self.budget.seconds
-                and self.budget.calls + self.api.requests <= self.budget.maximum_calls,
+                and self.budget.calls + (0 if self.account_http else self.api.requests) <= self.budget.maximum_calls,
                 'Candidate artifact exhausted the shared source/dispatch deadline')
         return files
 

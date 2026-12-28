@@ -8,6 +8,7 @@ concurrency:
   group: publication-control
   cancel-in-progress: false
 env:
+  PUBLICATION_FOUNDATION_IMAGE_REQUEST: "${{ inputs.foundation_image_request }}"
   PUBLICATION_OPERATION: "${{ inputs.operation }}"
   PUBLICATION_TARGET_REPOSITORY: "${{ inputs.repository }}"
   PUBLICATION_TARGET_WORKFLOW: "${{ inputs.workflow }}"
@@ -21,6 +22,7 @@ env:
 jobs:
   admission:
     name: publication / admission
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
     - name: Checkout accepted controller source and history
@@ -35,6 +37,14 @@ jobs:
       run: python3 -B -m scripts.publication.github.admission
   execution:
     name: publication / control
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      packages: read
+      id-token: write
+      attestations: write
     needs: admission
     environment: publication-control
     runs-on: ubuntu-latest
@@ -46,13 +56,21 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Setup accepted structural workflow parser
+      if: "${{ inputs.workflow != 'release-foundation-image' }}"
       uses: ruby/setup-ruby@e81a8fa391b11a595c1b7ed84177cc0fe02faf83
       with:
         ruby-version: 3.3.12
     - name: Require maintained proof verifier
-      run: python3 -B -m scripts.publication.runtime --github-hosted
+      run: |
+        if [ "$PUBLICATION_TARGET_WORKFLOW" = release-foundation-image ]; then
+          python3 -B -m scripts.publication.images.runtime
+        else
+          python3 -B -m scripts.publication.runtime --github-hosted
+        fi
     - name: Execute the selected operation through the exclusive controller
+      id: control
       env:
+        GH_TOKEN: "${{ github.token }}"
         BIJUX_PUBLICATION_APP_ID: "${{ vars.BIJUX_PUBLICATION_APP_ID }}"
         BIJUX_PUBLICATION_INSTALLATION_ID: "${{ vars.BIJUX_PUBLICATION_INSTALLATION_ID
           }}"
@@ -62,6 +80,30 @@ jobs:
         BIJUX_PUBLICATION_READ_TOKEN: "${{ secrets.BIJUX_PUBLICATION_READ_TOKEN }}"
         BIJUX_GITLAB_READ_TOKEN: "${{ secrets.BIJUX_GITLAB_READ_TOKEN }}"
       run: python3 -B -m scripts.publication.github.credentials
+    - name: Attest exact retained foundation publication claim
+      if: "${{ steps.control.outputs.claim_directory != '' }}"
+      id: attest
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+      with:
+        subject-path: "${{ steps.control.outputs.claim_directory }}/claim.json"
+        show-summary: false
+    - name: Retain maintained foundation claim bundle
+      if: "${{ steps.control.outputs.claim_directory != '' }}"
+      shell: bash
+      env:
+        BUNDLE_PATH: "${{ steps.attest.outputs.bundle-path }}"
+        CLAIM_DIRECTORY: "${{ steps.control.outputs.claim_directory }}"
+      run: |
+        set -euo pipefail
+        cp -- "$BUNDLE_PATH" "$CLAIM_DIRECTORY/claim.sigstore.json"
+    - name: Retain exact public foundation claim members
+      if: "${{ steps.control.outputs.claim_directory != '' }}"
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: "${{ steps.control.outputs.claim_artifact }}"
+        path: "${{ steps.control.outputs.claim_directory }}/*"
+        retention-days: 90
+        if-no-files-found: error
     - name: Retain physical controller receipt without credentials
       if: "${{ always() }}"
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -98,6 +140,7 @@ jobs:
         - release-crates
         - release-pypi
         - release-npm
+        - release-foundation-image
       commit:
         description: Immutable accepted target main commit
         type: string
@@ -107,7 +150,7 @@ jobs:
         type: string
         required: false
       release_tag:
-        description: Existing version tag resolving to that commit for releases
+        description: Product Git version tag, or the source-owned foundation CLI/image version
         type: string
         required: false
       source_pipeline_id:
@@ -122,3 +165,8 @@ jobs:
         description: Exact current GitHub source attempt
         type: string
         default: ''
+      foundation_image_request:
+        description: Complete owning eight-field foundation promotion JSON; empty for product publishers
+        type: string
+        default: ''
+        required: false

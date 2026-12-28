@@ -214,6 +214,30 @@ neutral runtime lock before execution. The image controller selects that exact
 ordinary executable, with isolated loader paths and no inherited credentials;
 a matching system Ruby version alone cannot replace the qualified distribution.
 
+The owning two-job `publication-control` workflow accepts one additional optional
+`foundation_image_request` JSON string for `release-foundation-image`; it contains
+the exact eight owning publisher inputs. The top-level repository, accepted
+commit and version must agree, and explicit source run/attempt inputs select the
+current native foundation proof. Candidate production remains a separate
+read-only workflow invocation. The dependency job validates the current native
+owner and accepted source before the protected execution job can see its key.
+The image route uses its source-owned admission rather than activating legacy
+product-controller JSON policies or borrowing a qualification flag.
+
+The execution composes current source and candidate verification, existing
+single-repository App scope, current archived/registry facts, complete current
+controller history, durable intent and claim emission. Slow external boundary
+reads precede the final complete source/controller/candidate observations and
+current references. Only matching final identities permit the fsynced intent and
+single POST. The controller does not wait for publisher completion. It signs and
+uploads the exact three public claim members, retains the complete public
+receipt history and finishes; private runtime, authentication and registry
+configuration directories are excluded from uploads. The source-owned worker
+waits for that actual successful controller, avoiding a cyclic publisher wait.
+Missing installed publisher activation/source variables remain unavailable.
+Existing-tag recovery remains refused without an independently verified release;
+this route does not infer a no-op or completion from dispatch acknowledgment.
+
 A first registry namespace may remain unavailable before any image exists. That
 result grants no version-tag permission or empty-catalogue claim. After accepted
 source admission and durable publisher custody, the source publisher can upload
