@@ -103,7 +103,7 @@ def source_inputs(root=None):
     root=ROOT if root is None else Path(root)
     local=['scripts/__init__.py','scripts/validation/__init__.py',
         *['scripts/validation/github/'+name for name in ['__init__.py','contracts.py','identity.py','receipts.py','evidence.py','source_inputs.py','collector.py']],
-        'scripts/standards/__init__.py','scripts/standards/source.py','scripts/io/__init__.py','scripts/io/json.py',
+        'scripts/standards/__init__.py','scripts/standards/source.py','scripts/io/__init__.py','scripts/io/json.py','scripts/io/source.py',
         'scripts/execution/__init__.py','scripts/execution/inputs.py']
     result={name:(root/name).read_bytes() for name in local}
     checkout,*_=load_ci(root)

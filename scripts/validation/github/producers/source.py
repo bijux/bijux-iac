@@ -24,7 +24,7 @@ def packet(root, config):
              'scripts/validation/github/producers/__init__.py', 'scripts/validation/github/producers/source.py',
              'scripts/validation/github/contracts.py', 'scripts/validation/github/source_inputs.py',
              'scripts/standards/__init__.py', 'scripts/standards/source.py',
-             'scripts/io/__init__.py', 'scripts/io/json.py',
+             'scripts/io/__init__.py', 'scripts/io/json.py', 'scripts/io/source.py',
              'scripts/execution/__init__.py', 'scripts/execution/inputs.py']
     local += ['scripts/validation/github/' + role + '/' + name
               for name in ('__init__.py', 'contracts.py', 'collector.py')]
