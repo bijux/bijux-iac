@@ -3,7 +3,6 @@ import copy
 import hashlib
 import io
 import json
-import os
 from pathlib import Path
 import sys
 import tempfile
@@ -226,7 +225,7 @@ class CommonWorkloadCheckoutTests(unittest.TestCase):
         self.fixture = ProducerFixture()
         self.fixture.frame['jobs']['jobs'][1].update(status='in_progress', conclusion=None, completed_at=None)
         self.fixture.frame['checks']['check_runs'][1].update(status='in_progress', conclusion=None)
-        self.environment = {**os.environ, **self.fixture.environment, 'GITHUB_JOB': 'standard',
+        self.environment = {**self.fixture.environment, 'GITHUB_JOB': 'standard',
             'GITHUB_SHA': git('rev-parse', 'HEAD'),
             'BIJUX_TESTED_SOURCE_REVISION': git('rev-parse', 'HEAD'),
             'BIJUX_REPOSITORY_PATH_BIJUX_IAC': str(self.root),
@@ -252,6 +251,13 @@ class CommonWorkloadCheckoutTests(unittest.TestCase):
         self.assertEqual(self.execute()['status'], 'passed')
         self.assertEqual((self.root / 'artifacts/actual-make').read_text(), 'passed')
         self.assertEqual((self.root / 'artifacts/actual-shared').read_text(), 'passed')
+
+    def test_explicit_gitlab_identity_refuses_the_native_workload(self):
+        self.environment['GITLAB_CI'] = 'true'
+        with self.assertRaisesRegex(ValueError, 'Actual native execution'):
+            self.execute()
+        self.assertFalse((self.root / 'artifacts/actual-make').exists())
+        self.assertFalse((self.root / 'artifacts/actual-shared').exists())
 
     def test_wrong_checkout_selector_refuses_before_workload_or_acquisition(self):
         self.environment['BIJUX_REPOSITORY_PATH_BIJUX_IAC'] = str(self.root.parent)
