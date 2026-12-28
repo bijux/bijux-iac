@@ -254,13 +254,19 @@ def apply(receipt: dict, *, reviewed_run: str = "", reviewed_attempt: str = "", 
         receipt.update(status="review-refused", error=str(error))
         write_receipt(receipt)
         raise
-    inventory = validated_inventory()
-    current = settings_plan(inventory)
-    if current != receipt["settings"]:
-        raise ValueError("live settings changed after planning; repeat preflight and obtain a new reviewed decision")
-    if any(compare_settings(name, settings["after"], settings["before"]) for name, settings in current.items()):
-        raise ValueError("API check-only application refuses repository settings writes")
-    require_ruleset_snapshot(inventory, receipt.get("ruleset_before_images"))
+    try:
+        inventory = validated_inventory()
+        current = settings_plan(inventory)
+        if current != receipt["settings"]:
+            raise ValueError("live settings changed after planning; repeat preflight and obtain a new reviewed decision")
+        if any(compare_settings(name, settings["after"], settings["before"]) for name, settings in current.items()):
+            raise ValueError("API check-only application refuses repository settings writes")
+        require_ruleset_snapshot(inventory, receipt.get("ruleset_before_images"))
+    except BaseException as error:
+        receipt.update(status="application-refused" if isinstance(error, (Exception, SystemExit)) else "interrupted",
+                       error=str(error), attempted=[], remote_writes=False)
+        write_receipt(receipt)
+        raise
     prepare_outcomes(receipt, receipt["ruleset_plan"])
     write_receipt(receipt)
     try:
@@ -331,9 +337,10 @@ def main() -> None:
                     preflight(args.operation == "preflight")
                 else:
                     preflight(args.operation == "preflight", args.transport)
-        except Exception as error:
+        except BaseException as error:
             receipt = json.loads(RECEIPT.read_text())
-            receipt.update(status="credential-verification-failed" if args.operation == "verify-credential" else "preflight-failed", error=str(error))
+            status = "credential-verification-failed" if args.operation == "verify-credential" else "preflight-failed"
+            receipt.update(status=status if isinstance(error, (Exception, SystemExit)) else "interrupted", error=str(error))
             write_receipt(receipt)
             raise
 

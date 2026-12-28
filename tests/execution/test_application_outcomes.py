@@ -98,6 +98,40 @@ class ApplicationOutcomeTests(unittest.TestCase):
             self.assertEqual(self.fresh['operations']['ruleset:' + name]['state'], 'observed-converged')
         self.assertEqual(self.fresh['attempted'], ['ruleset:bijux-canon', 'ruleset:bijux-core'])
 
+    def test_reviewed_settings_drift_persists_refusal_before_any_operation(self):
+        application.write_receipt(self.fresh)
+        self.live_settings['bijux-canon']['has_wiki'] = False
+        with self.assertRaisesRegex(ValueError, 'live settings changed'):
+            self.apply()
+        final = json.loads(application.RECEIPT.read_bytes())
+        self.assertEqual(final['status'], 'application-refused')
+        self.assertIn('live settings changed', final['error'])
+        self.assertEqual(final['attempted'], [])
+        self.assertIs(final['remote_writes'], False)
+        self.assertEqual(self.written, [])
+
+    def test_reviewed_ruleset_drift_persists_refusal_before_any_operation(self):
+        application.write_receipt(self.fresh)
+        with patch.object(application, 'require_ruleset_snapshot', side_effect=ValueError('ruleset changed after review')):
+            with self.assertRaisesRegex(ValueError, 'ruleset changed after review'):
+                self.apply()
+        final = json.loads(application.RECEIPT.read_bytes())
+        self.assertEqual(final['status'], 'application-refused')
+        self.assertIn('ruleset changed', final['error'])
+        self.assertEqual(final['attempted'], [])
+        self.assertIs(final['remote_writes'], False)
+        self.assertEqual(self.written, [])
+
+    def test_interrupted_preoperation_read_is_terminal_without_attempts(self):
+        with patch.object(application, 'settings_plan', side_effect=KeyboardInterrupt('settings interrupted')):
+            with self.assertRaises(KeyboardInterrupt):
+                self.apply()
+        final = json.loads(application.RECEIPT.read_bytes())
+        self.assertEqual(final['status'], 'interrupted')
+        self.assertEqual(final['attempted'], [])
+        self.assertIs(final['remote_writes'], False)
+        self.assertEqual(self.written, [])
+
     def test_later_target_drift_stops_its_write_and_preserves_uncertainty_despite_green_audit(self):
         def drift(name):
             if name == 'bijux-canon':
