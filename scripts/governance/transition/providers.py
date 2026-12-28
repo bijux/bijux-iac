@@ -119,10 +119,10 @@ def endpoint(provider, method, path):
         require(match is not None and match[1] in TARGETS, 'Unadmitted GitHub target')
         suffix = match[2] or ''
         read = (suffix in {'', 'actions/permissions', 'actions/permissions/workflow',
-                           'actions/workflows', 'actions/runs', 'rulesets', 'rules/branches/main',
+                           'actions/workflows', 'actions/runs', 'actions/policies', 'rulesets', 'rules/branches/main',
                            'branches/main/protection', 'git/ref/heads/main', 'pulls',
                            'collaborators', 'keys', 'installation'}
-                or re.fullmatch(r'rulesets/[1-9][0-9]*', suffix)
+                or re.fullmatch(r'(?:rulesets|actions/policies)/[1-9][0-9]*', suffix)
                 or re.fullmatch(r'actions/workflows/[1-9][0-9]*(?:/runs)?', suffix)
                 or re.fullmatch(r'actions/runs/[1-9][0-9]*(?:/jobs)?', suffix)
                 or re.fullmatch(r'pulls/[1-9][0-9]*', suffix)
@@ -132,8 +132,8 @@ def endpoint(provider, method, path):
         write = ((method == 'PUT' and (suffix in {'actions/permissions', 'actions/permissions/workflow'}
                    or re.fullmatch(r'actions/workflows/[1-9][0-9]*/(?:disable|enable)', suffix)
                    or re.fullmatch(r'rulesets/[1-9][0-9]*', suffix)))
-                 or (method == 'POST' and suffix == 'rulesets')
-                 or (method == 'DELETE' and re.fullmatch(r'rulesets/[1-9][0-9]*', suffix)))
+                 or (method == 'POST' and suffix in {'rulesets', 'actions/policies'})
+                 or (method == 'DELETE' and re.fullmatch(r'(?:rulesets|actions/policies)/[1-9][0-9]*', suffix)))
     else:
         match = re.fullmatch(r'projects/([1-9][0-9]*)(?:/(.*))?', parsed.path)
         require(match is not None and int(match[1]) in PROJECTS, 'Unadmitted GitLab target')
@@ -317,7 +317,10 @@ class Broker:
             self.identity(provider)
             self.target_identity(provider, path)
         self.check_origin(provider)
-        arguments = ['api', '--hostname', HOSTS[provider], '--method', method, '--include', path]
+        arguments = ['api', '--hostname', HOSTS[provider], '--method', method, '--include']
+        if provider == 'github' and '/actions/policies' in path:
+            arguments += ['-H', 'X-GitHub-Api-Version: 2026-03-10']
+        arguments.append(path)
         if mutation:
             arguments += ['--input', '-']
             if self.mutation_guard is not None:

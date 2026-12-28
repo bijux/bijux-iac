@@ -108,9 +108,13 @@ def capture(census, repository):
                 rulesets.append(copy.deepcopy(rule))
             else:rulesets.append(observe('github',prefix+'/rulesets/'+str(rule['id'])))
     else:rulesets=listing
+    from scripts.governance.transition.github.events import observe as event_policies
+    try: policies=event_policies(census,repository)
+    except TransportError as error:
+        policies={'status':'unavailable','http_status':error.status}
     github={'repository':{'id':metadata['id'],'full_name':metadata['full_name'],
                          'owner_id':222414480,'default_branch':'main'},
-            'rulesets':rulesets,
+            'rulesets':rulesets,'action_policies':policies,
             'effective_rules':observe('github',prefix+'/rules/branches/main',collection=True,identity=effective_identity),
             'actions':observe('github',prefix+'/actions/permissions'),
             'workflow_permissions':observe('github',prefix+'/actions/permissions/workflow'),

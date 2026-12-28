@@ -8,7 +8,7 @@ from scripts.governance.transition.github import admission
 from scripts.governance.transition.github import workflows
 from scripts.governance.transition.github import native_policy
 from scripts.governance.transition.github import validation
-from scripts.governance.transition.github import native_fence
+from scripts.governance.transition.github import native_fence, events
 from scripts.governance.transition.gitlab import custody,runtime
 from scripts.governance.transition.journal import RequestStore
 from scripts.inventory.authority_governance import RULESETS
@@ -99,6 +99,17 @@ def expected(request,completed):
         admission.require(descriptor['repository']==request['repository']['name'],
                           'Historical operation belongs to another repository')
         if descriptor['provider']=='github':
+            if descriptor['operation'] in events.OPERATIONS:
+                rows=current['github']['action_policies']
+                admission.require(rows==descriptor['catalogue'],'Historical Actions policy population changed')
+                if descriptor['operation']=='install-validation-event-policy':
+                    events.image(after,current['repository'],descriptor['expected'])
+                    admission.require(after['id'] not in {row['id'] for row in rows},'New event policy reused an identity')
+                    current['github']['action_policies']=events.catalogue([*rows,after],current['repository'])
+                else:
+                    admission.require(after=={'removed_id':descriptor['removed']['id']},'Event policy removal differs')
+                    current['github']['action_policies']=[row for row in rows if row['id']!=descriptor['removed']['id']]
+                continue
             if descriptor['operation'] in validation.OPERATIONS:
                 operation=descriptor['operation']
                 if operation=='enable-validation-workflow':
@@ -190,10 +201,25 @@ def proposal(request,current,operation,*,project_id=None,workflow_id=None):
         return native_fence.plan(repository,request['repository']['id'],current['sources'][repository]['github'],
             current_native,history,current['github']['rulesets'],retained_native_id=retained['id'],
             retired_legacy_id=retained_admission(request)['id'])
+    if operation in events.OPERATIONS:
+        admission.require(project_id is None and workflow_id is None,'Event policy cannot select another target')
+        require_global_fence(current);require_gitlab_fenced(request,current,runtime_closed=True)
+        admission.require(current['github']['actions'].get('enabled') is False
+            and 'validation_source' in current,'Event policy requires disabled execution and inspected source')
+        rows=current['github']['action_policies'];removed=None
+        if operation=='remove-validation-event-policy':
+            selected=[row for row in events.catalogue(rows,repository) if row.get('name')==events.NAME]
+            admission.require(len(selected)==1,'Exact retained review event policy required');removed=selected[0]
+        return events.plan(repository,request['repository']['id'],current['sources'][repository]['github'],rows,remove=removed)
     if operation in validation.OPERATIONS:
         admission.require(project_id is None,'Native validation cannot select a GitLab project')
         require_global_fence(current)
         if operation!='disable-validation-execution':require_gitlab_fenced(request,current,runtime_closed=True)
+        if operation=='enable-read-only-validation':
+            policies=events.catalogue(current['github'].get('action_policies'),repository)
+            review=[row for row in policies if row.get('name')==events.NAME]
+            admission.require(len(review)==1,'Exact source-owned review event policy is required before execution')
+            events.image(review[0],repository,events.body(repository))
         state={key:current['github'][key] for key in ('actions','workflow_permissions','workflows')}
         admission.require('validation_source' in current,'Independent workflow source inspection required')
         state['validation_source']=current['validation_source']
@@ -328,7 +354,8 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
     result=execution.execute(journal,planned,read=broker.read,write=write,admit=admitted,
         observe_runtime=observe_runtime,observe_workflows=observe_workflows,
         observe_rulesets=observe_rulesets or (lambda repository:observe()['github']['rulesets']),
-        observe_validation=observe_validation or (lambda repository:validation_state(observe())))
+        observe_validation=observe_validation or (lambda repository:validation_state(observe())),
+        observe_event_policies=lambda repository:observe()['github']['action_policies'])
     return {'request_sha256':request['sha256'],'operation_sha256':planned['sha256'],
             'operation':operation,'decision':decision,'after':result,'remote_writes':True}
 

@@ -9,7 +9,7 @@ from scripts.governance.transition.github import admission as admission_transpor
 from scripts.governance.transition.github import workflows as github_workflows
 from scripts.governance.transition.github import native_policy
 from scripts.governance.transition.github import validation
-from scripts.governance.transition.github import native_fence
+from scripts.governance.transition.github import native_fence, events
 from scripts.governance.transition.gitlab import custody as gitlab_custody
 from scripts.governance.transition.gitlab import runtime as gitlab_runtime
 from scripts.governance.transition.custody import encoded
@@ -57,7 +57,7 @@ def owns_current_hold(store,repository):
 
 
 def execute(store, proposal, *, read, write, admit, observe_runtime=None, observe_workflows=None,
-            observe_rulesets=None,observe_validation=None):
+            observe_rulesets=None,observe_validation=None,observe_event_policies=None):
     """Retain unknown intent until separately reviewed reconciliation; never replay."""
     provider = proposal.get('provider')
     if provider not in {'github', 'gitlab'}:
@@ -97,6 +97,10 @@ def execute(store, proposal, *, read, write, admit, observe_runtime=None, observ
             result = native_fence.execute(
                 proposal, put=lambda path,body:write('github','PUT',path,body),
                 observe_current=observe_rulesets, **arguments)
+        elif provider == 'github' and proposal.get('operation') in events.OPERATIONS:
+            result = events.execute(proposal,
+                write=lambda method,path,body:write('github',method,path,body),
+                observe_current=observe_event_policies, **arguments)
         elif provider == 'github' and proposal.get('operation') in validation.OPERATIONS:
             result = validation.execute(
                 proposal, write=lambda method,path,body:write('github',method,path,body),

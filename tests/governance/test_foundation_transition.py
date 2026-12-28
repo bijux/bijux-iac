@@ -56,6 +56,9 @@ class StagedReadbackTests(unittest.TestCase):
             github['workflow_permissions'] = {'default_workflow_permissions': 'read',
                                               'can_approve_pull_request_reviews': False}
             github['source_revision'] = 'a' * 40
+            from scripts.governance.transition.github import events
+            github['action_policies'] = [{**events.body('bijux/bijux-std'), 'id': 42,
+                'target': 'actions', 'source': 'bijux/bijux-std', 'source_type': 'Repository'}]
             files = {path: {'sha256': 'c' * 64, 'execution': 'validation-only'} for path in allowed}
             files['.github/workflows/old-writer.yml'] = {'sha256': 'd' * 64, 'execution': 'quarantined'}
             github['validation_source'] = {'schema': 1, 'repository': 'bijux/bijux-std',
@@ -109,7 +112,7 @@ class StagedReadbackTests(unittest.TestCase):
                 self.assertNotEqual(reconcile('bijux-std', observed, transition=self.source('frozen'))['status'], 'matched')
 
     def test_read_only_validation_requires_quarantine_rights_and_current_source(self):
-        for mutation in ('writer', 'rights', 'approve', 'source', 'missing', 'global-off'):
+        for mutation in ('writer', 'rights', 'approve', 'source', 'missing', 'global-off', 'events'):
             observed = self.observed('github-validation'); github = observed['github']
             if mutation == 'writer':
                 next(value for value in github['workflows'] if value['path'].endswith('/old-writer.yml'))['state'] = 'active'
@@ -117,6 +120,7 @@ class StagedReadbackTests(unittest.TestCase):
             elif mutation == 'approve': github['workflow_permissions']['can_approve_pull_request_reviews'] = True
             elif mutation == 'source': github['source_revision'] = 'b' * 40
             elif mutation == 'missing': github.pop('validation_source')
+            elif mutation == 'events': github['action_policies'][0]['rules'][1]['parameters']['allowed_events'].append('push')
             else: github['actions']['enabled'] = False
             with self.subTest(mutation=mutation):
                 self.assertNotEqual(reconcile('bijux-std', observed, transition=self.source('github-validation'))['status'], 'matched')

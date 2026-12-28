@@ -93,7 +93,7 @@ def main(argv=None):
         budget=InvocationBudget()
         broker=Broker(ordinary_json(args.broker_pins),write_enabled=False,execute=budget)
         census=Census(broker)
-        staging=set(args.operation)&{'restrict-validation-permissions','enable-validation-workflow','enable-read-only-validation'}
+        staging=set(args.operation)&{'restrict-validation-permissions','enable-validation-workflow','enable-read-only-validation','install-validation-event-policy','remove-validation-event-policy'}
         observed=preflight.observe(census,args.repository,validation_source=bool(staging),
             execution_disable_only=not staging and 'disable-validation-execution' in args.operation,
             operator_root=args.operator_root,retained_request=args.retained_request)

@@ -89,6 +89,15 @@ class OperatorCliTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 transport.endpoint('github', 'GET', 'repos/bijux/bijux-iac-qualification/' + suffix)
 
+    def test_actions_policy_transport_uses_qualified_api_and_excludes_arbitrary_updates(self):
+        broker = self.broker()
+        broker.read('github', 'repos/bijux/bijux-iac/actions/policies?includes_parents=true')
+        self.assertIn('X-GitHub-Api-Version: 2026-03-10', self.calls[-1][0])
+        for method, suffix in [('PUT', 'actions/policies/1'), ('POST', 'actions/policies/1'),
+                               ('DELETE', 'actions/policies')]:
+            with self.subTest(method=method), self.assertRaises(ValueError):
+                transport.endpoint('github', method, 'repos/bijux/bijux-iac/' + suffix)
+
     def test_every_mutation_entrypoint_binds_actor_and_structured_stdin(self):
         broker = self.broker(write_enabled=True)
         body = {'rules': [{'type': 'update'}], 'bypass_actors': []}

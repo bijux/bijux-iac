@@ -332,14 +332,19 @@ def reconcile_transition(name: str, observed: dict, transition) -> dict:
             differences.extend({'field': 'github.main_policy', 'expected': 'exact native policy', 'actual': message}
                                for message in ruleset_mismatches(name, contract['profiles']['github-owned']['required_contexts'], main))
     if row['desired'] == 'github-validation':
-        from scripts.governance.transition.github import validation
+        from scripts.governance.transition.github import validation, events
         github = observed.get('github', {})
-        required = {'actions', 'workflow_permissions', 'workflows', 'validation_source', 'source_revision'}
+        required = {'actions', 'workflow_permissions', 'workflows', 'validation_source', 'source_revision', 'action_policies'}
         absent = required - set(github)
         unavailable.extend('github.' + key for key in absent)
         if not absent:
             try:
-                current = validation.state('bijux/' + name, {key: github[key] for key in required - {'source_revision'}})
+                current = validation.state('bijux/' + name, {key: github[key] for key in (
+                    'actions', 'workflow_permissions', 'workflows', 'validation_source')})
+                policies = events.catalogue(github['action_policies'], 'bijux/' + name)
+                review = [value for value in policies if value.get('name') == events.NAME]
+                if len(review) != 1: raise ValueError('Exact review event policy is unavailable')
+                events.image(review[0], 'bijux/' + name, events.body('bijux/' + name))
                 if current['workflow_permissions'] != validation.RIGHTS or current['validation_source']['revision'] != github['source_revision']:
                     raise ValueError('Validation permission or source readback differs')
                 allowed = {path for path, value in current['validation_source']['files'].items()

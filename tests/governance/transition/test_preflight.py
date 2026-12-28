@@ -32,6 +32,7 @@ class Fixture:
                   'full_name':name,'default_branch':'main','owner':{'id':222414480}}
         elif base.endswith('/actions/workflows'):body={'total_count':1,'workflows':[{'id':9,'path':'.github/workflows/known.yml','state':'disabled_manually'}]}
         elif base.endswith('/actions/runs'):body={'total_count':0,'workflow_runs':[]}
+        elif base.endswith('/actions/policies'):body={'total_count':0,'policies':[]}
         elif base.endswith('/actions/permissions'):body={'enabled':False}
         elif base.endswith('/actions/permissions/workflow'):body={'default_workflow_permissions':'read','can_approve_pull_request_reviews':False}
         elif base.endswith('/installation'):body={'id':7,'permissions':{'contents':'write'}}
@@ -60,6 +61,13 @@ class ReadOnlyPreflightTests(unittest.TestCase):
         self.assertEqual(result['github']['installation']['observation'],{'status':'unavailable','http_status':403})
         self.assertFalse(result['github']['installation']['population_authority'])
         self.assertTrue(result['github']['installation']['unknown_app_grants'])
+        self.assertEqual(result['unavailable'],[])
+        self.assertFalse(result['application_ready'])
+
+    def test_unavailable_event_policy_is_preserved_and_never_treated_as_an_empty_population(self):
+        broker=Fixture();broker.failure='repos/bijux/bijux-iac/actions/policies'
+        result=preflight.observe(Census(broker),'bijux/bijux-iac')
+        self.assertEqual(result['github']['action_policies'],{'status':'unavailable','http_status':403})
         self.assertEqual(result['unavailable'],[])
         self.assertFalse(result['application_ready'])
 

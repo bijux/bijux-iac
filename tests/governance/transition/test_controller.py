@@ -36,6 +36,7 @@ class Broker:
             if path.endswith('/actions/permissions'):return copy.deepcopy(self.current['github']['actions'])
             if path.endswith('/actions/permissions/workflow'):return copy.deepcopy(self.current['github']['workflow_permissions'])
             if path.endswith('/git/ref/heads/main'):return {'object':{'sha':self.current['sources'][self.current['repository']]['github']}}
+            if '/actions/policies/' in path:return copy.deepcopy(controller.one(self.current['github']['action_policies'],int(parts[-1])))
             if '/actions/workflows/' in path:return copy.deepcopy(controller.one(self.current['github']['workflows'],int(parts[-1])))
             return copy.deepcopy(controller.one(self.current['github']['rulesets'],int(parts[-1])))
         project=self.current['gitlab'][parts[1]]
@@ -53,6 +54,14 @@ class Broker:
                 self.current['github']['workflow_permissions'].update(body);return
             if path.endswith('/actions/permissions'):
                 self.current['github']['actions'].update(body);return
+            if '/actions/policies' in path:
+                if method=='POST':
+                    resource={**copy.deepcopy(body),'id':901,'target':'actions',
+                        'source':self.current['repository'],'source_type':'Repository'}
+                    self.current['github']['action_policies'].append(resource);return copy.deepcopy(resource)
+                self.current['github']['action_policies']=[row for row in self.current['github']['action_policies']
+                                                          if str(row['id'])!=parts[-1]]
+                return
             if method=='POST':
                 resource={**copy.deepcopy(body),'id':900,'source':self.current['repository'],
                           'source_type':'Repository','created_at':'server-time','updated_at':'server-time'}
@@ -111,7 +120,8 @@ class AdmittedControllerTests(unittest.TestCase):
                                      'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime','quarantine-workflows',
                                      'install-native-policy','remove-prospective-native-policy']
         value['allowed_operations']+=['restrict-validation-permissions','enable-validation-workflow',
-                                      'enable-read-only-validation','disable-validation-execution','freeze-native-policy']
+                                      'enable-read-only-validation','disable-validation-execution','freeze-native-policy',
+                                      'install-validation-event-policy','remove-validation-event-policy']
         self.request=requests.seal(value,now=150)
         self.broker=Broker(self.current);self.ledger=Ledger();self.now=150;self.observations=0
 
@@ -274,11 +284,15 @@ class AdmittedControllerTests(unittest.TestCase):
             observe_workflows=lambda repository:copy.deepcopy(self.current['github']['workflows']))
         self.apply('restrict-validation-permissions')
         for identifier in (7,8):self.apply('enable-validation-workflow',workflow_id=identifier)
+        with self.assertRaises(ValueError):self.apply('enable-read-only-validation')
+        self.apply('install-validation-event-policy')
         self.apply('enable-read-only-validation')
         self.assertTrue(self.current['github']['actions']['enabled'])
         controller.require_global_fence(self.observe())
         controller.require_gitlab_fenced(self.request,self.observe(),runtime_closed=True)
         self.apply('disable-validation-execution')
+        self.apply('remove-validation-event-policy')
+        self.assertEqual(self.current['github']['action_policies'],[])
         self.apply('restore-ci-runtime',project_id=88949971,observe_runtime=observe_runtime)
         for identifier in (88950131,88949971):self.apply('restore-gitlab-writers',project_id=identifier)
         self.apply('restore-admission')
