@@ -49,13 +49,22 @@ class ReviewRequestTests(unittest.TestCase):
         value=payload();value.update(scope='isolated-rehearsal')
         value['repository']={'name':'bijux/bijux-iac-qualification','id':1513781654,
                              'owner_id':222414480,'ref':'refs/heads/authority-rehearsal'}
+        value['allowed_operations']=['install-rehearsal-history']
         requests.seal(value,now=150)
         value['repository']['ref']='refs/heads/main'
         with self.assertRaises(ValueError):requests.seal(value,now=150)
 
     def test_read_only_foundation_scope_cannot_remove_last_freeze(self):
-        value=payload();value['allowed_operations'].append('retire-legacy-admission')
-        with self.assertRaises(ValueError):requests.seal(value,now=150)
+        for scope in ('foundation-qualification','foundation-transition'):
+            value=payload();value['scope']=scope;value['allowed_operations'].append('retire-legacy-admission')
+            with self.subTest(scope=scope),self.assertRaises(ValueError):requests.seal(value,now=150)
+
+    def test_source_declares_only_executable_operations_in_their_exact_namespace(self):
+        from scripts.governance.transition.operator import SUPPORTED
+        self.assertEqual(requests.OPERATIONS,SUPPORTED)
+        for operation in requests.ISOLATED_OPERATIONS:
+            value=payload();value['allowed_operations']=[operation]
+            with self.subTest(operation=operation),self.assertRaises(ValueError):requests.seal(value,now=150)
 
     def test_fresh_observer_source_change_refuses_without_request_promotion(self):
         value=requests.seal(payload(),now=150)

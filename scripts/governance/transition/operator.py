@@ -8,6 +8,7 @@ import subprocess
 import time
 
 from scripts.governance.transition import cli,controller,preflight,requests
+from scripts.governance.transition.isolated import protocol as isolated_protocol
 from scripts.governance.transition.custody import IntentStore
 from scripts.governance.transition.decisions import DecisionLedger
 from scripts.governance.transition.github.admission import require
@@ -23,6 +24,8 @@ SUPPORTED={'freeze-admission','restore-admission','freeze-gitlab-writers',
 SUPPORTED|={'restrict-validation-permissions','enable-validation-workflow',
             'enable-read-only-validation','disable-validation-execution','freeze-native-policy',
             'install-validation-event-policy','remove-validation-event-policy'}
+
+SUPPORTED |= isolated_protocol.OPERATIONS
 
 
 def observers(broker,request,operator_root):
@@ -42,9 +45,14 @@ def observers(broker,request,operator_root):
         # while the freshly observed main revision remains identical.
         value=preflight.capture(Census(broker),repository)
         if source_requested:value['validation_source']=inspected(value['sources'][repository]['github'])
+        if repository not in requests.FOUNDATIONS:
+            from scripts.governance.transition.isolated.observation import observe as isolated
+            value['isolated']=isolated(Census(broker),repository)
         historical=request['before'].get('retained_custody')
         if historical is not None:
             from scripts.governance.transition.recovery_custody import observe as retained
+            if repository not in requests.FOUNDATIONS:
+                from scripts.governance.transition.rehearsal import retained
             value['retained_custody']=retained(operator_root,historical['source_request_sha256'],
                                               repository,operator=value['operator'])
         return value

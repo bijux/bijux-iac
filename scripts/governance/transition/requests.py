@@ -9,13 +9,17 @@ from scripts.io.json import MAX_JSON_BYTES
 
 FOUNDATIONS={'bijux/bijux-std','bijux/bijux-iac'}
 SOURCES={'bijux/bijux-std','bijux/bijux-iac'}
-OPERATIONS={'freeze-admission','restore-admission','freeze-gitlab-writers',
+FOUNDATION_OPERATIONS={'freeze-admission','restore-admission','freeze-gitlab-writers',
             'restore-gitlab-writers','fence-ci-runtime','restore-ci-runtime',
             'quarantine-workflows','enable-read-only-validation','install-native-policy',
             'restrict-validation-permissions','enable-validation-workflow','disable-validation-execution',
             'remove-prospective-native-policy',
-            'retire-legacy-admission','freeze-native-policy',
+            'freeze-native-policy',
             'install-validation-event-policy','remove-validation-event-policy'}
+ISOLATED_OPERATIONS={'install-rehearsal-history','install-rehearsal-legacy','freeze-rehearsal-legacy',
+               'restore-rehearsal-legacy','install-rehearsal-native','remove-rehearsal-native',
+               'retire-rehearsal-legacy','freeze-rehearsal-native'}
+OPERATIONS=FOUNDATION_OPERATIONS|ISOLATED_OPERATIONS
 RECOVERY={'before_github_merge':'restore-retained-custody',
           'after_github_merge':'freeze-and-preserve-new-history'}
 FIELDS={'schema','request_id','repository','scope','runner','standard','sources',
@@ -80,8 +84,8 @@ def validate(value, *, now=None):
     require(isinstance(operations,list) and operations and all(isinstance(op,str) for op in operations)
             and len(operations)==len(set(operations)) and set(operations)<=OPERATIONS,
             'Unknown, empty or duplicated protected operation')
-    require(value['scope']!='foundation-qualification' or 'retire-legacy-admission' not in operations,
-            'Read-only foundation qualification cannot retire the writer fence')
+    require(set(operations)<=(FOUNDATION_OPERATIONS if target['name'] in FOUNDATIONS else ISOLATED_OPERATIONS),
+            'Protected operations cannot cross foundation and isolated namespace scopes')
     require(value['recovery']==RECOVERY,'Both protected recovery boundaries must remain explicit')
     return copy.deepcopy(value)
 

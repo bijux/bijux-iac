@@ -147,7 +147,15 @@ def observe(census,repository,*,validation_source=False,execution_disable_only=F
         value['validation_source']={'status':'not-required-for-execution-disable'}
     require((operator_root is None)==(retained_request is None),
             'Historical custody requires its explicit operator root and original request digest')
+    if repository not in {'bijux/bijux-std','bijux/bijux-iac'}:
+        from scripts.governance.transition.isolated.observation import observe as isolated
+        value['isolated']=isolated(census,repository)
+        require(capture(census,repository)=={key:item for key,item in value.items() if key not in {'isolated','validation_source'}},
+                'Governed source or roles changed during isolated observation')
     if retained_request is not None:
-        from scripts.governance.transition.recovery_custody import observe as historical
+        if repository in {'bijux/bijux-std','bijux/bijux-iac'}:
+            from scripts.governance.transition.recovery_custody import observe as historical
+        else:
+            from scripts.governance.transition.rehearsal import retained as historical
         value['retained_custody']=historical(operator_root,retained_request,repository,operator=value['operator'])
     return value

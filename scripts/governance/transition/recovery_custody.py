@@ -16,7 +16,7 @@ from scripts.inventory.repositories import ROOT
 from scripts.io.json import strict_json
 
 
-def observe(operator_root,request_sha256,repository,*,operator):
+def read_history(operator_root,request_sha256,repository,*,operator):
     require(isinstance(request_sha256,str) and re.fullmatch('[a-f0-9]{64}',request_sha256),
             'Exact historical request digest required')
     root=Path(operator_root).absolute()
@@ -48,28 +48,33 @@ def observe(operator_root,request_sha256,repository,*,operator):
             require(owns_current_hold(store,repository),
                     'Prior or unowned unresolved disposition requires external reconciliation')
         journal=RequestStore(store,old,now=old['issued_at']);completed=journal.completed()
-        name=repository.removeprefix('bijux/')
-        require(name in RULESETS,'Only declared foundation recovery custody is admitted')
-        original=[row for row in old['before']['github']['rulesets'] if row['id']==RULESETS[name][0]]
-        require(len(original)==1,'Original retained legacy admission is unavailable')
-        image(original[0],repository)
-        require({row['type'] for row in original[0]['rules']}=={'pull_request','required_status_checks','update'}
-                and any(row['descriptor']['operation']=='freeze-admission' for row in completed),
-                'Historical request does not retain an observed legacy freeze')
-        runtime={};native=None
-        for row in completed:
-            descriptor=row['descriptor'];operation=descriptor['operation']
-            if operation=='fence-ci-runtime':
-                runtime[str(descriptor['project_id'])]={'retained_environments':copy.deepcopy(descriptor['retained']),
-                                                       'drained_queue':copy.deepcopy(descriptor['queue'])}
-            elif operation=='install-native-policy':native=copy.deepcopy(row['after'])
-            elif operation=='remove-prospective-native-policy':native=None
-        require(runtime,'Observed retained pre-disable environment custody is unavailable')
-        result={'schema':1,'repository':repository,'source_request_sha256':request_sha256,
-                'source_revisions':copy.deepcopy(old['sources']),
-                'retained_admission':copy.deepcopy(original[0]),'retained_gitlab':copy.deepcopy(old['before']['gitlab']),
-                'runtime_custody':runtime,'native_policy':native,
-                'completed_operations_sha256':requests.digest(completed),'prior_decision':prior,
-                'claim':'historical provider custody; not current state or renewed consent',
-                'application_ready':False,'writer_grants':False}
-        return {**result,'sha256':requests.digest(result)}
+        return old,prior,completed
+
+
+def observe(operator_root,request_sha256,repository,*,operator):
+    old,prior,completed=read_history(operator_root,request_sha256,repository,operator=operator)
+    name=repository.removeprefix('bijux/')
+    require(name in RULESETS,'Only declared foundation recovery custody is admitted')
+    original=[row for row in old['before']['github']['rulesets'] if row['id']==RULESETS[name][0]]
+    require(len(original)==1,'Original retained legacy admission is unavailable')
+    image(original[0],repository)
+    require({row['type'] for row in original[0]['rules']}=={'pull_request','required_status_checks','update'}
+            and any(row['descriptor']['operation']=='freeze-admission' for row in completed),
+            'Historical request does not retain an observed legacy freeze')
+    runtime={};native=None
+    for row in completed:
+        descriptor=row['descriptor'];operation=descriptor['operation']
+        if operation=='fence-ci-runtime':
+            runtime[str(descriptor['project_id'])]={'retained_environments':copy.deepcopy(descriptor['retained']),
+                                                   'drained_queue':copy.deepcopy(descriptor['queue'])}
+        elif operation=='install-native-policy':native=copy.deepcopy(row['after'])
+        elif operation=='remove-prospective-native-policy':native=None
+    require(runtime,'Observed retained pre-disable environment custody is unavailable')
+    result={'schema':1,'repository':repository,'source_request_sha256':request_sha256,
+            'source_revisions':copy.deepcopy(old['sources']),
+            'retained_admission':copy.deepcopy(original[0]),'retained_gitlab':copy.deepcopy(old['before']['gitlab']),
+            'runtime_custody':runtime,'native_policy':native,
+            'completed_operations_sha256':requests.digest(completed),'prior_decision':prior,
+            'claim':'historical provider custody; not current state or renewed consent',
+            'application_ready':False,'writer_grants':False}
+    return {**result,'sha256':requests.digest(result)}

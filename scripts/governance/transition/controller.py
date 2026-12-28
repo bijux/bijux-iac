@@ -4,6 +4,7 @@ import copy
 import time
 
 from scripts.governance.transition import execution,requests,preflight
+from scripts.governance.transition.isolated import protocol as isolated_protocol
 from scripts.governance.transition.github import admission
 from scripts.governance.transition.github import workflows
 from scripts.governance.transition.github import native_policy
@@ -98,6 +99,13 @@ def expected(request,completed):
         descriptor=row['descriptor'];after=row['after']
         admission.require(descriptor['repository']==request['repository']['name'],
                           'Historical operation belongs to another repository')
+        if descriptor['operation'] in isolated_protocol.OPERATIONS:
+            from scripts.governance.transition.isolated import contracts as isolated_contracts
+            isolated_contracts.validate(after,current['repository'])
+            admission.require(current['isolated']==descriptor['before'],'Historical rehearsal custody changed')
+            current['isolated']=copy.deepcopy(after)
+            current['github']['rulesets']=copy.deepcopy(after['rulesets'])
+            continue
         if descriptor['provider']=='github':
             if descriptor['operation'] in events.OPERATIONS:
                 rows=current['github']['action_policies']
@@ -187,9 +195,14 @@ def compare(current,retained,changed_rules):
                       'Fresh complete before-image differs from reviewed custody')
 
 
-def proposal(request,current,operation,*,project_id=None,workflow_id=None):
+def proposal(request,current,operation,*,project_id=None,workflow_id=None,completed=None):
     admission.require(operation in request['allowed_operations'],'Operation is outside reviewed scope')
     repository=request['repository']['name']
+    if operation in isolated_protocol.OPERATIONS:
+        admission.require(project_id is None and workflow_id is None and request['scope']=='isolated-rehearsal'
+            and repository not in requests.FOUNDATIONS,'Only the exact isolated branch may use rehearsal operations')
+        from scripts.governance.transition import rehearsal
+        return rehearsal.proposal(request,current,operation,completed or [])
     admission.require(repository in requests.FOUNDATIONS,'Foundation route cannot select an isolated fixture')
     if operation=='freeze-native-policy':
         admission.require(project_id is None and workflow_id is None,'Native freeze cannot select another provider target')
@@ -308,14 +321,14 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
     now=int(clock());request=requests.validate(request,now=now)
     admission.require(broker.write_enabled is False,'Operator broker must enter read-only')
     journal=RequestStore(store,request,now=now)
-    retained,changed=expected(request,journal.completed())
+    completed=journal.completed();retained,changed=expected(request,completed)
     current=observe();compare(current,retained,changed)
     admission.require(current['operator_transport']==preflight.broker_view(broker),
                       'Actual broker executable identity differs from reviewed custody')
     requests.require_current(request,runner=runner(),sources=current['sources'],standard=standard(),now=int(clock()))
     decision=ledger.verify(request,operator=current['operator'],now=int(clock()))
     journal.retain_admission(decision)
-    planned=proposal(request,current,operation,project_id=project_id,workflow_id=workflow_id)
+    planned=proposal(request,current,operation,project_id=project_id,workflow_id=workflow_id,completed=completed)
     last_observed={}
 
     def admitted(value):
@@ -355,7 +368,8 @@ def apply(request,operation,*,store,ledger,broker,observe,runner,standard,projec
         observe_runtime=observe_runtime,observe_workflows=observe_workflows,
         observe_rulesets=observe_rulesets or (lambda repository:observe()['github']['rulesets']),
         observe_validation=observe_validation or (lambda repository:validation_state(observe())),
-        observe_event_policies=lambda repository:observe()['github']['action_policies'])
+        observe_event_policies=lambda repository:observe()['github']['action_policies'],
+        observe_isolated=lambda repository:observe()['isolated'])
     return {'request_sha256':request['sha256'],'operation_sha256':planned['sha256'],
             'operation':operation,'decision':decision,'after':result,'remote_writes':True}
 
