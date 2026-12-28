@@ -31,7 +31,7 @@ class ProofTransportTests(unittest.TestCase):
         self.truncated=False
         self.error=False
         self.invocations=[]
-        self.budget=InvocationBudget(execute=self.execute)
+        self.budget=InvocationBudget(execute=self.execute,clock=lambda:0.0)
         owner=self
         class Broker:
             write_enabled=False
