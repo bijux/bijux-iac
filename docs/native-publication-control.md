@@ -205,38 +205,33 @@ it does not synthesize any GitHub execution context. Its script invokes the
 package entrypoint `python3 -B -m scripts.publication`, using the locked Python
 3.14.4, GitHub CLI and Ruby parser runtime described above.
 
-## Inert controller qualification
+## Retained inert controller qualification
 
-`inventory/publication-qualification.json` admits only the public isolated
-Std qualification repository, immutable numeric owner/repository IDs, accepted
-receiver commit and exact reviewed `configs/publication/inert-receiver.yml`
-bytes. This is separate from the production roster, source proof policy and
-controller ownership policy. Requests cannot supply or override these identities.
+`inventory/publication-qualification.json` retains the former public isolated
+Std qualification identity, accepted receiver commit and exact reviewed receiver
+bytes with `admission: retired`. The installed descriptor is mandatory even for
+an injected selection. The CLI refuses before native admission, credential
+minting, history collection or dispatch; a raw retired descriptor cannot create
+an installation client. This target is outside current publication admission.
 
-The default-off string input `BIJUX_PUBLICATION_INERT_REQUEST` selects its own
-`publish / inert` bridge and `publication / inert control` child. It excludes
-both normal requests and mirror publication, inherits no caller variables, and
-passes only the typed operation plus actual parent ID. The existing protected
-environment, five parent gates, accepted owner review and `publication-control`
-serialization remain mandatory. API validation requires exactly one selector.
+The receiver and controller protocol remain available as historical source and
+deterministic local fixtures. Historical tests construct their own explicitly
+active fixture descriptor; they do not reactivate the committed target. Receiver
+readers and isolated protection observers also require explicit nonarchived,
+nondisabled metadata before any source or resource census. Missing flags are
+unavailable, not an active target.
 
-Run `verify-credential` first, then default `preflight`, then one explicitly
-reviewed `dispatch`. All three select the installed descriptor, never a target
-input. Existing App identity/permissions, selected installation, one-repository
-token, exact public repository/owner, current main, complete tree and receiver
-blob must qualify. An unavailable installation blocks qualification; no new grant
-is implied. Dispatch uses the documented named `main` ref with immutable input;
-fresh before/after main and actual run head/actor checks detect drift. The receiver
-has no checkout, secrets, deployment, packages or external writes.
+The retained `BIJUX_PUBLICATION_INERT_REQUEST`, bridge and protected child describe
+the old controller qualification interface, not a current operational route.
+Existing receipt authority names and readers remain unchanged so prior
+acknowledgements, uncertain writes and incomplete history keep their original
+meaning. No retirement marker turns an unknown outcome into a successful or
+replayable request. Current source retirement neither rewrites custody nor
+changes provider settings; provider retirement and retained-evidence readback
+are separately verified.
 
-Inert receipts use maintainer-only artifacts and the same complete history
-reader. The actual canonical job's `CI_JOB_TOKEN` is sent only to the same
-project's exact job-artifact endpoint, never metadata, other projects or storage
-redirects. A later no-POST preflight must recover the prior restricted receipt
-and observe the same acknowledgement before replay qualification is complete.
-Missing/expired/inaccessible history and uncertain writes continue to refuse.
-The dedicated CLI is `python3 -B -m scripts.publication.inert`; a local CLI cannot
-replace native admission. This route grants no production publication authority.
+See [qualification retirement](qualification-retirement.md) for the distinction
+between historical fixtures and live callers.
 
 ## Shared destinations and scheduling
 

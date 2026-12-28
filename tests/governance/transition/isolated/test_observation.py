@@ -73,3 +73,12 @@ class IsolatedObservationTests(unittest.TestCase):
             changed = {**value, 'conditions': conditions}
             with self.subTest(conditions=conditions), self.assertRaises(ValueError):
                 contracts.image(changed, 'bijux/bijux-std-qualification', 'history')
+
+    def test_archived_disabled_or_unavailable_execution_state_refuses_before_census(self):
+        for field in ('archived', 'disabled'):
+            for state in (True, None):
+                provider = Provider();provider.metadata.update(archived=False, disabled=False)
+                if state is None:provider.metadata.pop(field)
+                else:provider.metadata[field] = state
+                with self.subTest(field=field, state=state), self.assertRaises(ValueError):
+                    observation.observe(Census(provider), provider.repository)

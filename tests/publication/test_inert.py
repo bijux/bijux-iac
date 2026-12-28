@@ -2,6 +2,7 @@
 import base64
 import copy
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -16,6 +17,13 @@ SELECTED=dict(schema=1,admission=inert.AUTHORITY,repository='bijux/bijux-std-qua
 ENV=dict(BIJUX_PUBLICATION_APP_ID='5265926',BIJUX_PUBLICATION_ACTOR_ID='340710222',BIJUX_PUBLICATION_INSTALLATION_ID='912',BIJUX_PUBLICATION_APP_PRIVATE_KEY='/controlled/key')
 
 class InertControllerTests(unittest.TestCase):
+    def setUp(self):
+        owner=ROOT/'artifacts/tests/historical-inert-controller';owner.mkdir(parents=True,exist_ok=True)
+        directory=tempfile.TemporaryDirectory(dir=owner);self.addCleanup(directory.cleanup)
+        self.root=Path(directory.name)
+        (self.root/'inventory').mkdir();(self.root/'configs/publication').mkdir(parents=True)
+        (self.root/'inventory/publication-qualification.json').write_text(json.dumps(SELECTED))
+        (self.root/'configs/publication/inert-receiver.yml').write_bytes((ROOT/'configs/publication/inert-receiver.yml').read_bytes())
     def run_request(self,operation,**changes):
         self.receipts=[];self.posts=[];self.owners=[]
         class Client:
@@ -26,7 +34,7 @@ class InertControllerTests(unittest.TestCase):
         def target(root,selected,client):return 21
         arguments=dict(admit=admit,factory=lambda *a,**kw:Client(),history=lambda *a:dict(complete=True,executions=[]),target_reader=target,selected=SELECTED,retain_receipt=lambda x:self.receipts.append(copy.deepcopy(x)))
         arguments.update(changes)
-        return inert.execute(ROOT,operation,ENV,**arguments)
+        return inert.execute(self.root,operation,ENV,**arguments)
     def test_verify_and_default_preflight_are_read_only(self):
         self.assertEqual(self.run_request('verify-credential')['status'],'credential-verified');self.assertFalse(self.posts)
         self.assertEqual(self.run_request('preflight')['status'],'admitted');self.assertFalse(self.posts)
@@ -65,8 +73,8 @@ class InertControllerTests(unittest.TestCase):
 
     def test_actual_policy_rejects_production_identity_and_changed_receiver(self):
         import json
-        selected=inert.policy(ROOT)
-        with tempfile.TemporaryDirectory(dir=ROOT/'artifacts/publication-handover/tests') as folder:
+        selected=inert.policy(self.root)
+        with tempfile.TemporaryDirectory(dir=self.root) as folder:
             root=Path(folder);(root/'inventory').mkdir();(root/'configs/publication').mkdir(parents=True)
             (root/'configs/publication/inert-receiver.yml').write_bytes((ROOT/'configs/publication/inert-receiver.yml').read_bytes())
             path=root/'inventory/publication-qualification.json'
@@ -78,7 +86,7 @@ class InertControllerTests(unittest.TestCase):
         selected=SELECTED;body=(ROOT/'configs/publication/inert-receiver.yml').read_bytes()
         sha=hashlib.sha1(b'blob '+str(len(body)).encode()+b'\0'+body).hexdigest()
         rows={
-            '':dict(id=1513781568,full_name=selected['repository'],owner=dict(id=222414480,login='bijux'),default_branch='main',private=False),
+            '':dict(id=1513781568,full_name=selected['repository'],owner=dict(id=222414480,login='bijux'),default_branch='main',private=False,archived=False,disabled=False),
             '/commits/main':dict(sha=SHA),
             '/git/trees/'+SHA+'?recursive=1':dict(truncated=False,tree=[dict(path='.github/workflows/publication-inert.yml',type='blob',mode='100644',sha=sha)]),
             '/contents/.github/workflows/publication-inert.yml?ref='+SHA:dict(type='file',encoding='base64',path='.github/workflows/publication-inert.yml',sha=sha,content=base64.b64encode(body).decode()),
