@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from email.utils import format_datetime, parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -18,6 +19,49 @@ from scripts.io.json import strict_json
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):
         return None
+
+
+def http_failure(status: int, headers) -> dict:
+    """Describe a refusal using only validated public quota and retry metadata."""
+    allowed = {'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-used',
+               'x-ratelimit-reset', 'x-ratelimit-resource', 'retry-after'}
+    values = {}
+    for name, value in headers.items():
+        if isinstance(name, str) and name.lower() in allowed:
+            values.setdefault(name.lower(), []).append(value)
+    safe = {}
+    for name, members in values.items():
+        if len(members) != 1 or not isinstance(members[0], str):
+            continue
+        if not members[0].isascii() or '\r' in members[0] or '\n' in members[0]:
+            continue
+        value = members[0].strip()
+        if name == 'x-ratelimit-resource':
+            if value == 'core':
+                safe[name] = value
+        elif re.fullmatch(r'[0-9]{1,12}', value):
+            safe[name] = {'seconds': int(value)} if name == 'retry-after' else int(value)
+        elif name == 'retry-after' and re.fullmatch(r'[A-Za-z0-9,: +\-]{1,80}', value):
+            try:
+                date = parsedate_to_datetime(value)
+                stamp = int(date.timestamp()) if date.tzinfo is not None else -1
+                if 0 <= stamp < 10 ** 12 and format_datetime(date, usegmt=True) == value:
+                    safe[name] = {'at_unix': stamp}
+            except (ValueError, TypeError, OverflowError):
+                pass
+    if status in {403, 429} and safe.get('x-ratelimit-remaining') == 0:
+        reason = 'rate-limit-exhausted'
+    elif status in {403, 429} and 'retry-after' in safe:
+        reason = 'retry-after-response'
+    elif status == 403:
+        reason = 'forbidden-unclassified'
+    elif status == 429:
+        reason = 'rate-limit-response'
+    elif status in {500, 502, 503, 504}:
+        reason = 'upstream-server-error'
+    else:
+        reason = 'http-refusal'
+    return {'status': status, 'failure_reason': reason, 'response_headers': safe}
 
 
 class ReadGateway:
@@ -89,14 +133,18 @@ class ReadGateway:
                         status, headers = response.status, response.headers
                         body = response.read(1024 * 1024 + 1)
                 except urllib.error.HTTPError as error:
-                    status, headers = error.code, error.headers
+                    status, headers = error.code, error.headers or {}
                     if status == 404 and route == '/orgs/bijux':
-                        body = error.read(1024 * 1024 + 1)
+                        try:
+                            body = error.read(1024 * 1024 + 1)
+                        finally:
+                            error.close()
                     else:
+                        error.close()
                         retry_after = headers.get('Retry-After', '')
                         retryable = status in {429, 500, 502, 503, 504} or (
                             status == 403 and retry_after.isdecimal() and int(retry_after) <= 2)
-                        self.receipt['requests'].append({'path': route, 'status': status})
+                        self.receipt['requests'].append({'path': route, **http_failure(status, headers)})
                         if retryable and attempt < 2:
                             time.sleep(min(2, int(retry_after)) if retry_after.isdecimal() else 1)
                             continue

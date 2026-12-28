@@ -7,6 +7,7 @@ Live governance applications and publications have separate execution receipts.
 
 - Bind five read-only validation duties to actual GitHub PR/manual source identities, complete receipts and failure-aware final governance.
 - Independently verify immutable input bytes, native execution, reviewed collector transport, maintained origin signatures and complete required-check populations.
+- Retain validated public rate-limit and retry metadata after anonymous HTTP refusals without response bodies, credentials or authentication fallback.
 - Adopt accepted Std8f contracts while retaining GitLab authority, copied-file protections and unavailable production GitHub proof admission; isolated qualification is required before acceptance.
 
 
