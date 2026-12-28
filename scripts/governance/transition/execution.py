@@ -5,6 +5,7 @@ import hashlib
 import os
 
 from scripts.governance.transition.github import admission as admission_transport
+from scripts.governance.transition.gitlab import custody as gitlab_custody
 from scripts.governance.transition.custody import encoded
 
 
@@ -27,7 +28,8 @@ def repository_lock(store, repository):
 
 def execute(store, proposal, *, read, write, admit):
     """Retain unknown intent until separately reviewed reconciliation; never replay."""
-    if proposal.get('provider') != 'github':
+    provider = proposal.get('provider')
+    if provider not in {'github', 'gitlab'}:
         raise ValueError('Transition provider is not admitted')
     with repository_lock(store, proposal.get('repository')) as key:
         pending = key + '.unresolved.json'
@@ -51,10 +53,15 @@ def execute(store, proposal, *, read, write, admit):
             os.fsync(store.directory)
             return store.claim(value)
 
-        result = admission_transport.execute(
-            proposal, read=lambda path: read('github', path),
-            put=lambda path, body: write('github', 'PUT', path, body), admit=admit,
-            claim=claim, retain=store.retain)
+        arguments = {'read': lambda path: read(provider, path), 'admit': admit,
+                     'claim': claim, 'retain': store.retain}
+        if provider == 'github':
+            result = admission_transport.execute(
+                proposal, put=lambda path, body: write('github', 'PUT', path, body), **arguments)
+        else:
+            result = gitlab_custody.execute(
+                proposal, write=lambda method, path, body: write('gitlab', method, path, body),
+                **arguments)
         # Only the verified-success return closes the unresolved transition. A
         # crash before this removal leaves a conservative reconciliation hold.
         os.unlink(pending, dir_fd=store.directory)

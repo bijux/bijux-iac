@@ -10,6 +10,7 @@ from scripts.governance.transition.custody import IntentStore
 from scripts.governance.transition.execution import execute, repository_lock
 from scripts.inventory.repositories import ROOT
 from tests.governance.transition import test_admission as fixtures
+from tests.governance.transition import test_gitlab_custody as gitlab_fixtures
 
 
 class SerializedTransitionTests(unittest.TestCase):
@@ -77,6 +78,30 @@ class SerializedTransitionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unresolved disposition'):
             self.apply()
         self.assertEqual(len(self.fixture.writes), 1)
+
+    def test_gitlab_custody_uses_the_same_repository_store(self):
+        fixture = gitlab_fixtures.GitLabFreezeTests(); fixture.setUp()
+        def read(provider, path):
+            self.assertEqual(provider, 'gitlab'); return fixture.read(path)
+        def write(provider, method, path, body):
+            self.assertEqual(provider, 'gitlab'); return fixture.write(method, path, body)
+        frozen = execute(self.store, fixture.proposal(), read=read, write=write, admit=lambda value: True)
+        self.assertEqual(frozen['merge_access_levels'][0]['access_level'], 0)
+        self.assertEqual(len(list(Path(self.directory.name).glob('*.intent.json'))), 1)
+        self.assertEqual(list(Path(self.directory.name).glob('*.unresolved.json')), [])
+
+    def test_unknown_github_operation_blocks_gitlab_for_the_same_repository(self):
+        fixture = gitlab_fixtures.GitLabFreezeTests(); fixture.setUp()
+        def lost(endpoint, body):
+            raise TimeoutError('unknown request')
+        with self.assertRaises(TimeoutError):
+            self.apply(put=lost)
+        def forbidden(*args):
+            self.fail('Cross-provider hold must refuse before provider requests')
+        with self.assertRaisesRegex(ValueError, 'unresolved disposition'):
+            execute(self.store, fixture.proposal(), read=forbidden, write=forbidden,
+                    admit=lambda value: True)
+        self.assertEqual(fixture.writes, [])
 
     def test_missing_admission_creates_no_durable_claim(self):
         with self.assertRaises(ValueError):
