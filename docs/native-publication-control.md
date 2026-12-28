@@ -195,6 +195,18 @@ remaining 300-second deadline and aggregate 512-request ceiling. It neither
 downloads an executable OCI layout nor executes candidate content; the publisher
 must independently verify that layout before its exact-digest copy.
 
+Before dispatch, the controller consumes the candidate through the accepted
+shared image verification API. Its policy comes from the current protected
+accepted source checkout, numeric workflow identity and complete action closure.
+The exact candidate run must be the latest owning manual execution at that
+source. Both the seven-member evidence artifact and three-member origin artifact
+retain their provider identities; the complete supporting source census is
+derived independently from physical Git blobs. The maintained signature verifier
+checks the exact inline signer and typed candidate subject. The invocation then
+reuses that immutable verification while rereading complete native candidate
+frames, artifacts, source bytes and highest attempt before dispatch. A saved
+candidate report cannot construct this live source-owned admission capability.
+
 A first registry namespace may remain unavailable before any image exists. That
 result grants no version-tag permission or empty-catalogue claim. After accepted
 source admission and durable publisher custody, the source publisher can upload
