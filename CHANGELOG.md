@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#144](https://github.com/bijux/bijux-iac/pull/144) — common signer source binding
+
+- Bind common producer evidence to the exact accepted Std pin and matching inventory source bytes.
+- Preserve the existing workload signer pin until the new origin is accepted separately.
+
 ### [#142](https://github.com/bijux/bijux-iac/pull/142) — infrastructure scope source contract
 
 - Bind the existing and standalone-product plan scopes to their exact independently observed inventory and Std source digests.
