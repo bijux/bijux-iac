@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#138](https://github.com/bijux/bijux-iac/pull/138) — Publisher admission diagnostics
+
+- Expose finite, reviewed publisher-refusal categories without printing raw provider errors.
+- Preserve verification of existing preparation receipts across the producer contract change.
+
 ### [#137](https://github.com/bijux/bijux-iac/pull/137) — Publication request preparation custody
 
 - Retain bounded invocation custody before parsing and source reads, with source-bound no-write refusals.
