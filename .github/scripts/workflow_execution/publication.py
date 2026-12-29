@@ -94,6 +94,8 @@ def controller_admission_job(workflow_id: str) -> dict:
 
 def project_controller(workflow_id: str, document: dict) -> dict:
     projected = copy.deepcopy(document)
+    if workflow_id == "release-foundation-image":
+        return project_foundation_controller(projected)
     admission = controller_admission_job(workflow_id)
     jobs = projected.get("jobs", {})
     if "publication_admission" in jobs:
@@ -129,6 +131,78 @@ def project_controller(workflow_id: str, document: dict) -> dict:
     return projected
 
 
+def project_foundation_controller(document: dict) -> dict:
+    """Admit the source-owned per-promotion guard without blocking candidate builds."""
+    if document.get("concurrency") != {"group": "foundation-publication-${{ github.repository }}", "cancel-in-progress": False}:
+        raise ValueError("foundation image publication requires non-cancelling whole-package concurrency")
+    jobs = document.get("jobs")
+    names = {"prepare", "build_amd64", "build_arm64", "assemble", "candidate_origin", "promote", "release_origin"}
+    if not isinstance(jobs, dict) or set(jobs) != names or any(not isinstance(job, dict) for job in jobs.values()):
+        raise ValueError("foundation image publisher must retain its seven owned jobs")
+    for name, job in jobs.items():
+        permissions = job.get("permissions")
+        if not isinstance(permissions, dict):
+            raise ValueError(f"{name}: foundation image permissions must be explicit")
+        writable = {key for key, value in permissions.items() if value == "write"}
+        allowed = ({"packages"} if name == "promote" else
+                   {"contents", "id-token", "attestations"} if name == "release_origin" else
+                   {"id-token", "attestations"} if name == "candidate_origin" else set())
+        if writable - allowed or any(not isinstance(value, str) or value not in {"read", "write", "none"} for value in permissions.values()):
+            raise ValueError(f"{name}: foundation image job has unexpected write permissions")
+        steps = job.get("steps")
+        if not isinstance(steps, list) or not steps or any(not isinstance(step, dict) for step in steps):
+            raise ValueError(f"{name}: foundation image job requires explicit steps")
+        checkout = steps[0]
+        checkouts = [step for step in steps if str(step.get("uses", "")).split("@", 1)[0] == "actions/checkout"]
+        if (len(checkouts) != 1 or checkout is not checkouts[0]
+                or checkout.get("uses") != "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+                or set(checkout) - {"name", "uses", "with"} or not isinstance(checkout.get("with"), dict)
+                or set(checkout["with"]) - {"ref", "persist-credentials", "fetch-depth"}
+                or checkout["with"].get("ref") != "${{ github.sha }}"
+                or checkout["with"].get("persist-credentials") is not False
+                or ("fetch-depth" in checkout["with"] and checkout["with"]["fetch-depth"] not in (0, 1))):
+            raise ValueError(f"{name}: foundation image admission requires the exact immutable checkout")
+    if jobs["promote"]["permissions"].get("packages") != "write" or jobs["release_origin"]["permissions"].get("contents") != "write":
+        raise ValueError("foundation image writers require their explicit scoped permissions")
+    predicates = {
+        "promote": ("${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}", ["prepare"]),
+        "release_origin": ("${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' && needs.promote.result == 'success' }}", ["prepare", "promote"]),
+    }
+    for name, (condition, needs) in predicates.items():
+        if jobs[name].get("if") != condition or jobs[name].get("needs") != needs:
+            raise ValueError(f"{name}: foundation image writer condition or dependencies changed")
+    for name, stage in (("promote", "promotion"), ("release_origin", "release-mapping")):
+        job = jobs[name]
+        steps = job.get("steps")
+        if not isinstance(steps, list) or len(steps) < 2 or any(not isinstance(step, dict) for step in steps):
+            raise ValueError(f"{name}: foundation image publisher steps are unavailable")
+        guard = steps[1]
+        expected_env = {
+            "GH_TOKEN": "${{ github.token }}",
+            "FOUNDATION_INPUTS_JSON": "${{ toJSON(inputs) }}",
+            "FOUNDATION_PUBLICATION_ENABLED": "${{ vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED || '' }}",
+            "FOUNDATION_CONTROLLER_REVISION": "${{ vars.BIJUX_FOUNDATION_CONTROLLER_REVISION || '' }}",
+            "FOUNDATION_PUBLICATION_STAGE": stage,
+            "PUBLICATION_REPOSITORY": "${{ github.repository }}", "PUBLICATION_EVENT": "${{ github.event_name }}",
+            "PUBLICATION_REF": "${{ github.ref }}", "PUBLICATION_ACTOR": "${{ github.actor }}",
+            "PUBLICATION_ACTOR_ID": "${{ github.actor_id }}", "PUBLICATION_TRIGGERING_ACTOR": "${{ github.triggering_actor }}",
+            "PUBLICATION_CONTROLLER_ACTOR_ID": "${{ vars.BIJUX_PUBLICATION_ACTOR_ID || '' }}",
+            "PUBLICATION_COMMIT": "${{ inputs.accepted_commit }}", "PUBLICATION_RUN_SHA": "${{ github.sha }}",
+            "PUBLICATION_WORKFLOW": "release-foundation-image", "PUBLICATION_TAG": "${{ inputs.release_tag }}",
+        }
+        if (set(guard) - {"name", "run", "env", "shell"} or guard.get("name") != "Authorize current admitted image promotion"
+                or guard.get("run") != 'python3 -B "${FOUNDATION_SHARED_ROOT}/bijux-gh/scripts/foundation_image/cli.py" promotion-admission'
+                or guard.get("shell", "bash") != "bash" or guard.get("env") != expected_env):
+            raise ValueError(f"{name}: foundation image promotion guard differs from its owned contract")
+        job_env, workflow_env = job.get("env", {}), document.get("env", {})
+        if not isinstance(job_env, dict) or not isinstance(workflow_env, dict):
+            raise ValueError(f"{name}: foundation image environment is malformed")
+        root = job_env.get("FOUNDATION_SHARED_ROOT", workflow_env.get("FOUNDATION_SHARED_ROOT"))
+        if root != "${{ github.repository == 'bijux/bijux-std' && 'shared' || '.bijux/shared' }}":
+            raise ValueError(f"{name}: foundation image guard must use its owned shared source")
+    return document
+
+
 def external_publisher(job: dict) -> bool:
     import re
     for step in job.get("steps", []):
@@ -142,6 +216,8 @@ def external_publisher(job: dict) -> bool:
         for line in str(step.get("run", "")).splitlines():
             if line.lstrip().startswith("#"):
                 continue
+            if re.search(r"foundation_image/cli\.py['\"]?\s+(?:promote|publish-mapping)(?:\s|$)", line):
+                return True
             # A dry-run command cannot hide a later real publisher on the same line.
             for command in re.split(r"&&|\|\||[;|]", line):
                 publisher = re.search(r"(?:^|\s)(?:cargo\s+publish|uv\s+publish|twine\s+upload|docker\s+push|gh\s+release\s+(?:create|upload)|(?:npm|pnpm)\s+(?:stage\s+)?publish|yarn\s+(?:npm\s+)?publish|\S*npm_release\.py\s+publish)\b", command)

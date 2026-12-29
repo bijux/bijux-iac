@@ -21,7 +21,7 @@ def source_inputs(*,include_github_policy=False):
         raise ValueError('Explicit owned signer family profile required')
     package=ROOT/'shared/bijux-ci'
     paths=['bijux_ci/__init__.py','bijux_ci/contracts/__init__.py','bijux_ci/contracts/discovery.py',
-        'bijux_ci/contracts/coverage.py','bijux_ci/contracts/partitioning.py','bijux_ci/contracts/layout.json',
+        'bijux_ci/contracts/population.py','bijux_ci/contracts/coverage.py','bijux_ci/contracts/partitioning.py','bijux_ci/contracts/layout.json',
         'bijux_ci/execution/__init__.py','bijux_ci/execution/graph.py','bijux_ci/reporting/__init__.py',
         'bijux_ci/reporting/artifacts.py','bijux_ci/reporting/browser.py','bijux_ci/reporting/family.py']
     result={name:(package/name).read_bytes() for name in paths}

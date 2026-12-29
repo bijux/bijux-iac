@@ -144,16 +144,20 @@ def recover(root: Path) -> dict:
 
 
 def apply(root: Path, record: dict, payload: dict, *, expected_plan: str, reobserve) -> dict:
-    if record['conflicts']:
-        raise ConsumerError('update refuses conflicts; inspect the read-only plan')
-    if not record['changes']:
-        return {'schema': 1, 'status': 'unchanged', 'plan_sha256': record['plan_sha256'], 'changed_paths': []}
-    if expected_plan != record['plan_sha256']:
-        raise ConsumerError('explicit update requires the exact reviewed plan_sha256; re-run plan after any change')
     with exclusive(root):
         active = artifact_path(root, JOURNAL)
         if active.exists():
             raise ConsumerError('an interrupted update requires explicit recover before another update')
+        if record['conflicts']:
+            raise ConsumerError('update refuses conflicts; inspect the read-only plan')
+        if not record['changes']:
+            # A settled result needs the same writer exclusion and fresh observation
+            # as a changing update; the initial read-only plan grants neither.
+            if reobserve()['plan_sha256'] != record['plan_sha256']:
+                raise ConsumerError('consumer/source changed before application; no target was modified')
+            return {'schema': 1, 'status': 'unchanged', 'plan_sha256': record['plan_sha256'], 'changed_paths': []}
+        if expected_plan != record['plan_sha256']:
+            raise ConsumerError('explicit update requires the exact reviewed plan_sha256; re-run plan after any change')
         directory = active.with_name('preparing-' + uuid.uuid4().hex)
         directory.mkdir()
         created = set()

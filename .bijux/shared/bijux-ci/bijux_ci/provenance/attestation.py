@@ -46,7 +46,14 @@ def _checked_origin(results,subject_hash,policy,run,jobs,checks):
             and event==run.get('event') and ref==policy['source_ref'],
             'Authenticated event role or source ref differs')
     require(policy['role']!='existing-main' or ref=='refs/heads/main','Existing-main proof must bind the actual main ref')
-    signer_uri='https://github.com/'+policy['signer_repository']+'/'+policy['signer_path']+'@'+policy['signer_revision']
+    require(policy.get('signer_mode') in (None,'reusable-workflow','inline-root'),'Unsupported explicit signer mode')
+    inline=policy.get('signer_mode')=='inline-root'
+    if inline:
+        require(policy['role']=='existing-main' and event=='workflow_dispatch' and ref=='refs/heads/main'
+                and policy['signer_repository']==repository and policy['signer_path']==policy['root_path']
+                and policy['signer_revision']==policy.get('context_source_revision')==source==root,
+                'Inline signer must bind one independently expected manual-main executed source')
+    signer_uri='https://github.com/'+policy['signer_repository']+'/'+policy['signer_path']+'@'+(ref if inline else policy['signer_revision'])
     expected={'issuer':ISSUER,'sourceRepositoryURI':base,'sourceRepositoryIdentifier':str(policy['repository_id']),
               'sourceRepositoryOwnerIdentifier':str(policy['owner_id']),
               'sourceRepositoryOwnerURI':'https://github.com/'+repository.split('/')[0],
@@ -105,6 +112,31 @@ def _checked_origin(results,subject_hash,policy,run,jobs,checks):
             'execution':{'run_id':run['id'],'attempt':run['run_attempt'],'event':event,'native_head_sha':run['head_sha']},
             'root_source':{'revision':root,'path':policy['root_path'],'accepted_policy_revision':policy['accepted_policy_revision']},
             'context_source':{'revision':source,'ref':ref}}
+
+
+def accepted_signer_closure(policy, origin):
+    """Bind either an exact reusable signer or the authenticated root itself."""
+    closure=policy.get('closure')
+    require(isinstance(closure,dict),'Complete accepted root-to-signer/action closure is unavailable')
+    root_nodes=[row for row in closure.get('nodes',[]) if isinstance(row,dict) and row.get('kind')=='root']
+    require(len(root_nodes)==1 and root_nodes[0].get('repository')==policy['repository']
+            and root_nodes[0].get('path')==policy['root_path'] and root_nodes[0].get('sha256')==policy['root_sha256'],
+            'Accepted closure root differs from authenticated origin')
+    signer_nodes=[row for row in closure.get('nodes',[]) if isinstance(row,dict) and row.get('kind')=='workflow'
+                  and row.get('repository')==policy['signer_repository'] and row.get('path')==policy['signer_path']
+                  and row.get('revision')==policy['signer_revision'] and row.get('sha256')==policy['signer_sha256']]
+    inline=policy.get('signer_mode')=='inline-root'
+    require(not inline or (policy['signer_repository']==policy['repository'] and policy['signer_path']==policy['root_path']),
+            'Inline signer must use the owning root repository and path')
+    if inline:
+        require(not signer_nodes and policy['signer_repository_id']==policy['repository_id']
+                and policy['signer_owner_id']==policy['owner_id']
+                and policy['signer_sha256']==policy['root_sha256']
+                and policy['signer_revision']==origin['root_source']['revision']==origin['context_source']['revision'],
+                'Inline signer must be the exact authenticated executed root and context source')
+    else:
+        require(len(signer_nodes)==1,'Accepted reusable signer differs from authenticated origin')
+    return closure
 
 
 def verify(subject,bundle,policy,*,run,jobs,checks,metadata,source_bytes,trusted_root,reobserve,parser=None):
@@ -169,15 +201,7 @@ def verify(subject,bundle,policy,*,run,jobs,checks,metadata,source_bytes,trusted
     if tested is not None:
         origin['tested_source']=checkout_contract((parser or yaml_document)(root_body),tested,
             context_repository=policy['repository'],context_revision=origin['context_source']['revision'])
-    closure=policy.get('closure')
-    require(isinstance(closure,dict),'Complete accepted root-to-signer/action closure is unavailable')
-    root_nodes=[row for row in closure.get('nodes',[]) if isinstance(row,dict) and row.get('kind')=='root']
-    signer_nodes=[row for row in closure.get('nodes',[]) if isinstance(row,dict) and row.get('kind')=='workflow'
-                  and row.get('repository')==policy['signer_repository'] and row.get('path')==policy['signer_path']
-                  and row.get('revision')==policy['signer_revision'] and row.get('sha256')==policy['signer_sha256']]
-    require(len(root_nodes)==1 and root_nodes[0].get('repository')==policy['repository']
-            and root_nodes[0].get('path')==policy['root_path'] and root_nodes[0].get('sha256')==policy['root_sha256']
-            and len(signer_nodes)==1,'Accepted closure root or signer differs from authenticated origin')
+    closure=accepted_signer_closure(policy,origin)
 
     origin['closure']=verify_closure(closure,root_revision=origin['root_source']['revision'],
         source_bytes=source_bytes,referenced_workflows=run.get('referenced_workflows'),parser=parser or yaml_document)

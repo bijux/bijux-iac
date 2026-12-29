@@ -5,12 +5,18 @@ import importlib
 import importlib.util
 from pathlib import Path
 import sys
-from scripts.standards.source import ordinary, acquire_std_source, commit_id, require
+from scripts.standards.source import ordinary, acquire_std_source, clean_checkout, commit_id, git, require
 
 
-def load_ci(root):
+def load_ci(root, *, checkout=None):
     pin = ordinary(Path(root) / '.github/standards/bijux-std.sha').read_text().strip()
-    checkout = acquire_std_source(root, commit_id(pin))
+    if checkout is None:
+        checkout = acquire_std_source(root, commit_id(pin))
+    else:
+        checkout = clean_checkout(checkout, commit_id(pin))
+        require(git(checkout, 'remote', 'get-url', 'origin') in {
+            'https://github.com/bijux/bijux-std', 'https://github.com/bijux/bijux-std.git'},
+            'Supplied CI API checkout must have its fixed official accepted origin')
     package = checkout / 'shared/bijux-ci'
     namespace = 'bijux_accepted_ci_' + pin + '_' + hashlib.sha256(str(checkout).encode()).hexdigest()[:12]
     package_path = ordinary(package / 'bijux_ci/__init__.py')

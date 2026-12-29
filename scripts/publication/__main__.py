@@ -23,6 +23,9 @@ def main():
     environment = dict(os.environ)
     if arguments.operation is not None:
         environment["PUBLICATION_OPERATION"] = arguments.operation
+    if environment.get('PUBLICATION_TARGET_WORKFLOW') == 'release-foundation-image':
+        from scripts.publication.images.application import main as image_control
+        return image_control(root=ROOT, environment=environment)
     try:
         receipt = execute(
             Request.from_environment(environment), root=ROOT, environment=environment

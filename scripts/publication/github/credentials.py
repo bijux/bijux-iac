@@ -8,7 +8,14 @@ from scripts.publication.credentials import require
 
 
 def main():
-    require_controller(ROOT, 'github')
+    image = os.environ.get('PUBLICATION_TARGET_WORKFLOW') == 'release-foundation-image'
+    if image:
+        os.environ.pop('BIJUX_GITLAB_READ_TOKEN', None)
+        os.environ.pop('BIJUX_PUBLICATION_READ_TOKEN', None)
+        from scripts.publication.images.application import Controller
+        context = Controller(ROOT, os.environ)
+    else:
+        require_controller(ROOT, 'github')
     pem = os.environ.pop('BIJUX_PUBLICATION_APP_KEY_PEM', '')
     require(isinstance(pem, str) and pem.startswith('-----BEGIN ') and len(pem) <= 16384,
             'Existing protected dispatch App key is unavailable')
@@ -22,8 +29,12 @@ def main():
             stream.write(pem)
         pem = None
         os.environ['BIJUX_PUBLICATION_APP_PRIVATE_KEY'] = str(key)
-        from scripts.publication.__main__ import main as control
-        return control()
+        if image:
+            from scripts.publication.images.application import main as control
+            return control(context)
+        else:
+            from scripts.publication.__main__ import main as control
+            return control()
     finally:
         key.unlink()
         os.environ.pop('BIJUX_PUBLICATION_APP_PRIVATE_KEY', None)

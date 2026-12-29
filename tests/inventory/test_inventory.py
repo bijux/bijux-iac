@@ -39,14 +39,14 @@ class InventoryContractTests(unittest.TestCase):
         self.assertTrue({"iac / contracts", "iac / plan", "iac / governance"}.issubset(
             self.repositories["bijux-iac"]["governance"]["branch_protection"]["required_status_checks"]))
 
-    def test_prospective_signers_do_not_change_the_retained_inventory(self):
+    def test_accepted_signers_do_not_rewrite_the_retained_inventory(self):
         from scripts.inventory.foundation_transition import contracts
         from scripts.validation.github.contracts import profile, SIGNER
         _, declared = contracts()
         for name, total in [('bijux-std', 6), ('bijux-iac', 10)]:
             value = declared[name]
-            self.assertEqual(value['schema'], 2)
-            self.assertEqual(value['default_profile'], 'gitlab-owned')
+            self.assertEqual(value['schema'], 3)
+            self.assertEqual(value['default_profile'], 'github-owned')
             self.assertEqual(len(value['profiles']['github-owned']['required_contexts']), total)
             self.assertEqual(value['profiles']['gitlab-owned']['required_contexts'], ['gitlab / validation'])
             self.assertFalse(any('origin /' in context for context in self.repositories[name][

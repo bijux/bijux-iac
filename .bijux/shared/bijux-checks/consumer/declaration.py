@@ -12,6 +12,7 @@ import tomllib
 from . import ConsumerError
 
 DECLARATION = 'bijux-std.json'
+SCHEMAS = (1, 2, 3)
 SOURCE_URL = 'https://github.com/bijux/bijux-std.git'
 CAPABILITIES = ('common', 'docs', 'python', 'rust', 'node', 'gitlab')
 PIN = '.github/standards/bijux-std.sha'
@@ -65,16 +66,39 @@ def runtime():
 
 def validate(value) -> dict:
     runtime()
-    if not isinstance(value, dict) or set(value) != {'schema', 'source', 'capabilities'}:
-        raise ConsumerError('bijux-std.json requires exactly schema, source and capabilities')
-    if type(value['schema']) is not int or value['schema'] != 1:
-        raise ConsumerError('unsupported consumer schema; supported schema is 1')
+    if not isinstance(value, dict) or type(value.get('schema')) is not int or value['schema'] not in SCHEMAS:
+        raise ConsumerError('unsupported consumer schema; supported schemas are 1 (capabilities), 2 (components) and 3 (explicit runtime)')
+    if value['schema'] == 3:
+        if set(value) != {'schema', 'selection', 'runtimes'}:
+            raise ConsumerError('runtime declaration requires exactly schema, selection and runtimes')
+        selected = value['selection']
+        if not isinstance(selected, dict) or selected.get('schema') not in (1, 2):
+            raise ConsumerError('runtime selection requires a capability or component declaration')
+        validate(selected)
+        from .runtime.contracts import reference
+        runtimes = value['runtimes']
+        if (not isinstance(runtimes, dict) or 'standards' not in runtimes
+                or not set(runtimes) <= {'standards', 'governance-read-only'}):
+            raise ConsumerError('runtime declaration requires standards and permits only governance-read-only additionally')
+        for profile, runtime_reference in runtimes.items():
+            if reference(runtime_reference)['profile'] != profile:
+                raise ConsumerError('runtime mapping and profile disagree')
+        if runtimes['standards']['source_revision'] != selected['source']['revision']:
+            raise ConsumerError('runtime image and standards source pin disagree')
+        return value
+    selected_key = 'capabilities' if value['schema'] == 1 else 'components'
+    if set(value) != {'schema', 'source', selected_key}:
+        raise ConsumerError('bijux-std.json requires exactly schema, source and ' + selected_key)
     source = value['source']
     if (not isinstance(source, dict) or set(source) != {'url', 'revision'}
             or source['url'] != SOURCE_URL
             or not isinstance(source['revision'], str)
             or not re.fullmatch('[0-9a-f]{40}', source['revision'])):
         raise ConsumerError('source requires the canonical HTTPS GitHub URL and a full lowercase commit SHA; mutable refs and alternate hosts are refused')
+    if value['schema'] == 2:
+        from .components import requests
+        requests(value['components'])
+        return value
     selected = value['capabilities']
     if (not isinstance(selected, list) or not selected
             or any(not isinstance(item, str) or item not in CAPABILITIES for item in selected)
@@ -83,7 +107,12 @@ def validate(value) -> dict:
     return value
 
 
-def conflicts(root: Path, value: dict):
+def selection(value: dict) -> dict:
+    return value['selection'] if value['schema'] == 3 else value
+
+
+def conflicts(root: Path, value: dict, *, effective_components=()):
+    value = selection(value)
     for other in ('bijux-std.toml', '.bijux/standards.json'):
         if (root / other).exists() or (root / other).is_symlink():
             raise ConsumerError(f'conflicting declaration: {other}; use only {DECLARATION}')
@@ -104,6 +133,10 @@ def conflicts(root: Path, value: dict):
             document = document[key]
         else:
             raise ConsumerError(f'embedded standards declaration conflicts with {DECLARATION}: {filename}')
+    if value['schema'] == 2 and any(item['id'] == 'docs' for item in [*value['components'], *effective_components]):
+        docs_pin = root / '.github/standards/bijux-docs.sha'
+        if regular(docs_pin) and docs_pin.read_text().strip() != value['source']['revision']:
+            raise ConsumerError('selected docs component conflicts with its independent documentation pin; review an explicit migration')
     pin = root / PIN
     if regular(pin) and pin.read_text().strip() != value['source']['revision']:
         raise ConsumerError(f'{PIN} conflicts with consumer source; existing SHA pins are never silently rewritten')

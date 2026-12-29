@@ -8,6 +8,47 @@ from scripts.publication.credentials import require
 from scripts.publication.native import NoRedirect
 
 
+PROJECTS = ((88948041, 'bijux-oss/bijux-std'), (88949971, 'bijux-oss/bijux-iac'),
+            (88949531, 'bijux/bijux-std'), (88950131, 'bijux/bijux-iac'))
+
+
+def observe_archived_sources(read):
+    """Retain repeated archival custody without qualifying execution history.
+
+    The supplied authenticated transport owns its response and deadline bounds.
+    These sixteen fixed reads establish only project identity, archival state,
+    disabled CI and retained main. Disabled feature APIs are never empty censuses.
+    """
+    def capture():
+        result = []
+        for identifier, name in PROJECTS:
+            prefix = '/projects/' + str(identifier)
+            project = read(prefix)
+            require(isinstance(project, dict) and type(project.get('id')) is int
+                    and project['id'] == identifier and project.get('path_with_namespace') == name
+                    and project.get('default_branch') == 'main' and project.get('visibility') == 'public'
+                    and project.get('archived') is True and project.get('builds_access_level') == 'disabled',
+                    'Archived source identity or disabled CI custody is unavailable')
+            branch = read(prefix + '/repository/branches/main')
+            require(isinstance(branch, dict) and branch.get('name') == 'main'
+                    and branch.get('protected') is True and isinstance(branch.get('commit'), dict),
+                    'Archived source protected main custody is unavailable')
+            revision = branch['commit'].get('id')
+            require(isinstance(revision, str) and len(revision) == 40
+                    and all(character in '0123456789abcdef' for character in revision),
+                    'Archived source main requires its exact immutable revision')
+            result.append({'project_id': identifier, 'project_path': name, 'archived': True,
+                           'ci_execution': 'disabled', 'main_commit': revision})
+        return result
+
+    initial = capture()
+    current = capture()
+    require(initial == current, 'Archived source custody changed during its repeated census')
+    return {'status': 'observed-archived', 'projects': current, 'requests': 16,
+            'remote_writes': False, 'queue_observation': 'not-requested',
+            'controller_history': 'not-qualified', 'grant_revocation': 'not-asserted'}
+
+
 def observe_retirement():
     opener = build_opener(ProxyHandler({}), NoRedirect())
     started = time.monotonic();count = 0;size = 0
@@ -27,9 +68,7 @@ def observe_retirement():
             require(len(body) <= 1024 * 1024 and size <= 16 * 1024 * 1024 and time.monotonic() - started < 180,
                     'Retired writer response budget exhausted')
             return strict_json(body), response.headers
-    projects = [(88948041, 'bijux-oss/bijux-std'), (88949971, 'bijux-oss/bijux-iac'),
-                (88949531, 'bijux/bijux-std'), (88950131, 'bijux/bijux-iac')]
-    for identifier, path in projects:
+    for identifier, path in PROJECTS:
         prefix = '/projects/' + str(identifier)
         project, _ = read(prefix)
         require(project.get('id') == identifier and project.get('path_with_namespace') == path
@@ -50,4 +89,4 @@ def observe_retirement():
                 require(rows == [] and headers.get('X-Total') in {None, '0'} and headers.get('X-Page') == '1'
                         and headers.get('X-Per-Page') == '100' and headers.get('X-Next-Page') == '',
                         'Old publisher or controller execution has not drained')
-    return {'status': 'observed-nonexecuting', 'project_ids': [row[0] for row in projects], 'requests': count}
+    return {'status': 'observed-nonexecuting', 'project_ids': [row[0] for row in PROJECTS], 'requests': count}

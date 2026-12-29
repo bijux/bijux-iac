@@ -73,7 +73,7 @@ Available capabilities are declared in `bijux-std-checks.yml`:
 - `python`: Python Make modules.
 - `rust`: Rust Make modules.
 - `node`: private-root npm workspace Make contracts.
-- `gitlab`: canonical standards CI execution and native evidence admission.
+- `gitlab`: explicitly selected historical GitLab replay and archive admission; no active runtime bootstrap.
   This capability is opt-in; existing consumer profiles do not enable it.
 
 Refresh selects the verified remote source's capability inventory so newly added
@@ -122,18 +122,26 @@ baseline and independently admitted documentation while advancing governance.
 repositories should use an accepted exact commit SHA. The updater fetches and
 checks out that object in detached mode before copying managed content.
 
-The default source remains `https://github.com/bijux/bijux-std.git` for existing
-consumers. To explicitly acquire the canonical GitLab source, set
-`BIJUX_STD_GIT_URL=https://gitlab.com/bijux-oss/bijux-std.git` together with the
-reviewed exact `BIJUX_STD_REF`. The canonical GitLab project is
-[`bijux-oss/bijux-std`, project 88948041](https://gitlab.com/api/v4/projects/88948041).
-HTTPS and canonical GitLab SSH origins are admitted; personal mirrors, other
-projects, and lookalike hosts are refused. Acquisition still independently
-fetches the exact object and requires a clean checkout at the requested SHA.
-Source provenance records the configured GitLab project identity with
-`identity_basis=configured-canonical-origin`; it does not assert a live API
-identity check. Acquisition verifies source bytes, while review and rollout
-acceptance remain separate decisions.
+The active source is `https://github.com/bijux/bijux-std.git`. A GitLab origin
+is refused before acquisition unless historical replay is explicitly selected:
+
+```sh
+BIJUX_STD_HISTORICAL_GITLAB_SOURCE=1 \
+BIJUX_STD_GIT_URL=https://gitlab.com/bijux-oss/bijux-std.git \
+BIJUX_STD_REF=FULL_RETAINED_COMMIT_SHA bash shared/bijux-checks/update-bijux-std.sh
+```
+
+Replace `FULL_RETAINED_COMMIT_SHA` with the retained 40-character lowercase
+commit identity. The update channel must remain `branch` with that exact SHA; tag mode is
+refused even if a full SHA was also supplied. Branches and tags cannot select
+historical supply. The exact
+canonical HTTPS/SSH origins still identify `bijux-oss/bijux-std`, project
+88948041; personal mirrors, other projects and lookalike hosts refuse. Replay
+independently fetches the exact object and requires clean source bytes. Its
+provenance records `historical_replay: true` and the configured project identity,
+not current provider authority or live API verification. No GitLab fallback is
+available when a GitHub fetch fails. Existing GitHub pins remain resolvable from
+the official GitHub source regardless of GitLab availability.
 `BIJUX_STD_ALLOW_LOCAL_SOURCE=1` always retains the `verification_only` label,
 including when the configured origin names a canonical host.
 

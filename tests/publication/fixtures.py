@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 import subprocess
 import shutil
+import sys
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +23,19 @@ def load(path, name):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def historical_contracts(path):
+    """Keep each physical legacy fixture's neutral module paths within its life."""
+    previous_path = list(sys.path)
+    try:
+        with patch.dict(sys.modules):
+            for name in list(sys.modules):
+                if name == 'bijux_ci' or name.startswith('bijux_ci.'):
+                    del sys.modules[name]
+            return load(path, 'bijux_native_fixture_contracts')
+    finally:
+        sys.path[:] = previous_path
 
 
 def provider():
@@ -151,7 +166,7 @@ class NativeFixture:
                 'remote_writes': False, 'failures': 0, 'upstream_requests': 5}}
 
     def std_files(self):
-        runner = load(self.root / 'shared/bijux-gitlab/contracts.py', 'bijux_native_fixture_contracts')
+        runner = historical_contracts(self.root / 'shared/bijux-gitlab/contracts.py')
         universe = ['test_fixture.Contracts.test_case_' + str(index) for index in range(30)]
         receipts, owners = [], []
         for index, name in enumerate(self.names[:6]):

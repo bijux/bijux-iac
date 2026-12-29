@@ -97,6 +97,12 @@ required exclusions. `complete_workspace` requires independently selected
 workspace scope. `release_decision` is always false. Receipts establish local
 consistency; existing owner/provider admission must authenticate producer/source.
 
+Native test populations contain distinct, nonempty string identities. Invalid
+selected identities refuse before receipt reconciliation, including when a
+required session never ran; malformed observed identities cannot be hidden in
+a failed receipt. Native pytest node IDs and nextest case IDs retain their
+original strings, including meaningful spaces and Unicode.
+
 ## Compiled reuse
 
 The producer takes the existing nextest run invocation:
@@ -123,7 +129,29 @@ refuse before archive production or consumption.
 Absolute retained paths bind the same checkout; rewriting a receipt does not
 admit cross-machine relocation.
 
+Artifact populations are normalized to their resolved absolute file names
+before recording members. Repeated path spellings and hard-link aliases refuse
+on both production and verification. Distinct regular files with equal bytes
+remain distinct members. Context hashes and artifact sizes preserve JSON scalar
+types, and every submitted member must survive in the recorded population.
+
 ## Supported boundaries and cost
+
+Make selection identities retain the explicit command-line assignments, including
+values referenced only by recipes. Receipts from another assignment population
+cannot substitute even at the same report path. Each discovered parent and child
+keeps its own `.ONESHELL` recipe count, original shell basename and shell flags.
+Cancellation vetoes success even when the child returns zero and every retained
+physical recipe passed. A single terminal source snapshot supplies both the
+verdict and its source-consistency field. Unknown physical events remain
+individually retained and veto success; classification uses their keyed native
+directory/target identity without pairwise comparisons or deduplication.
+
+Both `$(PYTEST)` and `${PYTEST}` in selected recipes require the same bound
+native session. References in quoted shell data still require evidence; a
+successful echo cannot replace native execution. Unquoted shell comments do
+not create test obligations. Other product-owned native launch spellings need
+an explicit adapter rather than an inferred successful test population.
 
 GNU Make 4.3 or later is required. Deferred dependencies, independent double-colon
 definitions, unsupported target spellings, differing child shells, repeated

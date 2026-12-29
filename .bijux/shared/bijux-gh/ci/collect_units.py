@@ -9,6 +9,7 @@ import subprocess
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'bijux-ci'))
 from bijux_ci.contracts.discovery import source_head,require
+from bijux_ci.contracts import partitioning
 from bijux_ci.reporting.artifacts import archive_members
 from bijux_ci.reporting.family import native_owners,report
 from native import NativeAPI
@@ -41,21 +42,27 @@ def main(argv=None):
                           'member':member,'member_sha256':hashlib.sha256(body).hexdigest()})
         return json.loads(body)
     discovery=receive('contract-discovery-'+str(run_id)+'-'+str(attempt),'discovery.json','std / contract discovery')
+    partition_count=partitioning.configured_partitions()
     partitions=[]
-    for index in range(6):
+    for index in range(partition_count):
         owner='std / contracts'+(' / partition '+str(index+1) if index else '')
         value=receive('contracts-'+str(run_id)+'-'+str(attempt)+'-'+str(index),'unit-results.json',owner)
         require(value.get('partition_index')==index,'Partition receipt differs from its actual native matrix owner');partitions.append(value)
     frontend=receive('frontend-coverage-'+str(run_id)+'-'+str(attempt),'frontend-coverage.json','std / navigation',additional=('frontend-inputs.json',))
     from bijux_ci.reporting.browser import verify_inputs
     evaluated_frontend=verify_inputs(extras['frontend-inputs.json'],reserve=api.reserve_expansion)
+    controls=frontend.get('owned_controls')
+    require(isinstance(controls,dict) and controls.get('_verification')=='producer-asserted-unverified',
+            'Owned control outcomes require explicit unverified producer-assertion classification')
     require(evaluated_frontend=={key:value for key,value in frontend.items() if key!='owned_controls'},
             'Frontend aggregate differs from independently re-evaluated physical case data')
     output=root/'artifacts/ci/report';output.mkdir(parents=True)
     repeated=output/'discovery.json'
     environment={key:value for key,value in os.environ.items() if key not in {'GH_TOKEN','GITHUB_TOKEN','ACTIONS_RUNTIME_TOKEN','ACTIONS_ID_TOKEN_REQUEST_TOKEN','GITLAB_CI'} and not key.startswith(('CI_','GITHUB_'))}
     environment['PYTHONPATH']=str(root/'shared/bijux-ci')
-    subprocess.run(['python3','-B','-m','bijux_ci.contracts.cli','discover','--root',str(root),'--output',str(repeated)],env=environment,check=True)
+    subprocess.run(['python3','-B','-m','bijux_ci.contracts.cli','discover','--root',str(root),
+                    *(['--compact'] if all(row.get('schema_version')==2 for row in partitions) else []),
+                    '--output',str(repeated)],env=environment,check=True)
     after=api.snapshot(run_id)
     keys=('id','run_attempt','head_sha','event','path','workflow_id','check_suite_id')
     require(all(after['run'].get(key)==before['run'].get(key) for key in keys)

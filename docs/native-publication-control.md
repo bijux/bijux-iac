@@ -1,28 +1,34 @@
 # Native manual publication control
 
-The native IaC controller restores the existing manual family operations after
-IaC GitHub Actions disablement. It defaults to `preflight`. Capability and
-publisher policy still come from the accepted standards manifest and the existing
-IaC inventory; this controller does not enable a release, change App permissions,
-or change the two retained GitHub hubs' deployment backend. GitLab remains the
-current controller owner. The dormant GitHub workflow uses the same request
-engine with independent native execution admission.
+Foundation image publication runs through the source-owned GitHub controller
+and defaults to `preflight`. Capability and publisher policy come from the exact
+accepted standards source and IaC inventory. This controller does not change App
+permissions or the retained hubs' deployment backend. Its source, durable claim
+and authenticated registry checks do not depend on a live GitLab service.
 
-## Exclusive ownership and request recovery
+## Retained product controller accounting
 
 `inventory/publication-controller.json` selects one controller generation:
-`gitlab`, `frozen`, or `github`. The committed generation selects GitLab. Both
-routes reject a frozen or different owner before publication work. GitHub
+`gitlab`, `frozen`, or `github`. The committed selector retains the historical GitLab product route; it does not
+make the archived provider an active controller. These retained routes reject a frozen or different owner before publication work. GitHub
 ownership additionally needs an independently qualified installed production
 policy, current protected main with qualified root/check bindings, the exact
 owner-run manual run/attempt and physical caller, and fresh evidence that retained
 old CI/writers are disabled and drained. Hidden administrative fields or
 unavailable disabled-feature APIs refuse; an environment flag cannot activate it.
 
+Archived-source readback has a separate `observed-archived` result. Two complete
+authenticated observations bind all four retained project identities, disabled CI
+and exact protected-main revisions. This result does not assert an empty job or
+pipeline population, qualify controller receipts, or claim grant revocation.
+Those surfaces retain their own evidence requirements. The existing controller
+does not accept archival metadata as a substitute for its nonexecuting/history
+admission; hidden feature APIs are not empty histories.
+
 Both providers retain non-cancelling `publication-control` serialization. This
 is not a cross-provider lock. A reviewed transition must pass through a
 zero-writer interval and reconcile the previous owner before changing accepted
-ownership. Foundation rehearsal and recovery remain separate qualification.
+ownership. Recorded foundation rehearsal and recovery custody remains historical accounting.
 
 Dispatch reads complete provider-owned controller receipt history. GitLab
 archives bind exact project/pipeline/job and accepted source ancestry, including
@@ -43,6 +49,225 @@ a Hub remain distinct. An acknowledged operation returns `already-dispatched`
 without another POST. Unknown writes or an interrupted `dispatching` receipt
 require independent downstream readback and prevent retry and ownership transfer.
 A matching Hub head, new run ID or repeated command cannot clear that uncertainty.
+
+## Foundation image publication
+
+Foundation executable requests have their own immutable typed value. The owning
+Std image contract interprets candidate and promotion strings; IaC binds the
+result to the exact foundation repository, numeric identity and source-owned
+package destination. Equivalent platform JSON maps have one canonical request
+identity. Candidate digest, attempt and evidence changes remain distinct request
+bytes, while the package/version release key remains the same so conflicting
+claims can be reconciled independently of evidence retries. This typed value
+does not establish current source, approval, verified image contents or controller
+admission. It neither extends the active manual target map nor enables dispatch.
+
+The image control request model accepts the owning eight fields in one bounded
+JSON value. Its repository, source revision and release tag must agree with the
+separate controller headers. The source-validation run and attempt identify the
+foundation's native validation, independently of the candidate run and attempt
+inside the image request. Product candidate fields and GitLab pipeline selectors
+cannot substitute for either identity. Protected image control admits promotion;
+candidate construction remains a separate read-only producer operation.
+
+The image history reducer requires the provider's complete, physically bound
+receipt census. Retained image bytes are revalidated through the owning contract
+and tied to the independent controller source, tag, candidate and destination.
+One acknowledged identical request deduplicates; a different candidate, digest,
+attempt or evidence cannot claim the same package/version. An uncertain outcome
+blocks another promotion for that package, including a later version. A positively
+confirmed pre-request stop does not reserve a version. Std-only admission does not
+borrow or require an IaC image acknowledgement. The retained ORAS route defaults
+to the same GHCR repository: its unknown writes or acknowledged same-version
+claims cannot be relabelled as executable images by changing workflow identity.
+These reductions do not establish provider provenance, current approval or
+registry contents; the caller must qualify those independently before dispatch.
+
+The executable-image API bridge acquires the exact accepted Std pin through the
+existing official-source reader. It compares captured shared files and execute
+intent to committed Git blob identities, verifies managed directory and workflow
+checksums, and executes only the captured verified loader. The factory receives
+an independently derived finite source hash map before compiling dependencies;
+a successful post-execution fingerprint comparison would be too late. Request
+identity and semantic hashing remain owned by that shared API. An older pin
+without the API refuses instead of importing a sibling checkout, changing Python
+module search paths or learning implementation trust from an image candidate.
+
+Publication claim data binds the whole typed request and its package/version,
+the independent IaC controller source/run/attempt/job, and the acknowledged
+publisher source/run/attempt. Its admission window is at most 300 seconds.
+Expiry ends permission to begin copying; it never releases writer exclusion or
+asserts that an earlier publisher performed no write. Creating or validating this
+object is not signature verification, native admission or a grant. The publisher
+must independently verify the controller's maintained signature, source closure
+and native receipt before interpreting those fields as an issued claim.
+The `copy` purpose requires the unexpired admission window. The separate
+`release-receipt` purpose allows later read-only acknowledgment only through a
+live verified promotion callback binding the same native invocation, successful
+promotion job, retained provider receipt and current exact registry digest. That
+callback is required even during the copy window; saved verdicts cannot supply it.
+
+The image dispatch lifecycle fsyncs content-addressed receipt history before POST,
+after its acknowledgment and before publishing claim bytes. Loss of acknowledgment,
+interruption or failed claim retention keeps the package unresolved. The controller
+finishes after the claim is signed and uploaded, without waiting for the target;
+the target independently requires that successful native completion. An identical
+acknowledged request deduplicates without issuing another claim. Earlier image or
+ORAS publishers of the same package, including a different version, require live
+verified completion before another dispatch. Missing or unknown dispatch results
+cannot be cleared by the completion callback or by claim expiry.
+
+The publisher's supported read-only entrypoint is
+`python3 -E -s -B -m scripts.publication.github.claims`. It requires the installed
+`--controller-revision`, exact `--publisher-run` and `--publisher-attempt`, the
+independently verified `--standard-source`, normalized owning `--request-json`,
+fresh `--artifacts`, pinned `--gh`, owning `--trusted-root` and explicit
+`--purpose copy` or `--purpose release-receipt`. Its Python `verify` API accepts
+the corresponding explicit inputs; neither interface accepts a saved verdict as
+authorization. The controller must be current protected normal-merge main and
+retain the exact same accepted Std pin used by the producing source.
+
+The verifier reads the complete request-hash-named artifact population, validates
+its provider ZIP/run/source identity, calls the unchanged maintained signature
+verifier, compares the complete root/action implementation closure and reobserves
+both successful controller owners. It also checks the actual App-dispatched
+publisher source, highest attempt and current `promote` or `release_origin` job.
+Only the known strict downstream receipt job may be unscheduled during copy;
+every prerequisite and candidate-only skipped owner must be physically present.
+Release receipt use requires all seven physical publisher owners, a successful
+promotion job, the provider-bound one-file promotion artifact and fresh complete
+registry graph readback through the approved read-only ORAS capability.
+
+`claim_sha256` is SHA256 of sorted compact claim JSON without a newline. The
+maintained origin separately retains the SHA256 of signed `claim.json`, which
+has a final newline. A verified result binds purpose, request, controller source
+and exact target invocation and explicitly grants no writer rights. Its API,
+signature, parser, registry qualifier and supply reads share a 300-second
+deadline; missing data, expired copy admission or cross-repository artifact
+access refusal remains unavailable. The actual producing token's controller
+artifact access must be qualified before activation; public repository metadata
+or an owner's CLI access does not prove that capability.
+
+The optional `--session` mode keeps this same fixed read-only verifier alive
+under one shared deadline. Before its initial reply it waits, within that
+deadline, for the exact named claim artifact and successful controller run.
+Ambiguity, a failed controller or an unavailable API refuses immediately.
+The parent-owned stdin pipe accepts only `fresh`, `recheck` and `close`, each
+terminated by a newline. Initial and fresh replies carry
+`session_operation: initial|fresh` and `freshness: native-source-current`;
+recheck replies carry `session_operation: recheck` and
+`freshness: references-clock-current`. Every reply retains the exact request,
+claim, purpose and target invocation. A fresh observation rereads complete native
+frames and current sources immediately before a protected copy. A recheck reads
+current references, invocation identity and clock for planning only. Immutable
+signed bytes, signature verification and source closure are reused within this
+owned process; mutable native frames are read again. There are at most 32
+observations, and neither the pipe nor a saved reply can select another request.
+Closing emits only `{"status":"closed"}`. Failure emits a sanitized unavailable
+reply and terminates; the durable publication claim remains held.
+
+The executable-image route does not read GitLab. Retained archive and disabled-CI
+observations are historical accounting, with no live availability prerequisite.
+Historical execution queues and controller receipts remain unavailable; they are
+not reconstructed as empty or successful histories. Current GitHub controller
+history, unresolved dispatches and package claims retain complete accounting.
+
+Current image-controller history is selected from immutable workflow source
+that explicitly binds the typed foundation-image request. Each invocation
+recaptures the complete provider run population and every earlier current-route
+attempt. A started controller requires its exact retained final receipt and
+content-addressed original states; missing custody, active earlier attempts,
+changed artifacts or a final no-write result that erases an earlier possible
+write refuse. Cached artifact bytes remain bound to fresh provider metadata.
+The run census is repeated before returning. Pre-image workflow runs retain
+their IDs and source revisions as unavailable legacy accounting; they are never
+reported as successful, empty, or part of the complete current image history.
+Current GitHub source/claim exclusion and authenticated registry observations
+govern that legacy limitation. An uncertain current image operation is never waived by it.
+
+Candidate payload ZIPs use a separate read-only binary evidence transport capped
+at 20 HTTP requests and 512 MiB of compressed plus expanded bytes. This allows
+the actual two-platform context payload without increasing the maintained
+source-proof reader's 32 MiB ZIP or 64 MiB family limits. The binary reader uses
+the maintained fixed GitHub/artifact-storage origins, exact owning repository,
+provider artifact digest and closed member population. It shares the controller's
+remaining 300-second deadline and aggregate 512-request ceiling. It neither
+downloads an executable OCI layout nor executes candidate content; the publisher
+must independently verify that layout before its exact-digest copy.
+
+Before dispatch, the controller consumes the candidate through the accepted
+shared image verification API. Its policy comes from the current protected
+accepted source checkout, numeric workflow identity and complete action closure.
+The exact candidate run must be the latest owning manual execution at that
+source. Both the seven-member evidence artifact and three-member origin artifact
+retain their provider identities; the complete supporting source census is
+derived independently from physical Git blobs. The maintained signature verifier
+checks the exact inline signer and typed candidate subject. The invocation then
+reuses that immutable verification while rereading complete native candidate
+frames, artifacts, source bytes and highest attempt before dispatch. A saved
+candidate report cannot construct this live source-owned admission capability.
+Source-role catalogues are requested directly for the independently selected
+accepted SHA and `main`, retaining complete pagination and every status/event.
+A newer failed or pending current-source role therefore still supersedes an
+older success. Unrelated old branches do not consume the proof budget. The
+controller's durable request history remains a separate unfiltered census.
+
+The foundation workflow prepares only the pinned GitHub verifier and accepted
+portable Ruby parser through `python3 -B -m scripts.publication.images.runtime`.
+Parser archive, executable and complete library tree must match the accepted
+neutral runtime lock before execution. The image controller selects that exact
+ordinary executable, with isolated loader paths and no inherited credentials;
+a matching system Ruby version alone cannot replace the qualified distribution.
+An independently installed publisher may bootstrap just the verifier from its
+already verified IaC checkout with
+`python3 -E -s -B -m scripts.publication.images.runtime --verifier-only`.
+This requires no token, Std checkout or parser installation. It uses only the
+owning fixed verifier lock and artifact cache, validates archive/executable
+bytes before execution, and prints one JSON line with `schema_version: 1`,
+`status: verified`, version, absolute executable path, executable SHA256 and
+`writer_grants: false`. Missing or changed supply fails. The publisher must
+still perform its current source and claim verification before any write.
+
+The owning two-job `publication-control` workflow accepts one additional optional
+`foundation_image_request` JSON string for `release-foundation-image`; it contains
+the exact eight owning publisher inputs. The top-level repository, accepted
+commit and version must agree, and explicit source run/attempt inputs select the
+current native foundation proof. Candidate production remains a separate
+read-only workflow invocation. The dependency job validates the current native
+owner and accepted source before the protected execution job can see its key.
+The image route uses its source-owned admission rather than activating legacy
+product-controller JSON policies or borrowing a qualification flag.
+
+The execution composes current source and candidate verification, existing
+single-repository App scope, current GitHub/registry facts, complete current
+controller history, durable intent and claim emission. Slow external boundary
+reads precede the final complete source/controller/candidate observations and
+current references. Only matching final identities permit the fsynced intent and
+single POST. The controller does not wait for publisher completion. It signs and
+uploads the exact three public claim members, retains the complete public
+receipt history and finishes; private runtime, authentication and registry
+configuration directories are excluded from uploads. The source-owned worker
+waits for that actual successful controller, avoiding a cyclic publisher wait.
+Missing installed publisher activation/source variables remain unavailable.
+Existing-tag recovery remains refused without an independently verified release;
+this route does not infer a no-op or completion from dispatch acknowledgment.
+Proof, public source graph and candidate payload reads use only the explicit
+built-in read-only job token. The existing selected App token stays within its
+fixed SDK identity, variable and dispatch operations, and is not supplied to
+signature/parser proof subprocesses or binary payload readers. Cross-repository
+read refusal remains unavailable; there is no alternate credential fallback.
+The image context discards old GitLab credentials and invokes no retired-provider
+metadata, queue or history transport. Retired observations remain historical;
+their absence or availability neither grants nor blocks GitHub publication.
+
+A first registry namespace may remain unavailable before any image exists. That
+result grants no version-tag permission or empty-catalogue claim. After accepted
+source admission and durable publisher custody, the source publisher can upload
+only the exact tested OCI content by immutable digest. It must then obtain a
+complete authenticated namespace/tag readback before planning version promotion.
+Known conflicting content or tags refuse; a version tag is never written from a
+404, an incomplete listing or an unavailable read. The controller performs no
+registry copy itself, and retained App/package grants are not called revoked.
 
 The package entrypoint is `python3 -B -m scripts.publication`. It accepts
 `--operation verify-credential`, `--operation preflight` or the explicitly
@@ -79,7 +304,10 @@ maintained verification and complete family/signer completion remain mandatory.
 GitLab source admission remains current and GitHub production proof is unavailable.
 Later reviewed qualification must install exact production policy/trust-root
 bytes and select the source provider. Frozen/retired providers refuse. Isolated
-qualification or candidate metadata cannot supply production trust. Std's 85-job
+qualification or candidate metadata cannot supply production trust. Production
+Std source interpretation requires its owning 85-workload population, including
+`policy / github`, followed by the separately verified signer. The historical
+84-workload shared qualification default is not that production contract. This
 family cannot replace IaC's separately qualified five-duty validation, and manual
 controller execution does not invent an infrastructure validation event.
 

@@ -26,7 +26,7 @@ class WorkflowExecutionPolicy(TypedDict, total=False):
 
 
 PUBLICATION_ENTRYPOINTS = frozenset(
-    {"deploy-docs", "release-github", "release-ghcr", "release-crates", "release-pypi", "release-npm"}
+    {"deploy-docs", "release-github", "release-ghcr", "release-crates", "release-pypi", "release-npm", "release-foundation-image"}
 )
 
 
@@ -100,6 +100,8 @@ def validate_policy(repository: dict, known_workflows: set[str]) -> WorkflowExec
         raise ValueError("workflow_allowlist must be an array of managed workflow names")
     if len(set(allowlist)) != len(allowlist) or set(allowlist) - known_workflows:
         raise ValueError("workflow_allowlist must contain distinct canonical inventory names")
+    if "release-foundation-image" in allowlist and name not in {"bijux-std", "bijux-iac"}:
+        raise ValueError("foundation image workflow is restricted to Std and IaC")
     if policy.get("dependency_pull_requests") == "notification-only":
         if policy.get("dependency_merge") != "owner-consolidation" or "dependency-notice" not in allowlist:
             raise ValueError("notification-only requires owner-consolidation and enabled dependency-notice")
@@ -149,6 +151,15 @@ def validate_manifest(manifest: dict, repositories: list[str]) -> dict[str, Work
         if name not in by_name:
             raise KeyError(f"Repository '{name}' not found in manifest")
         selected.append(by_name[name])
+        allowlist = by_name[name].get("workflow_allowlist", [])
+        if isinstance(allowlist, list) and "release-foundation-image" in allowlist:
+            if name not in {"bijux-std", "bijux-iac"}:
+                raise ValueError("foundation image workflow is restricted to Std and IaC")
+            policy = by_name[name].get("workflow_execution_policy")
+            entrypoints = policy.get("publication_entrypoints") if isinstance(policy, dict) else None
+            image = entrypoints.get("release-foundation-image") if isinstance(entrypoints, dict) else None
+            if image != {"mode": "manual-only", "controller": "iac"}:
+                raise ValueError("foundation image workflow requires manual IaC-controlled promotion")
     inventory = manifest.get("workflow_inventory")
     if "workflow_inventory" not in manifest:
         if any("workflow_execution_policy" in entry for entry in selected):

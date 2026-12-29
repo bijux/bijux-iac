@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import json
 from pathlib import Path
-from ..contracts.partitioning import PARTITION_COUNT as CONTRACT_PARTITION_COUNT
+from ..contracts.partitioning import configured_partitions
 ROOT=Path(__file__).resolve().parents[4]
 
 
@@ -18,6 +18,7 @@ def literal(path: Path, name: str):
 
 
 def owners(root: Path = ROOT) -> dict:
+    partition_count=configured_partitions()
     execution = root / "tests/bijux-docs/execution"
     engines = json.loads((execution / "browser_partitions.json").read_text())["engines"]
     batches = json.loads((execution / "browser_ownership/registry.json").read_text())["batches"]
@@ -34,7 +35,7 @@ def owners(root: Path = ROOT) -> dict:
     add("std / input plan", "plan", stage="planning", paths=["artifacts/bijux-docs/input-plan"])
     add("std / standard", "standard", needs=[])
     add("std / contracts", "contracts", args=[0], needs=[])
-    for index in range(1, CONTRACT_PARTITION_COUNT):
+    for index in range(1, partition_count):
         add(f"std / contracts / partition {index + 1}", "contracts", args=[index], needs=[])
     add("policy / canonical review", "policy", needs=[])
     plan = ["std / input plan"]

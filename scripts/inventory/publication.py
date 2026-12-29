@@ -47,6 +47,15 @@ def publisher_declarations(inventory: dict) -> dict:
         if not isinstance(policy, dict) or not isinstance(policy.get("publication_entrypoints"), dict):
             raise ValueError(f"{entry['name']}: explicit publication capability is required, including Hub-routed foundations")
         declared = policy["publication_entrypoints"]
+        image = 'release-foundation-image'
+        if image in entry.get('workflow_allowlist', []) or image in declared:
+            if (entry['name'] not in {'bijux-std', 'bijux-iac'}
+                    or image not in entry.get('workflow_allowlist', [])
+                    or declared.get(image) != {'mode': 'manual-only', 'controller': 'iac'}):
+                raise ValueError('foundation image capability requires its two owning namespaces and manual IaC control')
+            # Typed image inputs and proof admission belong to the owning image
+            # API, rather than this retained six-publisher product projection.
+            declared = {key: value for key, value in declared.items() if key != image}
         if set(declared) != allowed:
             raise ValueError(f"{entry['name']}: applicable publishers must require manual IaC control")
         for name, value in declared.items():
@@ -61,6 +70,8 @@ def publisher_declarations(inventory: dict) -> dict:
 
 
 def validate_request(inventory: dict, repository: str, workflow: str, commit: str, tag: str, *, require_published: bool = True, candidate_run: str = "") -> None:
+    if workflow == 'release-foundation-image':
+        raise ValueError('typed foundation images require their separate source-owned admission API')
     if not isinstance(candidate_run, str) or candidate_run and workflow != "release-npm":
         raise ValueError("candidate run is accepted only by the npm publisher")
     if candidate_run and not re.fullmatch(r"[1-9][0-9]{0,19}", candidate_run):

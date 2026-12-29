@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import tempfile
+import sys
+from unittest.mock import patch
 import unittest
 
 from tests.publication.fixtures import ROOT, NativeFixture, load
@@ -11,6 +13,14 @@ from tests.publication.fixtures import ROOT, NativeFixture, load
 
 class NativePublicationTests(unittest.TestCase):
     def setUp(self):
+        # Legacy helpers import a bare neutral package; its physical fixture
+        # must remain alive for the entire test, then release that namespace.
+        cache = patch.dict(sys.modules); cache.start(); self.addCleanup(cache.stop)
+        previous_path = list(sys.path)
+        self.addCleanup(lambda: sys.path.__setitem__(slice(None), previous_path))
+        for name in list(sys.modules):
+            if name == 'bijux_ci' or name.startswith('bijux_ci.'):
+                del sys.modules[name]
         path = ROOT / 'scripts/publication/native.py'
         self.assertTrue(path.is_file(), 'Manual native publication needs source-owned evidence admission')
         self.native = load(path, 'bijux_native_control_test')

@@ -1,3 +1,13 @@
+# Historical GitLab execution and replay
+
+The repository root disables every GitLab pipeline. This package retains source,
+locked runtime identities, archive adapters and earlier execution contracts for
+historical replay; it is not the current validation or publication route.
+Reproduce an old provider execution from its exact retained revision and original
+receipt, not by restoring active includes on current `main`. Live projects,
+registries, tags and receipts remain preserved. Current bootstrap is owned by
+`shared/bijux-ci/bijux_ci/runtime` and uses no GitLab service.
+
 # Native GitLab standards execution
 
 `pipeline.py` composes physical job contracts from the existing catalogue,
@@ -197,11 +207,11 @@ unsupported manual/scheduled review contexts fail explicitly. Every successful
 policy receipt still records `publication_authorization: false`.
 
 
-## Internal CI runtime construction
+## Historical internal CI runtime construction
 
-Push and web pipelines on `ci/gitlab-runtime` select `ci/runtime.yml`; all
+At the retained runtime-builder revisions, push and web pipelines on `ci/gitlab-runtime` selected `ci/runtime.yml`; all
 merge requests, including those from that branch, retain the full standards
-include. Other refs retain the standards include. Only canonical project 88948041 push or explicit web
+include. Other refs retained the standards include. Only canonical project 88948041 push or explicit web
 pipelines on that exact branch may build the project-internal `ci-runtime`
 image. Merge requests, publication mirrors and other destinations are refused.
 

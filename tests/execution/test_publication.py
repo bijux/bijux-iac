@@ -17,6 +17,40 @@ from scripts.inventory.repositories import ROOT, load_inventory
 
 
 class PublicationBoundaryTests(unittest.TestCase):
+    def test_non_string_workflow_refuses_before_capability_io(self):
+        from scripts.inventory import publication as declarations
+        with patch.object(declarations, 'publisher_declarations', side_effect=AssertionError('unvalidated capability IO')):
+            for value in (None, [], {}, 1):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    declarations.validate_request({}, 'bijux-std', value, 'a' * 40, 'v0.1.0')
+
+    def test_typed_foundation_capability_does_not_enter_generic_product_dispatch(self):
+        from scripts.inventory import publication as declarations
+        original = json.loads((ROOT / '.github/standards/repo-config.manifest.json').read_text())
+        policy = workflow_policy()
+        for invalid in (None, 'product', 'unbound', 'policy'):
+            manifest = copy.deepcopy(original)
+            name = 'bijux-core' if invalid == 'product' else 'bijux-std'
+            entry = next(row for row in manifest['repositories'] if row['name'] == name)
+            if 'release-foundation-image' not in entry['workflow_allowlist']:
+                entry['workflow_allowlist'].append('release-foundation-image')
+            declared = entry['workflow_execution_policy']['publication_entrypoints']
+            declared['release-foundation-image'] = {'mode': 'manual-only', 'controller': 'iac'}
+            if invalid == 'unbound': entry['workflow_allowlist'].remove('release-foundation-image')
+            if invalid == 'policy': declared['release-foundation-image'] = {'mode': 'automatic'}
+            with self.subTest(invalid=invalid), patch.object(declarations, 'workflow_policy', return_value=policy), \
+                    patch.object(declarations, 'ROOT') as root:
+                root.__truediv__.return_value.read_text.return_value = json.dumps(manifest)
+                if invalid:
+                    with self.assertRaisesRegex(ValueError, 'foundation image capability'):
+                        declarations.publisher_declarations(load_inventory())
+                else:
+                    result = declarations.publisher_declarations(load_inventory())
+                    self.assertNotIn('release-foundation-image', result['bijux-std'])
+                    with self.assertRaisesRegex(ValueError, 'separate source-owned'):
+                        declarations.validate_request(load_inventory(), 'bijux-std', 'release-foundation-image',
+                            'a' * 40, 'v0.1.0', require_published=False)
+
     def test_capabilities_come_from_the_accepted_standard_and_delivery_inventory(self):
         inventory = load_inventory()
         declarations = publisher_declarations(inventory)
@@ -281,7 +315,13 @@ class PublicationBoundaryTests(unittest.TestCase):
         self.assertEqual(execution['environment'], 'publication-control')
         self.assertIn('scripts.publication.github.admission', admission['steps'][-1]['run'])
         self.assertNotIn('secrets.', json.dumps(admission))
-        self.assertEqual(execution['steps'][-2]['run'], 'python3 -B -m scripts.publication.github.credentials')
+        control = [step for step in execution['steps'] if step.get('id') == 'control']
+        self.assertEqual(len(control), 1)
+        self.assertEqual(control[0]['run'], 'python3 -B -m scripts.publication.github.credentials')
+        signer = [step for step in execution['steps'] if step.get('id') == 'attest']
+        self.assertEqual(len(signer), 1)
+        self.assertLess(execution['steps'].index(control[0]), execution['steps'].index(signer[0]))
+        self.assertEqual(signer[0]['with']['subject-path'], '${{ steps.control.outputs.claim_directory }}/claim.json')
         self.assertIn('secrets.BIJUX_PUBLICATION_APP_PRIVATE_KEY', json.dumps(execution))
 
     def test_retired_controller_refuses_before_reading_or_minting_credentials(self):

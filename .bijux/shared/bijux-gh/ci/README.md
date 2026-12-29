@@ -1,9 +1,11 @@
 # Native producer source
 
-These sources are dormant. Managed workflows, provider authority and the accepted
-GitLab publisher remain unchanged until independently qualified adoption.
+The owning Std root runs native GitHub validation. It uses the immutable MCR
+browser base and the neutral public-supply bootstrap, without a GitLab registry,
+canonical fetch or publisher. The repository root disables every GitLab trigger;
+old provider modules and receipts are retained solely for explicit replay.
 
-`compose.py` derives all 84 validation owners from the accepted frontend source
+`compose.py` derives the validation owners from the accepted frontend source
 and common owning registries. Its default `standards.yml` is read-only and selects
 a complete fresh workload. `--repository`, `--repository-id` and `--owner-id`
 produce an explicitly identified isolated projection under repository artifacts.
@@ -39,8 +41,8 @@ Candidate validation jobs request read permissions and no signing identity.
 After that reusable source has an actual immutable accepted revision,
 `compose.py --signer-repository OWNER/REPOSITORY --signer-revision FULL_SHA`
 and `policy/render_approval.py` with the same arguments generate the respective
-root-to-signer references. The rendered standard family has 84 validation owners
-and the separately named `std / origin / execution origin`; review has
+root-to-signer references. The owning Std root selects `include_github_policy=True`: 85 validation owners
+include its authenticated policy job, followed by the separately named `std / origin / execution origin`; review has
 `policy / pr approval` and `policy / origin / execution origin`. No current-HEAD
 fallback or mutable signer pin is supported. Supply the root output explicitly
 under repository artifacts for isolated qualification. Real top-level workflow
@@ -48,16 +50,16 @@ paths must be registered on the actual repository default branch before manual
 dispatch; effective event policies must admit each required exact path/event.
 
 GitHub omits a blocked reusable signer from the attempt-job census until it
-starts. The validation report therefore accounts for its 84 owners and remains
-pending. The later trusted collector requires all 84 to have completed plus its
+starts. The owning validation report therefore accounts for its 85 owners and remains
+pending. The later trusted collector requires all 85 to have completed plus its
 own unique active signer. Its subject says report completion succeeded and
 signer completion is pending. Final consumption requires maintained attestation
 verification, the complete accepted root/reusable/action closure and a fresh
-85-job census with the signer successfully completed. A diagnostic probe,
+86-job census with the signer successfully completed. A diagnostic probe,
 unsigned candidate report or saved verifier JSON grants none of that authority.
 
-The isolated source and runtime qualifications do not activate foundation
-Actions, waive unresolved audit findings or qualify foundation producer identities.
+Historical isolated source and runtime qualifications do not waive unresolved
+audit findings or qualify a different current foundation source identity.
 
 Cold/warm full qualification uses only the public locked supply cache. Its key
 includes Linux amd64, the exact tested source revision and the SHA256 of the full
@@ -67,7 +69,9 @@ Warm execution explicitly requires the restore output `cache-hit == true`;
 a successful prefix match or empty/missing output refuses before bootstrap. It passes
 `--offline` to the same bootstrap; missing/poisoned bytes still refuse. Installed
 tools, virtual environments, cases, reports and signing state are never restored.
-Every one of the 84 validation owners executes fresh in both modes. Dispatch can
+Every validation owner executes fresh in both modes. The explicit shared/isolated
+default retains its historical 84-owner profile; it cannot qualify the owning
+85-owner Std family. Dispatch can
 select `runtime_cache: cold` or `warm`; a full PR rerun automatically selects warm
 on a later attempt. Both executions must share the actual branch/PR cache scope.
 A partial retry with projected prior jobs still cannot qualify the fresh family.
@@ -90,3 +94,10 @@ discovery and report children retain this explicit source selector when native
 provider variables are removed. The source may have an unrelated physical
 basename; its canonical origin and exact commit are still validated. Browser
 HOME ownership is preserved without sandbox flags, global trust or /root state.
+
+Std-owned native jobs whose shared profile has a three-minute ceiling use five
+minutes, including checkout, locked bootstrap and their complete workload. The
+owning collector enforces the same bound, including the input planner. Longer
+job ceilings and the shared 84-owner profile retain their existing limits.
+Assertions, per-test timeouts, zero retries, case membership and current-attempt
+freshness are unchanged.

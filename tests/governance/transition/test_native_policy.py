@@ -119,7 +119,25 @@ class ProspectivePolicyTests(unittest.TestCase):
                    'owner_id':222414480,'app_id':15368,'writer_grants':False,'qualification':'unverified'}}
         with patch.object(policy,'contracts',return_value=('c'*40,{'bijux-iac':owner})):
             result=policy.contract(self.repository)
+            owner.update(schema=3,default_profile='github-owned')
+            self.assertEqual(policy.contract(self.repository)['contexts'],contexts)
+            for schema,default in [(2,'github-owned'),(3,'gitlab-owned'),(3,'frozen')]:
+                owner.update(schema=schema,default_profile=default)
+                with self.subTest(schema=schema,default=default),self.assertRaises(ValueError):
+                    policy.contract(self.repository)
+            owner.update(schema=2,default_profile='gitlab-owned')
             self.assertEqual(result['contexts'],contexts)
             self.assertFalse(result['declaration']['producer_bindings']['writer_grants'])
             owner['profiles']['github-validation']['integration_writer']='github'
             with self.assertRaises(ValueError):policy.contract(self.repository)
+
+    def test_actual_accepted_native_defaults_preserve_zero_writer_validation(self):
+        self.contract_patch.stop()
+        for repository,total in [('bijux/bijux-std',6),('bijux/bijux-iac',10)]:
+            with self.subTest(repository=repository):
+                value=policy.contract(repository);declaration=value['declaration']
+                self.assertEqual((declaration['schema'],declaration['default_profile']),(3,'github-owned'))
+                self.assertEqual(len(value['contexts']),total)
+                self.assertFalse(declaration['producer_bindings']['writer_grants'])
+                self.assertEqual(declaration['producer_bindings']['qualification'],'unverified')
+                self.assertEqual(declaration['profiles']['github-validation']['required_contexts'],[])

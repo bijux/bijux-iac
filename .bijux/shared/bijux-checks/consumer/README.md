@@ -8,7 +8,8 @@ standards declarations are refused so there is one configuration authority.
 
 ## Declaration and trust
 
-The [version-1 schema](declaration.schema.json) requires:
+The [declaration schema](declaration.schema.json) retains capability and component
+SHA selections and adds an explicit image mode. Schema 1 requires:
 
 ```json
 {
@@ -129,11 +130,15 @@ Update never fetches, stages, commits or changes branches. It re-observes source
 declaration and managed files before applying. Stale plans, conflicts, staged
 paths that would change, modified files, unowned collisions and aliases refuse.
 Unrelated staged, unstaged and untracked work remains intact. An already installed
-desired state returns `unchanged`, including with its original reviewed digest.
+desired state returns `unchanged`, including with its original reviewed digest,
+only after acquiring the writer lock, refusing an active transaction and
+re-observing the installed state. A concurrent writer or unfinished journal
+cannot be reported as a settled no-op. Clean check and plan remain read-only
+and do not acquire a writer lock or create transaction storage.
 
 Exit codes: `0` for valid discovery/materialization/plan, matched check, successful
 update/recovery; `1` for check drift; `2` for unavailable/invalid inputs, conflicts
-or unsafe operations. Operational stdout is schema-1 JSON. Argument syntax errors
+or unsafe operations. Operational stdout is versioned JSON. Argument syntax errors
 use ordinary stderr and exit 2.
 
 ## Ownership, interruption and rollback
@@ -150,7 +155,8 @@ replacement. Each file replacement is atomic; the full population is not one
 filesystem operation. Use the same local filesystem for consumer/cache, without
 another writer or concurrent directory rename. Caught application errors restore
 original bytes and permission bits. Abrupt interruption leaves an active journal;
-check/plan/update refuse until explicit offline recovery:
+check/plan/update refuse until explicit offline recovery, including when all
+desired files were replaced before the journal could be retired:
 
 ```sh
 python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . recover
@@ -168,6 +174,104 @@ using the prior declaration/source; modified files still refuse.
 
 ## Compatibility and evidence boundary
 
+### Explicit immutable image mode
+
+`version` reports the installed interface, source fingerprint, supported schemas
+and actual host commands without reading a consumer declaration or creating a
+cache. Keep this bootstrap at a separately reviewed source SHA. Changing an image
+pin never downloads and executes a replacement bootstrap.
+
+Schema 3 wraps an existing schema-1 or schema-2 selection without changing its
+meaning. `runtimes.standards` is an exact runtime reference with these fields:
+
+| Field | Required value |
+| --- | --- |
+| `schema_version`, `interface` | integer `1` |
+| `profile` | `standards` |
+| `image` | `ghcr.io/bijux/bijux-std@sha256:` followed by 64 lowercase hex characters |
+| `platform` | `linux/amd64` or `linux/arm64` |
+| `source_revision` | the selection's exact 40-character source SHA |
+
+The declaration has exactly `schema`, `selection` and `runtimes`. The selection
+contains the complete old declaration. An optional
+`runtimes.governance-read-only` reference uses the fixed
+`ghcr.io/bijux/bijux-iac` package and its own independent IaC source SHA. It may
+resolve only `version`, `validate` or `compare`; this interface does not run an
+IaC authority writer or substitute the Std pin for the IaC source.
+
+Use the same resolver locally and in CI:
+
+```sh
+python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . version
+python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . resolve --operation check
+python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . materialize
+python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . check
+python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . plan
+python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . update --plan-sha256 REVIEWED_PLAN_SHA256
+```
+
+The source-owned [release catalogue](runtime/releases.json) is deliberately empty
+until an actual release is independently qualified and recorded. No image tag or
+registry availability is inferred. Resolution reads that reviewed catalogue
+before any engine invocation. It binds repository/owner IDs, accepted-source
+claim, producer workflow/run/App, executable interface, platform, index digest,
+platform manifest, configuration digest and retained evidence digests. Retained
+`oci_index` and `oci_manifest` strings preserve the exact original OCI JSON bytes.
+The resolver hashes both and verifies the unique platform-to-leaf-to-config
+relationship; an asserted pair of digests is insufficient. Direct platform-leaf
+references use a null index and must match the leaf exactly. The publisher must
+verify the accepted-source and producer claims; fields cannot authenticate
+themselves. `resolve` never authorizes execution
+and never writes. Missing metadata, mutable tags, partial digests, unknown
+capabilities and a disagreeing compatibility pin refuse without a fallback.
+
+A reviewed local candidate catalogue may be selected explicitly with the global
+`--candidate-catalogue FILE` option. It must identify a `local-source-build`,
+exact context and platform/configuration digests; it cannot invent hosted run
+identities or become release evidence. Review this file independently of the
+consumer declaration. The ordinary released path never accepts a local candidate.
+
+The executable-image interface is narrower than the host bootstrap: `declare`,
+`materialize` and `resolve` are host operations. The image provides version,
+discovery, check, plan and separate-output update staging. Host `materialize`
+may pull only the already admitted immutable image and imports its Git object
+pack into a new cache using host-created Git configuration. It copies no image
+hooks, credentials or Git configuration. `--offline` requires that image locally;
+checks, plans and updates use `--pull=never` and no network after materialization.
+
+The supported engine is an explicitly selected Docker-compatible local engine
+(`--engine`, default `docker`) on Linux or macOS. Images execute Linux userspace;
+platform admission does not establish native execution or performance on both
+architectures. Before execution, physical configuration/source labels, platform,
+entrypoint and non-root UID must match the reviewed metadata. Each invocation
+creates an inert container, retains its exact ID, attaches, and removes only that
+ID on success, refusal or interruption. Unconfirmed creation/cleanup returns a
+blocked result with its retained identity; investigate rather than retry blindly.
+
+Consumer inputs, real Git worktree metadata and image root are read-only. The
+runtime runs as UID 65532 without network, added capabilities, ambient credentials
+or a Docker socket, with bounded memory/CPU/processes and a small writable tmpfs.
+Inputs and retained public source caches must be readable by that UID; private
+filesystem permissions are never bypassed or broadened on existing user paths.
+Linked worktrees retain their real metadata paths. Source archives need no fake
+Git directory: discovery explicitly reports unavailable Git metadata and staged
+index checks, while source identity and file ownership checks remain active.
+
+Image updates write a fresh proposal under a separate output mount. The host
+retains the plan, owned path/hash census and proposed bytes below
+`artifacts/bijux-std/stages/`, checks every path and byte against its independently
+verified Git source, then uses the existing reviewed transaction and writer lock.
+The image cannot authorize additional ownership or write the checkout. Missing,
+modified, aliased or unowned output refuses before application. Recovery remains
+available through the reviewed host CLI without an engine or a valid declaration.
+Keep prior verified source caches and image digests for an explicit rollback.
+
+Runtime selection does not rewrite independent documentation or exceptional
+policy pins. Selecting a documentation component still requires an explicit
+matching documentation pin. Product manifests, provider-visible workflows and
+policy files remain consumer-owned. Image mode is optional; SHA mode and its
+existing synchronization readers remain supported.
+
 Registered synchronization, broad capabilities and SHA-pin interfaces remain
 supported and unchanged. Runtime pins must agree with the new declaration;
 documentation and policy pins remain independent. Existing trees without this
@@ -182,3 +286,88 @@ owner has no Bijux installation/roster entry, executing the same bootstrap and
 discovery/check/plan contract with retained calls. No external repository is
 created implicitly. This contract grants no settings, publication, deployment
 or infrastructure-apply authority and does not require an OCI delivery format.
+
+## Independently selected components
+
+Schema 2 uses the same `bijux-std.json` declaration and exact source pin. It
+selects versioned components instead of broad capabilities; the two modes cannot
+be combined. For example:
+
+```json
+{
+  "schema": 2,
+  "source": {
+    "url": "https://github.com/bijux/bijux-std.git",
+    "revision": "FULL_REVIEWED_LOWERCASE_STD_COMMIT_SHA"
+  },
+  "components": [{"id": "make-rust", "version": 1}]
+}
+```
+
+The equivalent explicit declaration command is:
+
+```sh
+python3 "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root "$PWD" declare \
+  --revision "$STD_REVISION" --component make-rust@1
+```
+
+Use the existing materialize, discover, check, plan, reviewed update and explicit
+recover commands. `discover` and `plan` report `effective_components`, including
+transitive dependencies, owned package directories and validation prerequisites.
+Unknown components, unavailable versions, invalid dependencies and conflicting
+ownership refuse before managed files change. All component versions currently
+share the declaration's one exact source revision; independent component source
+pins and compatibility ranges are unsupported. Existing standard pins must agree;
+selecting documentation also requires agreement with any independent docs pin.
+No pin is rewritten automatically.
+
+The [source-owned catalogue](../components.json) defines these version-1 contracts:
+
+| Component | Dependencies | Owned package |
+| --- | --- | --- |
+| `make` | none | `bijux-makes` |
+| `make-rust` | `make@1` | `bijux-makes-rs` |
+| `make-node` | `make@1` | `bijux-makes-node` |
+| `make-python` | none | `bijux-makes-py` |
+| `ci` | none | `bijux-ci` |
+| `checks` | none | `bijux-checks` |
+| `github` | `ci@1` | `bijux-gh` |
+| `docs` | none | `bijux-docs` |
+| `gitlab` | `ci@1` | `bijux-gitlab` |
+
+Ownership is package-level under `.bijux/shared/`, plus the exact managed receipt
+at `.bijux/standards/managed.json`. Dependencies are explicit: selecting Rust Make
+installs only `bijux-makes` and `bijux-makes-rs`, with no GitHub or documentation
+package. Select `github@1` in another fixture to install its library and neutral
+CI dependency without Rust Make. Templates under `.bijux/shared/bijux-gh` are
+inert library inputs; this selection creates no `.github/workflows` entrypoint,
+publication trigger or permission. Provider workflow generation, release
+configuration, runtime images and deployment remain separate contracts.
+
+For Rust Make, author a product-owned Makefile containing:
+
+```make
+BIJUX_MAKE_COMPONENTS := rust
+include .bijux/shared/bijux-makes/bijux.mk
+```
+
+Run `gmake help` to inspect entrypoints and `gmake fmt` with Cargo/rustfmt against
+a consumer-owned Cargo manifest. Other gates require their documented tools and
+configuration; selection does not install runtimes or fabricate product inputs.
+The catalogue's validation descriptions are reported as data, never executed as
+shell commands by the updater.
+
+Edit and review the one declaration to add, upgrade or remove a selection. The
+plan enumerates every create, replace and removal and its before/after hashes.
+Managed membership is reconstructed from verified source trees, the complete
+package checksum inventory and the prior exact-source receipt. Modified managed
+files, consumer-owned collisions and overlapping staged work refuse; unrelated
+staged, unstaged and untracked work is preserved. Interrupted updates retain the
+same durable journal and require explicit recovery before check, plan or another
+update. Keep both verified source caches for an explicit source rollback.
+
+Schema 1 broad capabilities retain their original implicit `common` dependency
+and exact output. Switching to schema 2 is an explicit reviewed migration: it can
+remove broad packages, so inspect the plan. Returning to the original schema-1
+declaration and retained exact source restores its prior managed output. No
+existing registered consumer or broad updater is migrated automatically.

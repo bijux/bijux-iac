@@ -116,14 +116,15 @@ class Observer:
         expected = self.selection["obligations"][0]["tests"]
         executed = [row["id"] for row in self.reports if row["when"] == "call"]
         require(len(executed) == len(set(executed)), "Repeated native pytest execution requires an explicit retry adapter")
+        source_unchanged = self.before == source(self.root)
         passed = (int(exitstatus) == 0 and expected and set(expected) == set(executed)
                   and all(row["outcome"] == "passed" for row in self.reports)
-                  and self.before == source(self.root))
+                  and source_unchanged)
         receipt = {"id": "pytest", "selection_sha256": digest(self.selection),
                    "status": "passed" if passed else ("cancelled" if int(exitstatus) == 2 else "failed"),
                    "tests": executed, "exit_code": int(exitstatus), "logger_exit_code": 0,
                    "reports": self.reports, "not_run": sorted(set(expected) - set(executed)),
-                   "source_unchanged": self.before == source(self.root)}
+                   "source_unchanged": source_unchanged}
         decision = aggregate(self.selection, [receipt])
         write_json(self.directory / "receipt.json", receipt)
         write_json(self.directory / "decision.json", decision)

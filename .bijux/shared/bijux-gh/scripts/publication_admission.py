@@ -10,7 +10,7 @@ import subprocess
 from urllib.request import Request, urlopen
 from urllib.parse import urlparse
 
-PUBLISHERS = {"deploy-docs", "release-github", "release-ghcr", "release-crates", "release-pypi", "release-npm"}
+PUBLISHERS = {"deploy-docs", "release-github", "release-ghcr", "release-crates", "release-pypi", "release-npm", "release-foundation-image"}
 PR_ONLY_CHECKS = {"policy / pr approval"}
 SHA = re.compile(r"[0-9a-f]{40}")
 # Exact merge identity uses the supported API contract that exposes merge_commit_sha.
@@ -164,6 +164,8 @@ def admit(environment: dict[str, str], *, public_source: bool = False) -> dict:
         raise ValueError("publication requires authenticated IaC App dispatch on main")
     if not re.fullmatch(r"[0-9a-f]{40}", commit) or workflow not in PUBLISHERS:
         raise ValueError("publication requires an immutable commit and a canonical publisher")
+    if workflow == "release-foundation-image" and repository not in {"bijux/bijux-std", "bijux/bijux-iac"}:
+        raise ValueError("executable image publication belongs only to the foundation pair")
     if public_source and (repository not in {"bijux/bijux-std", "bijux/bijux-iac"} or workflow != "deploy-docs"):
         raise ValueError("public source admission is restricted to foundation documentation")
     reader = public_api if public_source else api
@@ -189,7 +191,12 @@ def admit(environment: dict[str, str], *, public_source: bool = False) -> dict:
     if workflow != "deploy-docs":
         if not re.fullmatch(r"v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", tag):
             raise ValueError("release publication requires an explicit version tag")
-        if reader(f"repos/{repository}/commits/{tag}").get("sha") != commit:
+        # Executable images have an independent version stream and immutable
+        # foundation-image-vVERSION mapping tags. Existing product Git release
+        # tags retain their original source/ORAS meaning.
+        if workflow == "release-foundation-image" and not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
+            raise ValueError("executable image version must be stable semantic version")
+        if workflow != "release-foundation-image" and reader(f"repos/{repository}/commits/{tag}").get("sha") != commit:
             raise ValueError("release tag does not resolve to the accepted requested commit")
     rules = reader(f"repos/{repository}/rules/branches/main")
     if not isinstance(rules, list):
