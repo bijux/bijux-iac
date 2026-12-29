@@ -132,7 +132,6 @@ class Controller:
         registry_reader = registry.open_reader(self.capability, subject, broker=self.broker,
             output=self.output, token=environment.get('GH_TOKEN', ''), actor='bijux')
         def publisher_admission(_subject):
-            prepared.fresh()
             require(source.workflow(target, self.capability.contracts.profile(subject['repository'])['workflow'])
                     == prepared.summary()['workflow_id'], 'Owning image publisher workflow changed')
             prefix = 'repos/' + subject['repository'] + '/actions/variables/'

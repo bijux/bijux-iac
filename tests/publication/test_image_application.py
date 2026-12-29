@@ -96,6 +96,7 @@ class ImageApplicationTests(unittest.TestCase):
         self.assertEqual(self.binary_reader.call_args.args[1], 'represented-owning-read-token')
         last_registry = len(self.events) - 1 - self.events[::-1].index('registry')
         self.assertEqual(self.events[last_registry + 1:], ['source', 'controller', 'candidate'])
+        self.assertEqual(self.events.count('candidate'), 1)
         states = [json.loads(path.read_bytes()) for path in (self.fixture.path.parent / 'receipt-history').glob('*.json')]
         self.assertIn('operation-not-completed', {state['status'] for state in states})
         self.assertIn('dispatching', {state['status'] for state in states})
