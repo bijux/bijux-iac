@@ -440,6 +440,11 @@ def execute(
         retain(receipt)
         return receipt
     except Exception as error:
+        if stage == 'publisher-admission':
+            from scripts.publication.diagnostics import publisher_guard
+            guard = publisher_guard(error)
+            if guard is not None:
+                receipt['failed_guard'] = guard
         acknowledged = attempted and isinstance(receipt.get("dispatch"), dict)
         if acknowledged:
             identifier = receipt["dispatch"].get("workflow_run_id")

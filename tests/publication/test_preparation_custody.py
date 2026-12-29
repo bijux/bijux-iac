@@ -153,3 +153,12 @@ class PreparationCustodyTests(unittest.TestCase):
             return (ROOT / path).read_bytes()
         self.assertTrue(trusted_preparation_source(source, 'a' * 40))
         self.assertFalse(trusted_preparation_source(lambda *args: b'changed', 'a' * 40))
+
+    def test_accepted_historical_preparation_source_remains_supported(self):
+        import subprocess
+        from functools import lru_cache
+        revision = '6be4553fff686630a7406560c22263e6875a454a'
+        @lru_cache(maxsize=None)
+        def source(repo, sha, path):
+            return subprocess.check_output(['git', 'show', sha + ':' + path], cwd=ROOT)
+        self.assertTrue(trusted_preparation_source(source, revision))
