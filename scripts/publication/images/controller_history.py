@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import io
+import json
 import re
 import zipfile
 
@@ -27,7 +28,7 @@ def image_root(body, parser):
     return True
 
 
-def receipt_archive(body, *, run, attempt, caller, artifacts, reserve):
+def receipt_archive(body, *, run, attempt, caller, artifacts, reserve, preparation_allowed=lambda: False):
     """Keep original intents while refusing a final state that erases uncertainty."""
     filename = 'github-' + str(run['id']) + '-' + str(attempt) + '.json'
     require(isinstance(body, bytes) and 0 < len(body) <= 32 * 1024 * 1024,
@@ -47,15 +48,54 @@ def receipt_archive(body, *, run, attempt, caller, artifacts, reserve):
         states.append(strict_json(raw))
     require(files[filename] in [files[name] for name in files if name != filename],
             'Current controller final receipt is absent from its durable original history')
-    require_identity(final.get('operation_identity'))
+    prepared = [state for state in states if 'preparation' in state]
+    if prepared:
+        require(preparation_allowed(), 'Preparation source contract is unavailable')
+        original_preparation = prepared[0].get('preparation')
+        for state in prepared:
+            prep = state.get('preparation')
+            require(isinstance(prep, dict) and set(prep) == {'version', 'invocation', 'sha256'}
+                    and prep == original_preparation and prep.get('version') == 1
+                    and isinstance(prep.get('invocation'), dict)
+                    and set(prep['invocation']) == {'PUBLICATION_OPERATION', 'PUBLICATION_TARGET_REPOSITORY',
+                        'PUBLICATION_TARGET_WORKFLOW', 'PUBLICATION_TARGET_COMMIT', 'PUBLICATION_TARGET_TAG',
+                        'PUBLICATION_TARGET_CANDIDATE_RUN', 'PUBLICATION_TARGET_PIPELINE_ID',
+                        'PUBLICATION_TARGET_RUN_ID', 'PUBLICATION_TARGET_RUN_ATTEMPT'}
+                    and all(isinstance(value, str) and len(value) <= 256
+                            for value in prep['invocation'].values())
+                    and prep.get('sha256') == hashlib.sha256(json.dumps(prep['invocation'], sort_keys=True,
+                        separators=(',', ':')).encode()).hexdigest()
+                    and state.get('remote_writes') is False and state.get('remote_write_attempted') is False
+                    and state.get('failed_stage') == 'request-preparation'
+                    and state.get('status') in {'operation-not-completed', 'blocked'},
+                    'Preparation custody is malformed or suggests a write')
+    identity = final.get('operation_identity')
+    preparation_refusal = (identity is None and bool(prepared) and final.get('status') == 'blocked'
+                           and final.get('failed_stage') == 'request-preparation')
+    if not preparation_refusal:
+        require_identity(identity)
+        if prepared:
+            invocation = prepared[0]['preparation']['invocation']; intent = identity['intent']
+            require((invocation['PUBLICATION_OPERATION'] or 'preflight') == intent['operation']
+                    and invocation['PUBLICATION_TARGET_REPOSITORY'] == intent['source_repository']
+                    and invocation['PUBLICATION_TARGET_WORKFLOW'] == intent['workflow']
+                    and invocation['PUBLICATION_TARGET_COMMIT'] == intent['source_commit']
+                    and invocation['PUBLICATION_TARGET_TAG'] == intent['release_tag']
+                    and invocation['PUBLICATION_TARGET_CANDIDATE_RUN'] == intent['candidate_run'],
+                    'Preparation invocation differs from its completed operation identity')
     for state in states:
         owner = state.get('controller', {})
-        require(state.get('operation_identity') == final['operation_identity']
+        require((state.get('operation_identity') == identity or state in prepared
+                 and state.get('operation_identity') is None)
                 and state.get('foundation_image_request') == final.get('foundation_image_request')
                 and owner.get('provider') == 'github' and owner.get('commit_sha') == run['head_sha']
                 and owner.get('run_id') == run['id'] and owner.get('attempt') == attempt
                 and owner.get('job_id') == caller['id'],
                 'Original controller state borrows another request or native execution')
+    if preparation_refusal:
+        require(all(state in prepared and state.get('operation_identity') is None for state in states),
+                'Preparation refusal cannot erase a retained operation')
+        return {'preparation_refusal': True}
     uncertain = any(state.get('remote_write_attempted') is True or state.get('remote_writes') is None for state in states)
     require(not uncertain or final.get('remote_write_attempted') is True
             and (final.get('remote_writes') is None or final.get('remote_writes') is True),
@@ -168,6 +208,26 @@ def recorded_preflight(frame, caller, meta, body, *, artifacts, reserve):
                                      'status': 'blocked', 'error_type': 'ValueError'})
 
 
+PREPARATION_SOURCE_HASHES = {'.github/workflows/publication-control.yml': '5a4a5086d24f95eabd0696d444fff6f763b56d349e72f03135bb8268e197640c',
+ 'scripts/execution/receipts.py': 'c82f7a32af81b6f53a3a3ce16818f8b6eedec7878d76ee5c40f713f4a5097be0',
+ 'scripts/publication/__main__.py': 'daf67dc92b7a0f58ce6f9c7816604a61f74a5e7bf118a748aa61853f6b4afe0c',
+ 'scripts/publication/authority.py': '31457b62f719b5015c5689757944ad90d39f9db5c02078fc294fedf6bfae68da',
+ 'scripts/publication/controller.py': 'b5caaa24073d6aa08819e925cbf64cf73878697e86ac09df8304684b171047a8',
+ 'scripts/publication/credentials.py': 'ed2d444a46aebf2274d55aa10bdd58977c64d546a3ac0e56b0b8f8d12dd43c44',
+ 'scripts/publication/github/claim_reads.py': '7ab8c424f44fff8eafa49d3c90747580a26a3927e44b4828ee2e25073bce46ed',
+ 'scripts/publication/github/credentials.py': '530e3eca93485729400f07b68af6ad54465e20034f92188c0aa5244af829b2f3',
+ 'scripts/publication/github/general.py': '2c39a9cbf883e54322972811498655b53c468b805da42d1c1373d0efcc1958a3',
+ 'scripts/publication/images/application.py': '8933b5586aa2f7e4e53a99cfb66c05b4f9c983e2c17dc2741e20b2f628b0d815',
+ 'scripts/publication/images/controller.py': '17c814c3ac992f96d8cc054c66aa4d242a28b41901e73910ee574a637a03d1fc',
+ 'scripts/publication/images/lifecycle.py': 'e7f8d9a4a169aa8cd9b2d0e15f86c61c6f1c9567e5a77001f72dffd25cf62554'}
+
+
+def trusted_preparation_source(source_bytes, sha):
+    return bool(PREPARATION_SOURCE_HASHES) and all(
+        hashlib.sha256(source_bytes(CONTROLLER['repository'], sha, path)).hexdigest() == digest
+        for path, digest in PREPARATION_SOURCE_HASHES.items())
+
+
 class History:
     """Cache immutable artifact bytes; recapture the complete run census each call."""
     def __init__(self, *, api, controller, source_bytes, parser, artifacts, source_filter=None):
@@ -235,9 +295,14 @@ class History:
                         self.cache[key] = (copy.deepcopy(meta), None)
                     else:
                         receipt = receipt_archive(body, run=run, attempt=attempt, caller=caller,
-                            artifacts=self.artifacts, reserve=api.reserve_expansion)
+                            artifacts=self.artifacts, reserve=api.reserve_expansion,
+                            preparation_allowed=lambda: trusted_preparation_source(self.source_bytes, sha))
                         self.cache[key] = (copy.deepcopy(meta), receipt)
                 require(meta == self.cache[key][0], 'Retained current controller artifact changed')
+                if self.cache[key][1] == {'preparation_refusal': True}:
+                    legacy.append({'run_id': run['id'], 'source_revision': sha,
+                                   'receipt_observation': 'source-bound preparation refused before writer'})
+                    continue
                 if self.cache[key][1] is None:
                     legacy.append({'run_id': run['id'], 'source_revision': sha,
                                    'receipt_observation': 'recorded preflight; admission not established'})

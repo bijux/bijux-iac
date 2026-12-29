@@ -10,6 +10,8 @@ from scripts.inventory.publication import documentation_destination
 from scripts.inventory.repositories import validated_inventory
 from scripts.standards.source import git
 import re
+import hashlib
+import json
 
 CONTROLLER_EPOCH_BASE = 'e58b34b1b9ee9f1bf55cb9da01892146b6ab4e7d'
 
@@ -31,6 +33,34 @@ class Controller(application.Controller):
         super().__init__(root, environment, general=True)
         self.proofs = {}
         self.history = None
+        self.preparation = None
+        self.entered_execution = False
+        self.prepared_identity = None
+
+    def prepare(self, environment):
+        """Retain the bounded invocation before request parsing or source reads."""
+        fields = ('PUBLICATION_OPERATION', 'PUBLICATION_TARGET_REPOSITORY', 'PUBLICATION_TARGET_WORKFLOW',
+                  'PUBLICATION_TARGET_COMMIT', 'PUBLICATION_TARGET_TAG', 'PUBLICATION_TARGET_CANDIDATE_RUN',
+                  'PUBLICATION_TARGET_PIPELINE_ID', 'PUBLICATION_TARGET_RUN_ID', 'PUBLICATION_TARGET_RUN_ATTEMPT')
+        invocation = {field: environment.get(field, '') for field in fields}
+        require(all(isinstance(value, str) and len(value) <= 256 for value in invocation.values()),
+                'Publication invocation exceeds its bounded custody')
+        digest = hashlib.sha256(json.dumps(invocation, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        self.preparation = {'version': 1, 'authority': 'manual-publication-request',
+            'status': 'operation-not-completed', 'failed_stage': 'request-preparation',
+            'controller': self.initial, 'preparation': {'version': 1, 'invocation': invocation, 'sha256': digest},
+            'remote_writes': False, 'remote_write_attempted': False}
+        self.journal(self.preparation)
+
+    def refuse_preparation(self, error):
+        """Retain a failure only while the writer-capable controller is unentered."""
+        if self.preparation is None or self.entered_execution:
+            return None
+        receipt = {**self.preparation, 'status': 'blocked', 'error_type': type(error).__name__}
+        if self.prepared_identity is not None:
+            receipt['operation_identity'] = self.prepared_identity
+        self.journal(receipt)
+        return publication.PublicationFailure(receipt)
 
     def admit_source(self, root, name, commit, pipeline_id, *, run_id=None, attempt=None):
         require(pipeline_id is None and name in {'bijux-std', 'bijux-iac'}
@@ -77,6 +107,7 @@ class Controller(application.Controller):
         require(isinstance(commit, str) and re.fullmatch('[a-f0-9]{40}', commit),
                 'Publication destination requires its exact current commit')
         identity = requests.operation_identity(request, {'repository': target, 'commit': commit, 'path': route['path']})
+        self.prepared_identity = identity
         initial = {'version': 1, 'authority': 'manual-publication-request', 'status': 'operation-not-completed',
                    'operation': request.operation, 'controller': self.initial, 'operation_identity': identity,
                    'remote_writes': False, 'remote_write_attempted': False}
@@ -90,6 +121,18 @@ class Controller(application.Controller):
             if scope is not None:
                 receipt['history_scope'] = scope
             return self.journal(receipt)
-        return publication.execute(request, root=self.root, environment=environment,
-            controller_admitter=lambda _root, _environment: self.read_controller(),
-            source_admitter=self.admit_source, history_reader=self.controller_history, retain=retain)
+        self.entered_execution = True
+        try:
+            return publication.execute(request, root=self.root, environment=environment,
+                controller_admitter=lambda _root, _environment: self.read_controller(),
+                source_admitter=self.admit_source, history_reader=self.controller_history, retain=retain)
+        except publication.PublicationFailure as error:
+            receipt = error.receipt
+            if (receipt.get('controller') is None and receipt.get('remote_writes') is False
+                    and receipt.get('failed_stage') == 'controller-admission'
+                    and not receipt.get('receipt_retention_failed')):
+                receipt = {**receipt, 'controller': self.initial, 'operation_identity': identity,
+                           'remote_write_attempted': False}
+                retain(receipt)
+                raise publication.PublicationFailure(receipt) from None
+            raise

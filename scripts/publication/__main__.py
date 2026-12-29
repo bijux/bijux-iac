@@ -51,10 +51,17 @@ def main(context=None):
         from scripts.publication.images.application import main as image_control
         return image_control(root=ROOT, environment=environment)
     try:
+        if context is not None and hasattr(context, "prepare"):
+            context.prepare(environment)
         request = Request.from_environment(environment)
         receipt = (context.execute(request, environment) if context is not None else
                    execute(request, root=ROOT, environment=environment))
     except Exception as error:
+        if context is not None and hasattr(context, "refuse_preparation") and not isinstance(error, PublicationFailure):
+            try:
+                error = context.refuse_preparation(error) or error
+            except Exception:
+                pass
         receipt = (
             {
                 key: error.receipt[key]
