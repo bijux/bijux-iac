@@ -77,7 +77,7 @@ def create(image, *, contract, controller_identity, publisher_identity, issued_a
 
 
 def validate(value, *, image, contract, expected_controller, expected_publisher, now,
-             purpose='copy', verify_promotion=None):
+             purpose='copy', verify_promotion=None, verify_pre_copy=None):
     """Interpret authenticated claim bytes; this alone verifies no signature.
 
     Expiry ends copy admission. It never releases the package's durable exclusion
@@ -90,12 +90,12 @@ def validate(value, *, image, contract, expected_controller, expected_publisher,
         publisher_identity=expected_publisher, issued_at=value['issued_at'], expires_at=value['expires_at'])
     require(canonical(value) == canonical(expected),
             'Claim request, source, target, native invocation or intent differs from independent observations')
-    require(purpose in {'copy', 'release-receipt'} and positive(now) and value['issued_at'] <= now,
+    require(purpose in {'copy', 'release-receipt', 'pre-copy-refusal'} and positive(now) and value['issued_at'] <= now,
             'Image publication claim purpose or time is invalid; exclusion remains unresolved')
     if purpose == 'copy':
         require(now < value['expires_at'],
                 'Image publication claim is expired; exclusion remains unresolved')
-    else:
+    elif purpose == 'release-receipt':
         # This capability belongs to the live provider adapter. A retained JSON
         # verdict cannot establish the current promotion effect or registry slot.
         require(callable(verify_promotion), 'Release receipt requires live verified promotion readback')
@@ -113,6 +113,19 @@ def validate(value, *, image, contract, expected_controller, expected_publisher,
             and len(observed['promotion_receipt_sha256']) == 64
             and all(char in '0123456789abcdef' for char in observed['promotion_receipt_sha256']),
             'Live promotion readback differs from the exact claim, native publisher or registry digest')
+    else:
+        # Historical origin verification does not renew the expired copy window.
+        # Only the owning live recovery adapter can supply this narrow proof.
+        require(callable(verify_pre_copy), 'Historical settlement requires live pre-copy refusal proof')
+        observed = verify_pre_copy(copy.deepcopy(expected))
+        require(isinstance(observed, dict) and observed.get('status') == 'pre-copy-refusal'
+                and observed.get('request_sha256') == expected['request_sha256']
+                and observed.get('claim_sha256') == digest(expected)
+                and observed.get('publisher') == expected['publisher']
+                and observed.get('protected_copy_reachable') is False
+                and observed.get('provider_authenticated') is False
+                and observed.get('lease_release_authorized') is False,
+                'Historical technical proof differs from the original claim or asserts writer authority')
     return copy.deepcopy(expected)
 
 

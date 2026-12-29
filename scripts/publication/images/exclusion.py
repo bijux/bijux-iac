@@ -8,7 +8,7 @@ from scripts.publication.credentials import require
 from scripts.publication.images import history
 
 
-def available(image, census, *, contract, verify_completed=None):
+def available(image, census, *, contract, verify_completed=None, verify_pre_copy=None):
     """Require complete provider history and live settlement of earlier publishers.
 
     verify_completed is an owning provider capability, not a saved verdict. It
@@ -16,7 +16,7 @@ def available(image, census, *, contract, verify_completed=None):
     reducer cannot settle an unknown dispatch, replace missing artifacts or use
     a claim deadline to release another invocation's package custody.
     """
-    decision = history.reconcile(image, census, contract=contract)
+    decision = history.reconcile(image, census, contract=contract, verify_pre_copy=verify_pre_copy)
     subject = image.subject(contract=contract)
     settled = []; seen = set()
     for row in census['executions']:
@@ -39,6 +39,11 @@ def available(image, census, *, contract, verify_completed=None):
         if key in seen:
             continue
         seen.add(key)
+        no_copy = [value for value in decision.get('pre_copy_settlements', [])
+                   if (value['operation_sha256'], value['workflow_run_id']) == key]
+        if no_copy:
+            settled.append(copy.deepcopy(no_copy[0]))
+            continue
         # The same acknowledged request deduplicates, retaining its exclusion;
         # it cannot authorize a second dispatch or another claim publication.
         if intent['workflow'] == contract.WORKFLOW and intent['release_tag'] == subject['release_tag']:

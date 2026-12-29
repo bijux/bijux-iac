@@ -89,8 +89,10 @@ def await_claim(api, name, revision, budget, *, pause=time.sleep):
     raise ValueError('Exact successful controller claim did not become available within its bounded wait')
 
 
-def inline_policy(root, revision, frame, graph, trusted_root_sha256):
-    path = contract_claims.CONTROLLER['workflow']; body = source_bytes(Path(root) / path)
+def inline_policy(root, revision, frame, graph, trusted_root_sha256, *, root_body=None):
+    path = contract_claims.CONTROLLER['workflow']
+    body = source_bytes(Path(root) / path) if root_body is None else root_body
+    require(isinstance(body, bytes) and body, 'Independently captured controller root bytes required')
     digest = hashlib.sha256(body).hexdigest()
     roots = [row for row in graph['nodes'] if row.get('kind') == 'root']
     require(len(roots) == 1 and roots[0] == {'kind': 'root', **{

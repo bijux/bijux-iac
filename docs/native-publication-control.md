@@ -185,15 +185,40 @@ reported as successful, empty, or part of the complete current image history.
 Current GitHub source/claim exclusion and authenticated registry observations
 govern that legacy limitation. An uncertain current image operation is never waived by it.
 
+A failed acknowledged image publisher can be settled only by the owning live
+pre-copy verifier. The supported case is the exact immutable OCI resolver
+contract whose parent index was not addressable as a local blob. Its maintained
+historical controller signature authenticates the original request and image
+digest; all original successful controller owners and all seven failed-publisher
+jobs/checks must still match their numeric source, App, suite, run and attempt.
+The complete original OCI layout and fixed source/tool bytes must prove that
+the first protected copy was unreachable. Current authenticated registry reads
+must show no present version. A registry 404 remains unavailable, never an
+empty tag catalogue or an independent no-write proof.
+
+Settlement retains the original acknowledged POST, signed claim and receipt
+history. It records `pre-copy-refusal` separately from successful publication;
+the technical fact explicitly grants no provider authority or lease release.
+The same acknowledged request still deduplicates. A different request requires
+fresh current source/candidate admission and a new actual owner invocation.
+Expired claims may be read for this historical proof but cannot renew copy
+authority. Unknown dispatches, other failures, missing signatures, conflicting
+tags and changed original native custody remain blocked. Saved settlement JSON
+is evidence only: the live verifier is rerun at both history boundaries.
+
 Candidate payload ZIPs use a separate read-only binary evidence transport capped
 at 20 HTTP requests and 512 MiB of compressed plus expanded bytes. This allows
 the actual two-platform context payload without increasing the maintained
 source-proof reader's 32 MiB ZIP or 64 MiB family limits. The binary reader uses
 the maintained fixed GitHub/artifact-storage origins, exact owning repository,
 provider artifact digest and closed member population. It shares the controller's
-remaining 300-second deadline and aggregate 512-request ceiling. It neither
-downloads an executable OCI layout nor executes candidate content; the publisher
-must independently verify that layout before its exact-digest copy.
+remaining 300-second deadline and aggregate 512-request ceiling. It never
+executes candidate content. Historical pre-copy settlement may download the
+original pure OCI layout within the same binary bound and verify its complete
+graph against the maintained signed claim. It reuses immutable signature work
+but refreshes original native frames, artifact metadata, local layout bytes and
+registry observations. The publisher independently verifies the new layout
+before its exact-digest copy.
 
 Before dispatch, the controller consumes the candidate through the accepted
 shared image verification API. Its policy comes from the current protected

@@ -1,7 +1,10 @@
 """Keep package/version claims independent of retry and candidate identities."""
+import copy
+import hashlib
+
 from scripts.publication import requests
 from scripts.publication.credentials import require
-from scripts.publication.images.request import ImageRequest
+from scripts.publication.images.request import ImageRequest, canonical
 
 
 def _outcome(row, operation):
@@ -13,7 +16,7 @@ def _outcome(row, operation):
     return result
 
 
-def reconcile(image_request, history, *, contract):
+def reconcile(image_request, history, *, contract, verify_pre_copy=None):
     """Reduce provider-authenticated receipts; this is not publication authority.
 
     The provider reader owns completeness and physical artifact provenance.
@@ -26,7 +29,7 @@ def reconcile(image_request, history, *, contract):
     identity = image_request.identity(contract=contract)
     key = image_request.release_key(contract=contract)
     members = requests.refusal_members(history)
-    acknowledgements = set()
+    acknowledgements = set(); settled = []
     for row in history['executions']:
         require(isinstance(row, dict) and set(row) == {'execution', 'receipt'}
                 and isinstance(row['execution'], str) and row['execution']
@@ -66,12 +69,43 @@ def reconcile(image_request, history, *, contract):
                 'Uncertain image publisher outcome requires independent readback before another promotion')
         if not acknowledged or subject['operation'] != 'promote':
             continue
+        # A different accepted source may replace a publisher only after a
+        # live owning verifier proves that its protected copy was unreachable.
+        # The original dispatch ACK remains in the complete provider history.
+        if previous.identity(contract=contract) != identity and callable(verify_pre_copy):
+            observed = verify_pre_copy(copy.deepcopy(row))
+            require(isinstance(observed, dict) and set(observed) == {
+                'status', 'completion', 'operation_sha256', 'workflow_run_id', 'request_sha256',
+                'claim_sha256', 'publisher', 'origin_subject_sha256', 'technical_fact_sha256', 'technical_fact'}
+                and observed['status'] == 'verified'
+                and observed['completion'] == 'pre-copy-refusal'
+                and observed['operation_sha256'] == operation['sha256']
+                and type(observed['workflow_run_id']) is int
+                and observed['workflow_run_id'] == result['workflow_run_id']
+                and observed['request_sha256'] == previous.identity(contract=contract)['sha256']
+                and isinstance(observed['technical_fact'], dict)
+                and hashlib.sha256(canonical(observed['technical_fact'])).hexdigest()
+                    == observed['technical_fact_sha256']
+                and observed['publisher'] == {
+                    **{name: subject[name] for name in
+                       ('repository', 'repository_id', 'owner_id', 'source_revision')},
+                    'workflow': '.github/workflows/' + contract.WORKFLOW + '.yml',
+                    'run_id': result['workflow_run_id'], 'attempt': 1}
+                and all(isinstance(observed[name], str) and len(observed[name]) == 64
+                    and all(char in '0123456789abcdef' for char in observed[name])
+                    for name in ('claim_sha256', 'origin_subject_sha256', 'technical_fact_sha256')),
+                'Live pre-copy settlement differs from its original acknowledged publisher')
+            settled.append(observed)
+            continue
         if previous.release_key(contract=contract) == key:
             require(previous.identity(contract=contract) == identity,
                     'A different candidate, digest or evidence already claims this image version')
             acknowledgements.add(result['workflow_run_id'])
     require(len(acknowledgements) <= 1, 'Multiple downstream runs contradict image release deduplication')
-    return {'status': 'already-dispatched' if acknowledgements else 'unclaimed',
+    value = {'status': 'already-dispatched' if acknowledgements else 'unclaimed',
             'dispatch_allowed': not acknowledgements, 'release_key': key,
             'image_request_sha256': identity['sha256'],
             'acknowledged_run_ids': sorted(acknowledgements)}
+    if settled:
+        value['pre_copy_settlements'] = settled
+    return value
