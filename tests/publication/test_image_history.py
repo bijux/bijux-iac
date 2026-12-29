@@ -23,7 +23,7 @@ def represented_contract():
                    'repository_id': GITHUB_IDENTITIES[repository.split('/')[1]], 'owner_id': 222414480,
                    'operation': value['operation'], 'source_revision': value['accepted_commit'],
                    'release_tag': value['release_tag'], 'version': value['release_tag'][1:]}
-        if value['operation'] == 'promote':
+        if value['operation'] in {'bootstrap', 'promote'}:
             subject.update(candidate_run=int(value['candidate_run']), candidate_attempt=int(value['candidate_attempt']),
                 image_digest=value['image_digest'], platform_manifests=json.loads(value['platform_manifests_json']),
                 candidate_evidence_sha256=value['candidate_evidence_sha256'])

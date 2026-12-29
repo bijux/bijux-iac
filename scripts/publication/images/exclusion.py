@@ -28,7 +28,7 @@ def available(image, census, *, contract, verify_completed=None, verify_pre_copy
         if intent['workflow'] == contract.WORKFLOW:
             from scripts.publication.images.request import ImageRequest
             previous = ImageRequest.from_identity(receipt['foundation_image_request'], contract=contract)
-            if previous.subject(contract=contract)['operation'] != 'promote':
+            if previous.subject(contract=contract)['operation'] not in {'bootstrap', 'promote'}:
                 continue
         result = requests.reconcile(identity, {'complete': True, 'executions': [row]})
         require(result['status'] != 'readback-required',

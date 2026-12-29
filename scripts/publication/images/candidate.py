@@ -28,7 +28,7 @@ def prepare(image, *, capability, api, binary, source_root, sources, parser, mod
             processes, trusted_root, output):
     """The accepted API owns evidence interpretation and maintained origin checks."""
     subject = image.subject(contract=capability.contracts)
-    require(subject['operation'] == 'promote', 'A signed candidate is required for explicit promotion')
+    require(subject['operation'] in {'bootstrap', 'promote'}, 'A signed candidate is required for digest bootstrap or promotion')
     source.current(api, subject['repository'], subject['source_revision'])
     require(git(source_root, 'remote', 'get-url', 'origin') in {
         'https://github.com/' + subject['repository'], 'https://github.com/' + subject['repository'] + '.git'},

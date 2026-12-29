@@ -50,7 +50,7 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
     require(isinstance(image, ImageRequest) and operation in {'preflight', 'dispatch'},
             'Bound image and explicit controller operation required')
     subject = image.subject(contract=contract)
-    require(subject['operation'] == 'promote', 'Publication claims require the explicit promotion route')
+    require(subject['operation'] in {'bootstrap', 'promote'}, 'Publication claims require explicit digest bootstrap or promotion')
     require(all(callable(callback) for callback in (read_controller, admit_source, admit_publisher,
         read_history, dispatch, observe_publisher, retain, publish_claim, clock)),
         'Source-owned image lifecycle capabilities are unavailable')

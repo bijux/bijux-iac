@@ -59,7 +59,7 @@ class Client(ProductClient):
                 and contract.WORKFLOW == WORKFLOW, 'Exact bound owning image destination required')
         image.identity(contract=contract)
         subject = image.subject(contract=contract)
-        require(subject['operation'] == 'promote', 'Protected image App cannot substitute a read-only candidate request')
+        require(subject['operation'] in {'bootstrap', 'promote'}, 'Protected image App cannot substitute a read-only candidate request')
         body = {'ref': 'main', 'inputs': image.inputs()}
         arguments = {'expected': 200}
         if deadline is not None: arguments['deadline'] = deadline

@@ -65,7 +65,7 @@ def create(image, *, contract, controller_identity, publisher_identity, issued_a
     """
     require(isinstance(image, ImageRequest), 'Bound image request required for claim creation')
     subject = image.subject(contract=contract)
-    require(subject['operation'] == 'promote', 'Read-only candidates do not acquire publication claims')
+    require(subject['operation'] in {'bootstrap', 'promote'}, 'Read-only candidates do not acquire publication claims')
     require(positive(issued_at) and positive(expires_at) and 0 < expires_at - issued_at <= MAX_LIFETIME,
             'Claim admission lifetime must be positive and at most 300 seconds')
     identity = image.identity(contract=contract)

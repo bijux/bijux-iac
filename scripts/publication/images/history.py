@@ -25,7 +25,7 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
     """
     require(isinstance(image_request, ImageRequest), 'Bound executable image request required')
     current = image_request.subject(contract=contract)
-    require(current['operation'] == 'promote', 'Only promotion can claim a stable image release')
+    require(current['operation'] in {'bootstrap', 'promote'}, 'Only promotion or digest bootstrap can claim an image package')
     identity = image_request.identity(contract=contract)
     key = image_request.release_key(contract=contract)
     members = requests.refusal_members(history)
@@ -67,7 +67,7 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
             continue
         require(result['status'] != 'readback-required',
                 'Uncertain image publisher outcome requires independent readback before another promotion')
-        if not acknowledged or subject['operation'] != 'promote':
+        if not acknowledged or subject['operation'] not in {'bootstrap', 'promote'}:
             continue
         original = operation['sha256']; target_run = result['workflow_run_id']
         require(original not in acknowledged_runs or acknowledged_runs[original] == target_run,
