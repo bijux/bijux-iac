@@ -193,7 +193,7 @@ class Verifier:
                 'Pre-copy recovery is limited to the exact currently requested package/version')
         require(hasattr(self.capability, 'recovery'),
                 'Accepted owning source has no pre-copy settlement capability')
-        key = hashlib.sha256(canonical(row)).hexdigest()
+        key = claims.digest(claim)
         if key not in self.cache:
             self.cache[key] = self.prepare(image, claim, row)
         proof, fresh = self.cache[key]
@@ -207,7 +207,7 @@ class Verifier:
         from scripts.publication.github.claims import inline_policy
         api = self.controller_api; target = self.target_api; capability = self.capability
         contract = capability.contracts; subject = image.subject(contract=contract)
-        directory = claim_reads.fresh_directory(self.output / image.identity(contract=contract)['sha256'])
+        directory = claim_reads.fresh_directory(self.output / claims.digest(claim))
         controller = claim['controller']; expected = claim['publisher']
         revision = controller['source_revision']; run_id = controller['run_id']
         controller_frame = stable_frame(api.snapshot(run_id))

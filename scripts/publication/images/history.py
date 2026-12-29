@@ -29,7 +29,7 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
     identity = image_request.identity(contract=contract)
     key = image_request.release_key(contract=contract)
     members = requests.refusal_members(history)
-    acknowledgements = set(); settled = []
+    acknowledgements = set(); settled = []; settled_publishers = {}
     for row in history['executions']:
         require(isinstance(row, dict) and set(row) == {'execution', 'receipt'}
                 and isinstance(row['execution'], str) and row['execution']
@@ -72,7 +72,16 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
         # A different accepted source may replace a publisher only after a
         # live owning verifier proves that its protected copy was unreachable.
         # The original dispatch ACK remains in the complete provider history.
-        if previous.identity(contract=contract) != identity and callable(verify_pre_copy):
+        if previous.release_key(contract=contract) == key \
+                and previous.identity(contract=contract) != identity and callable(verify_pre_copy):
+            publisher_key = (operation['sha256'], result['workflow_run_id'])
+            custody = (previous.identity(contract=contract), {name: copy.deepcopy(receipt.get(name)) for name in
+                ('publication_claim', 'publication_claim_sha256', 'remote_write_attempted',
+                 'remote_writes', 'package_exclusion', 'dispatch')})
+            if publisher_key in settled_publishers:
+                require(settled_publishers[publisher_key] == custody,
+                        'Duplicate acknowledged publisher has conflicting original claim custody')
+                continue
             observed = verify_pre_copy(copy.deepcopy(row))
             require(isinstance(observed, dict) and set(observed) == {
                 'status', 'completion', 'operation_sha256', 'workflow_run_id', 'request_sha256',
@@ -96,6 +105,7 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
                     for name in ('claim_sha256', 'origin_subject_sha256', 'technical_fact_sha256')),
                 'Live pre-copy settlement differs from its original acknowledged publisher')
             settled.append(observed)
+            settled_publishers[publisher_key] = custody
             continue
         if previous.release_key(contract=contract) == key:
             require(previous.identity(contract=contract) == identity,

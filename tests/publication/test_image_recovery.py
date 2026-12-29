@@ -80,6 +80,39 @@ class ImageRecoveryTests(unittest.TestCase):
             with self.subTest(purpose=purpose), self.assertRaises(ValueError):
                 claims.validate(self.claim, **kwargs, purpose=purpose)
 
+    def test_other_version_keeps_successful_publication_callback_and_cannot_borrow_pre_copy(self):
+        history = history_fixtures.ImageHistoryTests(); history.setUp()
+        earlier = history.bind(release_tag='v0.0.1'); row = history.row(earlier)
+        observed = []
+        def published(value):
+            observed.append(value)
+            identity = value['receipt']['operation_identity']
+            return {'status': 'verified', 'operation_sha256': identity['sha256'], 'workflow_run_id': 41,
+                'repository': 'bijux/bijux-std', 'workflow': self.contract.WORKFLOW,
+                'source_revision': 'a' * 40, 'completion': 'published', 'origin_subject_sha256': 'e' * 64}
+        result = exclusion.available(self.image, {'complete': True, 'executions': [row]},
+            contract=self.contract, verify_completed=published,
+            verify_pre_copy=lambda _: self.fail('Another version must retain completed-publication verification'))
+        self.assertTrue(result['decision']['dispatch_allowed'])
+        self.assertEqual(result['settled_publishers'][0]['completion'], 'published')
+        self.assertEqual(len(observed), 1)
+
+    def test_duplicate_ack_settles_once_and_conflicting_original_claim_custody_refuses(self):
+        duplicate = copy.deepcopy(self.row); duplicate['execution'] = 'github:2:1'
+        observed = []
+        def settle(row):
+            observed.append(row)
+            return self.settle(row)
+        result = exclusion.available(self.next_image, {'complete': True, 'executions': [self.row, duplicate]},
+            contract=self.contract, verify_pre_copy=settle)
+        self.assertTrue(result['decision']['dispatch_allowed'])
+        self.assertEqual(len(observed), 1)
+        self.assertEqual(len(result['settled_publishers']), 1)
+        duplicate['receipt']['publication_claim']['issued_at'] += 1
+        with self.assertRaisesRegex(ValueError, 'conflicting original claim'):
+            exclusion.available(self.next_image, {'complete': True, 'executions': [self.row, duplicate]},
+                                contract=self.contract, verify_pre_copy=settle)
+
 
 class FailedPublisherTests(unittest.TestCase):
     def setUp(self):
@@ -204,6 +237,8 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
         self.assertEqual(self.events.count('classify'), 3)
         self.assertEqual(len(self.fixture.origins), 1)
         self.assertEqual(self.verifier(self.row), first)
+        duplicate = copy.deepcopy(self.row); duplicate['execution'] = 'github:2:1'
+        self.assertEqual(self.verifier(duplicate), first)
         self.assertEqual(len(self.fixture.origins), 1)
         self.assertEqual(self.events.count('binary'), 1)
         self.target_frame['run']['run_attempt'] = 2
