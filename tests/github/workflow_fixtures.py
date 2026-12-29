@@ -1,5 +1,6 @@
 """Complete source declarations for producer-selection contracts."""
 import base64
+import hashlib
 import json
 
 BLOB = 'e' * 40
@@ -25,12 +26,18 @@ def producer_source(context, commit, *, main, number=1, base='d' * 40):
             'repository_id': 1200062971}
 
 
-def manifest_response(policy):
+def manifest_response(policy, *, repository='bijux-canon', commit='a' * 40):
     manifest = {'repositories': [{'name': 'bijux-canon', 'workflow_execution_policy': policy,
         'workflow_allowlist': ['github-policy', 'pr-approval-policy'],
         'workflow_wrappers': {'verify': {'name': 'repo / verify'}},
         'additional_required_status_checks': [{'context': 'verification-ready', 'workflow': 'repo / verify'}]}]}
-    return {'encoding': 'base64', 'content': base64.b64encode(json.dumps(manifest).encode()).decode()}
+    raw = json.dumps(manifest).encode()
+    sha = hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
+    path = '.github/standards/repo-config.manifest.json'
+    prefix = f'https://api.github.com/repos/bijux/{repository}'
+    return {'encoding': 'base64', 'content': base64.b64encode(raw).decode(), 'type': 'file',
+            'name': 'repo-config.manifest.json', 'path': path, 'sha': sha, 'size': len(raw),
+            'url': f'{prefix}/contents/{path}?ref={commit}', 'git_url': f'{prefix}/git/blobs/{sha}'}
 
 
 def workflow_directory():

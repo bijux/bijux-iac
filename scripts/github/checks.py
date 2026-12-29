@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import base64
+import binascii
+import hashlib
 import copy
 import json
 import re
@@ -184,10 +186,27 @@ def accepted_merge(repository: str, main: dict, prs: list[dict]) -> dict:
 
 
 def verify_remote_execution(repository: str, commit: str, expected: dict) -> dict:
-    response = gh_api_json(f"repos/bijux/{repository}/contents/.github/standards/repo-config.manifest.json?ref={commit}")
-    if not isinstance(response, dict) or response.get("encoding") != "base64":
+    path = '.github/standards/repo-config.manifest.json'
+    if not re.fullmatch(r'[a-f0-9]{40}', commit):
+        raise ValueError('accepted consumer revision is not immutable')
+    response = gh_api_json(f"repos/bijux/{repository}/contents/{path}?ref={commit}")
+    prefix = f'https://api.github.com/repos/bijux/{repository}'
+    if (not isinstance(response, dict) or response.get('type') != 'file'
+            or response.get('path') != path or response.get('name') != 'repo-config.manifest.json'
+            or response.get('url') != f'{prefix}/contents/{path}?ref={commit}'
+            or not isinstance(response.get('sha'), str) or not re.fullmatch(r'[a-f0-9]{40}', response['sha'])
+            or response.get('git_url') != f'{prefix}/git/blobs/{response["sha"]}'
+            or type(response.get('size')) is not int or not 0 <= response['size'] <= 1024 * 1024
+            or response.get('encoding') != 'base64' or not isinstance(response.get('content'), str)
+            or not re.fullmatch(r'[A-Za-z0-9+/=\r\n]*', response['content'])):
         raise ValueError("accepted consumer workflow declaration is unavailable")
-    manifest = strict_json(base64.b64decode(response["content"]))
+    try:
+        raw = base64.b64decode(response['content'].replace('\n', '').replace('\r', ''), validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError('accepted consumer workflow declaration encoding differs') from None
+    if len(raw) != response['size'] or hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest() != response['sha']:
+        raise ValueError('accepted consumer workflow declaration content identity differs')
+    manifest = strict_json(raw)
     if (not isinstance(manifest, dict) or not isinstance(manifest.get("repositories"), list)
             or not all(isinstance(entry, dict) for entry in manifest["repositories"])):
         raise ValueError("accepted consumer workflow declaration is malformed")
