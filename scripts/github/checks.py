@@ -10,7 +10,7 @@ import re
 import subprocess
 import time
 
-from scripts.github.api import gh_api_json
+from scripts.github.api import GH_TIMEOUT_SECONDS, gh_api_json
 from scripts.github.audit import STATUS_APP_ID
 from scripts.inventory.repositories import ROOT, validated_inventory
 from scripts.inventory.roles import github_development_inventory
@@ -137,10 +137,11 @@ def latest_producers(commit: str, runs: list[dict]) -> dict[str, dict]:
 
 def associated_pulls(repository: str, commit: str) -> list[dict]:
     """Enumerate the full bounded association before choosing a unique merge."""
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 90
     rows, numbers = [], set()
     for page in range(1, MAX_CHECK_PAGES + 1):
-        if time.monotonic() >= deadline:
+        # A new read must have time for its own bounded transport to finish.
+        if deadline - time.monotonic() <= GH_TIMEOUT_SECONDS:
             raise ValueError('accepted PR association exceeded its time budget')
         response = gh_api_json(f'repos/bijux/{repository}/commits/{commit}/pulls?per_page=100&page={page}')
         if time.monotonic() >= deadline:

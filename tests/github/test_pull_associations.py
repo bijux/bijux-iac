@@ -23,7 +23,7 @@ class AssociatedPullTests(unittest.TestCase):
                     checks.associated_pulls('bijux-core', 'a' * 40)
 
     def test_time_budget_refuses_late_response(self):
-        with patch.object(checks.time, 'monotonic', side_effect=[0, 1, 61]), \
+        with patch.object(checks.time, 'monotonic', side_effect=[0, 1, 91]), \
                 patch.object(checks, 'gh_api_json', return_value=[]):
             with self.assertRaisesRegex(ValueError, 'time budget'):
                 checks.associated_pulls('bijux-core', 'a' * 40)
