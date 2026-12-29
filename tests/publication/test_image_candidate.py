@@ -146,3 +146,12 @@ class CandidateAdapterTests(unittest.TestCase):
                 self.api.rows[41] = [self.native['run'], row]
                 with self.assertRaisesRegex(ValueError, 'ambiguous'): self.invoke()
                 self.assertEqual(self.signature_calls, [])
+
+    def test_excluded_app_rows_still_require_complete_unique_native_run_identity(self):
+        for field in ('id', 'run_number', 'duplicate'):
+            with self.subTest(field=field):
+                row = self.publisher_row()
+                if field != 'duplicate': row[field] = None
+                self.api.rows[41] = [self.native['run'], row]
+                if field == 'duplicate': self.api.rows[41].append(copy.deepcopy(row))
+                with self.assertRaisesRegex(ValueError, 'Unique current'): self.invoke()

@@ -62,6 +62,9 @@ def latest(api, workflow_id, sha, events, *, image_candidate=False):
             'Complete source role population is unavailable')
     matching = [row for row in rows if row.get('head_sha') == sha
                 and row.get('head_branch') == 'main' and row.get('event') in events]
+    require(matching and all(positive(row.get('id')) and positive(row.get('run_number')) for row in matching)
+            and len({row['id'] for row in matching}) == len(matching),
+            'Unique current source role executions are unavailable')
     if image_candidate:
         from scripts.publication.credentials import ACTOR, ACTOR_ID
         candidates = []
@@ -77,9 +80,7 @@ def latest(api, workflow_id, sha, events, *, image_candidate=False):
                 continue
             candidates.append(row)
         matching = candidates
-    require(matching and all(positive(row.get('id')) and positive(row.get('run_number')) for row in matching)
-            and len({row['id'] for row in matching}) == len(matching),
-            'Unique current source role executions are unavailable')
+    require(matching, 'Unique current source role executions are unavailable')
     return max(matching, key=lambda row: (row['run_number'], row['id']))
 
 
