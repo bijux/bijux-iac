@@ -7,6 +7,7 @@ Live governance applications and publications have separate execution receipts.
 
 - Bind digest-only bootstrap requests to retained signed claims and the same package/version exclusion as promotion.
 - Require the exact successful native bootstrap, its provider-bound receipt, live public fullgraph readability and authenticated version-tag absence before matching promotion.
+- Consume accepted Std [#447](https://github.com/bijux/bijux-std/pull/447) at `18213ee31fded2d67b63036736b4fd30694bf708` through its owning updater; regenerate the three source-bound origin packets and caller pins.
 - Preserve original acknowledgments, unknown outcomes and expiry holds. This source capability does not claim a registry write or public release.
 
 ### [#113](https://github.com/bijux/bijux-iac/pull/113) — authenticated pre-copy image settlement
