@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#135](https://github.com/bijux/bijux-iac/pull/135) — Native publication refusal custody
+
+- Avoid a duplicate fallback when the exact native refusal and its content-addressed history are already verified.
+- Retain the conservative fallback if receipt custody is unavailable or changed.
+
 ### [#134](https://github.com/bijux/bijux-iac/pull/134) — GitHub consumer documentation admission
 
 - Admit Core and GNSS documentation requests against each repository's current main and own publisher.

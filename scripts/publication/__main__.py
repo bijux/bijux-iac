@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,29 @@ import uuid
 
 from scripts.inventory.repositories import ROOT
 from scripts.publication.controller import PublicationFailure, Request, execute
+
+
+def retained_failure(context, error):
+    """Recognize the exact durable native receipt before creating a fallback."""
+    if context is None or not isinstance(error, PublicationFailure) or error.receipt.get('receipt_retention_failed'):
+        return False
+    try:
+        from scripts.execution.receipts import complete_bytes, regular_file
+        from scripts.io.json import strict_json
+        owner = error.receipt['controller']
+        run, attempt = owner['run_id'], owner['attempt']
+        if owner.get('provider') != 'github' or type(run) is not int or run <= 0 or type(attempt) is not int or attempt <= 0:
+            return False
+        expected = ROOT / 'artifacts/publication/control' / f'github-{run}-{attempt}.json'
+        path = Path(context.journal.path)
+        if path != expected or not regular_file(path) or any(parent.is_symlink() for parent in (path, *path.parents)):
+            return False
+        body = complete_bytes(path)
+        history = path.parent / 'receipt-history' / (hashlib.sha256(body).hexdigest() + '.json')
+        return (strict_json(body) == error.receipt and regular_file(history)
+                and complete_bytes(history) == body)
+    except (AttributeError, KeyError, OSError, TypeError, ValueError):
+        return False
 
 
 def main(context=None):
@@ -55,21 +79,22 @@ def main(context=None):
                 "error_type": type(error).__name__,
             }
         )
-        folder = ROOT / "artifacts/publication/control"
-        try:
-            if any(
-                path.is_symlink()
-                for path in (folder, *folder.parents)
-                if path.is_relative_to(ROOT)
-            ):
-                raise OSError("Unsafe fallback receipt destination")
-            folder.mkdir(parents=True, exist_ok=True)
-            path = folder / ("blocked-" + uuid.uuid4().hex + ".json")
-            with path.open("x") as stream:
-                json.dump(receipt, stream, indent=2)
-                stream.write("\n")
-        except Exception:
-            receipt["receipt_retention_failed"] = True
+        if not retained_failure(context, error):
+            folder = ROOT / "artifacts/publication/control"
+            try:
+                if any(
+                    path.is_symlink()
+                    for path in (folder, *folder.parents)
+                    if path.is_relative_to(ROOT)
+                ):
+                    raise OSError("Unsafe fallback receipt destination")
+                folder.mkdir(parents=True, exist_ok=True)
+                path = folder / ("blocked-" + uuid.uuid4().hex + ".json")
+                with path.open("x") as stream:
+                    json.dump(receipt, stream, indent=2)
+                    stream.write("\n")
+            except Exception:
+                receipt["receipt_retention_failed"] = True
         print(json.dumps(receipt))
         return 1
     print(
