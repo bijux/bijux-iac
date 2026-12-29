@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#142](https://github.com/bijux/bijux-iac/pull/142) — infrastructure scope source contract
+
+- Bind the existing and standalone-product plan scopes to their exact independently observed inventory and Std source digests.
+- Retain no-write, original duty and attested origin checks; the new signer requires separate hosted validation.
+
 ### [#138](https://github.com/bijux/bijux-iac/pull/138) — Publisher admission diagnostics
 
 - Expose finite, reviewed publisher-refusal categories without printing raw provider errors.
