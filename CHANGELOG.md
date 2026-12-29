@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#111](https://github.com/bijux/bijux-iac/pull/111) — owned foundation trust output
+
+- Create a fresh physical controller directory before invoking the accepted trust materializer, preserving pinned bytes, exclusive read-only output and refusal of existing evidence.
+- Identify source-proof runtime setup separately from actor verification and qualify the actual committed Std materializer through the controller composition.
+
 ### [#109](https://github.com/bijux/bijux-iac/pull/109) — safe foundation controller failure diagnostics
 
 - Retain finite controller stages, allowlisted guard codes and sanitized App operation/status observations without credentials, provider bodies or arbitrary error text.
