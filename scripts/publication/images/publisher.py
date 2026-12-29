@@ -141,13 +141,16 @@ def observe(frame, subject, *, contract, run_id, attempt, purpose):
         'run_id': run_id, 'attempt': attempt}, subject, contract)
 
 
-def terminal(frame, subject, *, contract, expected, conclusion):
+def terminal(frame, subject, *, contract, expected, conclusion, mapping_failure=False):
     """Require all seven actual terminal owners and exact independent checks.
 
     Success here describes digest-only bootstrap: the release origin and every
     candidate owner are positively skipped. It does not describe a release.
     """
     require(conclusion in {'success', 'failure'}, 'Source-owned terminal publisher outcome required')
+    require(type(mapping_failure) is bool and (not mapping_failure or
+            conclusion == 'failure' and subject.get('operation') == 'promote'),
+            'Mapping failure evidence requires the original explicit promotion')
     claims.publisher(expected, subject, contract)
     require(isinstance(frame, dict) and all(isinstance(frame.get(key), dict)
             for key in ('repository', 'run', 'attempt', 'jobs', 'checks')),
@@ -188,9 +191,13 @@ def terminal(frame, subject, *, contract, expected, conclusion):
             and len({row['id'] for row in checks}) == len(checks),
             'Historical publisher requires all seven distinct physical jobs and checks')
     by_name = {row['name']: row for row in checks}
+    outcomes = {name: 'skipped' for name in JOBS}
+    outcomes.update({JOBS[0]: 'success', JOBS[5]: conclusion})
+    if mapping_failure:
+        outcomes.update({JOBS[5]: 'success', JOBS[6]: 'failure'})
     for job in jobs:
         name = job['name']; check = by_name[name]
-        outcome = 'success' if name == JOBS[0] else conclusion if name == JOBS[5] else 'skipped'
+        outcome = outcomes[name]
         url = 'https://api.github.com/repos/' + expected['repository'] + '/check-runs/' + str(check['id'])
         require(type(job.get('run_id')) is int and job['run_id'] == expected['run_id']
                 and type(job.get('run_attempt')) is int and job['run_attempt'] == expected['attempt']
