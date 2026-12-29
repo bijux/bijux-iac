@@ -122,6 +122,20 @@ class NativeRequestTests(unittest.TestCase):
             history_reader=deps.history,
         )
 
+    def test_selected_consumer_docs_preflight_admits_own_destination_without_dispatch(self):
+        module = self.module()
+        for name in ('bijux-core', 'bijux-gnss'):
+            with self.subTest(name=name):
+                deps = Dependencies()
+                request = module.Request('preflight', name, 'deploy-docs', SOURCE)
+                receipt = self.run_request(request, deps)
+                self.assertEqual(receipt['destination']['repository'], name)
+                self.assertEqual(receipt['destination']['commit'], SOURCE)
+                self.assertEqual(deps.legacy, [(name, 'deploy-docs', SOURCE, '', '340710222')])
+                self.assertEqual(deps.source_calls, [])
+                self.assertEqual(deps.clients[0].writes, [])
+                self.assertFalse(receipt['remote_writes'])
+
     def test_default_preflight_routes_native_source_to_hub_without_dispatch(self):
         module = self.module()
         deps = Dependencies()

@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#134](https://github.com/bijux/bijux-iac/pull/134) — GitHub consumer documentation admission
+
+- Admit Core and GNSS documentation requests against each repository's current main and own publisher.
+- Preserve exact merged-PR checks and post-retirement request identity; actual preflight and deployment remain unverified.
+
 ### [#133](https://github.com/bijux/bijux-iac/pull/133) — GitHub-native foundation publication control
 
 - Admit new foundation documentation requests through the source-owned GitHub controller and proof path without GitLab runtime credentials.

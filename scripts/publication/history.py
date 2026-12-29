@@ -223,10 +223,14 @@ def gitlab_history(root, controller, *, provider=None, reader=None, drain=False)
     return {'complete': True, 'executions': executions, **({'refusals': refusals} if refusals else {})}
 
 
+# These accepted GitHub heads were observed after the old controller stopped.
 GITHUB_AUTHORITY_HEADS = {
     'bijux-std': 'bb622ca2e14fa4cb1270496187b5b933f4c90fec',
     'bijux-iac': 'b0078b3cfdd534e17cf8d29e4d73997aed2d3811',
+    'bijux-core': '7654eb3fe2530fbb9392b0a11d7f9d642a812b23',
+    'bijux-gnss': '3b1d4c108b181b48b9d587abf3ab1ec6ec920d0d',
 }
+CONSUMER_DOCUMENTATION = frozenset({'bijux-core', 'bijux-gnss'})
 
 
 def require_new_github_source(request, read):
@@ -237,7 +241,7 @@ def require_new_github_source(request, read):
     anchor = GITHUB_AUTHORITY_HEADS.get(repository)
     require(anchor is not None and isinstance(revision, str)
             and re.fullmatch('[a-f0-9]{40}', revision) and revision != anchor,
-            'GitHub-only history requires a newer foundation source')
+            'GitHub-only history requires a newer admitted source')
     comparison = read(f'repos/bijux/{repository}/compare/{anchor}...{revision}?per_page=1')
     require(isinstance(comparison, dict) and comparison.get('status') == 'ahead'
             and type(comparison.get('ahead_by')) is int and comparison['ahead_by'] > 0

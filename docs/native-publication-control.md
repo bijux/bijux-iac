@@ -10,10 +10,14 @@ and authenticated registry checks do not depend on a live GitLab service.
 
 The GitHub controller admits manual Std and IaC requests through the same
 source-owned native controller and source verification used for foundation
-images. It does not accept GitLab pipeline identities or load a GitLab token.
-Requests for other repositories continue to require their own supported route.
+images. It also admits documentation requests for Core and GNSS when each
+request names that repository's current GitHub main and publishes to that same
+repository. Its existing publisher admission verifies the exact accepted merge,
+required checks and Actions producer bindings. Other consumer publications
+continue to require their own supported route. The controller does not accept
+GitLab pipeline identities or load a GitLab token.
 Before dispatch, the source must be a strict descendant of the recorded GitHub
-authority commit for that foundation. This separates new source identities from
+post-retirement checkpoint for the selected repository. This separates new identities from
 the retired controller epoch. Requests at or before that boundary, unrelated
 histories and unavailable comparisons refuse rather than reconstructing an old
 outcome. The receipt records the boundary and leaves old history unresolved.

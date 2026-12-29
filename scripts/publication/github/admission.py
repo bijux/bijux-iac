@@ -4,6 +4,7 @@ import os
 from scripts.inventory.repositories import ROOT, validated_inventory
 from scripts.publication.authority import require_controller
 from scripts.publication.controller import Request
+from scripts.publication.history import CONSUMER_DOCUMENTATION
 from scripts.publication.credentials import require
 from scripts.publication.github.source import owning_modules
 from scripts.publication.native import clean_checkout, commit_id
@@ -30,8 +31,10 @@ def main():
         'Manual publication admission requires its actual accepted-main GitHub job')
     request = Request.from_environment(os.environ)
     request.validate(validated_inventory())
-    require(request.repository in {'bijux-std', 'bijux-iac'} and request.source_pipeline_id is None,
-            'GitHub publication supports only native foundation sources')
+    require(request.source_pipeline_id is None and
+            (request.repository in {'bijux-std', 'bijux-iac'} or
+             request.repository in CONSUMER_DOCUMENTATION and request.workflow == 'deploy-docs'),
+            'GitHub publication supports native foundations and selected consumer documentation')
     commit = commit_id(os.environ.get('GITHUB_SHA'))
     clean_checkout(ROOT, commit)
     api = owning_modules(ROOT)[-1].NativeAPI('bijux/bijux-iac', os.environ.get('GH_TOKEN', ''))

@@ -12,6 +12,57 @@ from scripts.publication.history import GITHUB_AUTHORITY_HEADS
 
 
 class GitHubGeneralTests(unittest.TestCase):
+    def test_selected_consumers_use_their_own_current_main_and_no_gitlab_source(self):
+        for name in ('bijux-core', 'bijux-gnss'):
+            with self.subTest(name=name):
+                controller = Controller.__new__(Controller)
+                controller.root = '/accepted'
+                controller.initial = {'provider': 'github', 'commit_sha': 'c' * 40,
+                                      'run_id': 1, 'attempt': 1, 'job_id': 2}
+                states = []
+                controller.journal = lambda value: states.append(copy.deepcopy(value))
+                request = Request('dispatch', name, 'deploy-docs', 'a' * 40)
+                anchor = GITHUB_AUTHORITY_HEADS[name]
+                def public(root, path):
+                    if '/compare/' in path:
+                        return {'status': 'ahead', 'ahead_by': 1, 'merge_base_commit': {'sha': anchor}}
+                    return {'sha': 'a' * 40}
+                def execute(request, **values):
+                    state = {'operation_identity': states[0]['operation_identity'],
+                             'controller': controller.initial, 'remote_writes': False, 'status': 'admitted'}
+                    values['retain'](state)
+                    return state
+                with patch('scripts.publication.github.general.validated_inventory', return_value={}), \
+                     patch.object(Request, 'validate'), \
+                     patch('scripts.publication.github.general.documentation_destination',
+                           return_value={'repository': name, 'path': '/' + name + '/'}), \
+                     patch('scripts.publication.github.general.publication.default_public_reader', side_effect=public), \
+                     patch('scripts.publication.github.general.publication.execute', side_effect=execute):
+                    result = controller.execute(request, {})
+                self.assertEqual(result['history_scope']['repository'], name)
+                self.assertEqual(states[0]['operation_identity']['intent']['destination']['repository'], name)
+
+    def test_consumer_route_rejects_foreign_destination_stale_main_and_releases(self):
+        controller = Controller.__new__(Controller)
+        controller.root = '/accepted'
+        request = Request('preflight', 'bijux-core', 'deploy-docs', 'a' * 40)
+        with patch('scripts.publication.github.general.validated_inventory', return_value={}), \
+             patch.object(Request, 'validate'), \
+             patch('scripts.publication.github.general.documentation_destination',
+                   return_value={'repository': 'bijux-gnss', 'path': '/'}):
+            with self.assertRaisesRegex(ValueError, 'own accepted source'):
+                controller.execute(request, {})
+        with patch('scripts.publication.github.general.validated_inventory', return_value={}), \
+             patch.object(Request, 'validate'), \
+             patch('scripts.publication.github.general.documentation_destination',
+                   return_value={'repository': 'bijux-core', 'path': '/'}), \
+             patch('scripts.publication.github.general.publication.default_public_reader',
+                   return_value={'sha': 'b' * 40}):
+            with self.assertRaisesRegex(ValueError, 'current GitHub main'):
+                controller.execute(request, {})
+        with self.assertRaisesRegex(ValueError, 'consumer documentation'):
+            controller.execute(Request('dispatch', 'bijux-core', 'release-crates', 'a' * 40, 'v1.0.0'), {})
+
     def test_admission_checks_owner_and_github_source_before_any_publisher(self):
         env = {'PUBLICATION_TARGET_WORKFLOW': 'deploy-docs', 'PUBLICATION_TARGET_REPOSITORY': 'bijux-std',
                'PUBLICATION_TARGET_COMMIT': 'a' * 40, 'PUBLICATION_TARGET_RUN_ID': '7',
@@ -113,8 +164,8 @@ class GitHubGeneralTests(unittest.TestCase):
         controller.initial = {'provider': 'github', 'commit_sha': 'c' * 40,
                               'run_id': 1, 'attempt': 1, 'job_id': 2}
         controller.journal = lambda value: None
-        unsupported = Request('dispatch', 'bijux-core', 'deploy-docs', 'a' * 40)
-        with self.assertRaisesRegex(ValueError, 'foundation'):
+        unsupported = Request('dispatch', 'bijux-canon', 'deploy-docs', 'a' * 40)
+        with self.assertRaisesRegex(ValueError, 'consumer documentation'):
             controller.execute(unsupported, {})
         anchor = GITHUB_AUTHORITY_HEADS['bijux-std']
         old = Request('dispatch', 'bijux-std', 'deploy-docs', anchor, source_run_id=1, source_run_attempt=1)
