@@ -7,8 +7,8 @@ The [canonical GitLab](https://gitlab.com/bijux-oss/bijux-iac) and
 their CI, write paths and synchronization are stopped.
 
 `bijux-iac` owns repository governance for the Bijux family. Its capability
-inventory covers fourteen repositories. GitHub development governance renders
-settings and `main` rulesets for twelve through the legacy product projection.
+inventory covers thirteen repositories. GitHub development governance renders
+settings and `main` rulesets for eleven through the product projection.
 The two GitHub-owned foundations use their separate native producer and
 protection contracts, preserving independent deletion and non-fast-forward guards.
 
@@ -55,7 +55,7 @@ set before an apply can run.
 | Surface | Owner | Responsibility |
 | --- | --- | --- |
 | Live GitHub settings and rulesets | `bijux-iac` | Visibility, features, merge policy, branch deletion, sign-off policy, and `main` protection |
-| Shared repository standards | `bijux-std` | Managed Make libraries, GitHub workflow sources, checks, documentation shell, generators, and checksums |
+| Shared repository standards | `bijux-std` | Managed Make libraries, GitHub workflow sources, checks, generators, and checksums |
 | Manual publication requests | `bijux-iac` | Authenticated exact-commit dispatch to applicable consumer publishers |
 | Product behavior | Product repository | Domain code, package metadata, tests, release inputs, and product documentation |
 | Portfolio website | `bijux.github.io` | Public landing site and links to published project documentation |
@@ -67,8 +67,8 @@ must be refreshed through the standards tooling, not edited locally.
 
 ## Governed Family
 
-The inventory contains fourteen repositories: two foundations, two hubs,
-four Rust products, five Python products, and one Node workspace product. Delivery state is
+The inventory contains thirteen repositories: two foundations, two hubs,
+four Rust products, and five Python products. Delivery state is
 operational metadata: `published` means the public surface exists,
 `planned` means it is deliberately not yet published, and `not-applicable`
 means that repository does not own the surface.
@@ -76,7 +76,6 @@ means that repository does not own the surface.
 | Repository | Role | Stack | Documentation | Packages |
 | --- | --- | --- | --- | --- |
 | `bijux-iac` | Repository governance control plane | Terraform | Not applicable | Not applicable |
-| `bijux-ro-crate-node` | RO-Crate workspace product | Node | Not applicable | Planned |
 | `bijux-std` | Shared standards control plane | Make | Not applicable | Not applicable |
 | `bijux.github.io` | Documentation hub | Docs | Published | Not applicable |
 | `bijux-masterclass` | Learning hub | Docs | Published | Not applicable |
@@ -113,14 +112,12 @@ administrators. Enabling a feature does not create discussions, project boards
 or wiki content. See [GitHub repository features](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository).
 
 The separate [authority inventory](inventory/repository-authority.json) records
-all fourteen current and intended roles.
-Eight routes target `bijux-oss`, four target `bijux-edu`, and both hubs retain
-GitHub authority. Std and IaC use canonical GitLab sources with qualified
-native mirror publication. Their GitHub
-mirrors cannot enter legacy Terraform resources, imports, settings plans or
-mutation paths. Ontology retains its authored event verification and declares
+all thirteen current and intended roles.
+Five planned product routes target `bijux-oss` and four target `bijux-edu`.
+Both hubs retain GitHub authority. Std and IaC use GitHub authority and retain
+nonexecuting GitLab history. Ontology retains its authored event verification and declares
 no enabled publisher. Inventory validation requires the exact accepted
-fourteen-member standards manifest. Routes do not activate publication.
+thirteen-member standards manifest. Routes do not activate publication.
 See [repository authority](docs/repository-authority.md) and
 [GitLab validation](docs/gitlab-validation.md).
 
@@ -143,7 +140,7 @@ See [repository authority](docs/repository-authority.md) and
 
 ## Governance Model
 
-The twelve GitHub development authorities use an active ruleset targeting the
+The eleven GitHub development authorities use an active ruleset targeting the
 default branch. The baseline requires:
 
 - pull requests for changes to `main`

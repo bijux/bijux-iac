@@ -18,7 +18,7 @@ Plan retains drift without requesting a mutation. Both commands emit JSON with
 `settings_writes_supported: false`. Reader-hidden fields remain explicitly
 unavailable; they are not treated as absent settings.
 
-This projection currently contains twelve development repositories and excludes
+This projection currently contains eleven development repositories and excludes
 the two foundation mirror roles. Numeric repository identity and visible-field
 types must match before comparing settings. These observations neither qualify
 prospective authority nor authorize applying settings. There is no standalone

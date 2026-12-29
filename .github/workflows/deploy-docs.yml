@@ -69,7 +69,7 @@
           "persist-credentials": false
       - "name": "Admit accepted documentation standards"
         "shell": "bash"
-        "run": "set -euo pipefail\naccepted_ref=\"$(cat .github/standards/bijux-docs.sha)\"\nif [[ \"${#accepted_ref}\" != 40 || \"$accepted_ref\" == *[!0-9a-f]* ]]; then\n  echo \"Documentation standards require a full lowercase commit SHA\" >&2\n  exit 1\nfi\nsource_root=\"$PWD/artifacts/accepted-standard\"\nmkdir -p \"$source_root\"\ngit -C \"$source_root\" init --quiet\ngit -C \"$source_root\" remote add origin https://github.com/bijux/bijux-std.git\ngit -C \"$source_root\" fetch --quiet --depth 1 origin \"$accepted_ref\"\ngit -C \"$source_root\" checkout --quiet --detach FETCH_HEAD\nif [[ \"$(git -C \"$source_root\" rev-parse HEAD)\" != \"$accepted_ref\" ]]; then\n  echo \"Fetched documentation standards do not match the accepted pin\" >&2\n  exit 1\nfi\nprintf 'BIJUX_STD_ROOT=%s\\n' \"$source_root\" >> \"$GITHUB_ENV\"\nprintf 'BIJUX_STD_REF=%s\\n' \"$accepted_ref\" >> \"$GITHUB_ENV\"\n"
+        "run": "set -euo pipefail\naccepted_ref=\"$(cat .github/standards/bijux-docs.sha)\"\nif [[ \"${#accepted_ref}\" != 40 || \"$accepted_ref\" == *[!0-9a-f]* ]]; then\n  echo \"Documentation standards require a full lowercase commit SHA\" >&2\n  exit 1\nfi\nui_pin=.github/standards/bijux-ui.sha\nif [[ -e \"$ui_pin\" || -L \"$ui_pin\" ]]; then\n  [[ -f \"$ui_pin\" && ! -L \"$ui_pin\" ]] || { echo \"UI source pin must be a regular file\" >&2; exit 1; }\n  ui_ref=\"$(cat \"$ui_pin\")\"\n  [[ \"$ui_ref\" =~ ^[0-9a-f]{40}$ ]] || { echo \"UI source requires a full lowercase commit SHA\" >&2; exit 1; }\nfi\nsource_root=\"$PWD/artifacts/accepted-standard\"\nmkdir -p \"$source_root\"\ngit -C \"$source_root\" init --quiet\ngit -C \"$source_root\" remote add origin https://github.com/bijux/bijux-std.git\ngit -C \"$source_root\" fetch --quiet --depth 1 origin \"$accepted_ref\"\ngit -C \"$source_root\" checkout --quiet --detach FETCH_HEAD\nif [[ \"$(git -C \"$source_root\" rev-parse HEAD)\" != \"$accepted_ref\" ]]; then\n  echo \"Fetched documentation standards do not match the accepted pin\" >&2\n  exit 1\nfi\nprintf 'BIJUX_STD_ROOT=%s\\n' \"$source_root\" >> \"$GITHUB_ENV\"\nprintf 'BIJUX_STD_REF=%s\\n' \"$accepted_ref\" >> \"$GITHUB_ENV\"\nif [[ -n \"${ui_ref:-}\" ]]; then\n  ui_root=\"$PWD/artifacts/accepted-ui\"\n  mkdir -p \"$ui_root\"\n  git -C \"$ui_root\" init --quiet\n  git -C \"$ui_root\" remote add origin https://github.com/bijux/bijux-ui.git\n  git -C \"$ui_root\" fetch --quiet origin +refs/heads/main:refs/remotes/origin/main\n  git -C \"$ui_root\" merge-base --is-ancestor \"$ui_ref\" refs/remotes/origin/main || { echo \"UI source must be in accepted main history\" >&2; exit 1; }\n  git -C \"$ui_root\" checkout --quiet --detach \"$ui_ref\"\n  [[ \"$(git -C \"$ui_root\" rev-parse HEAD)\" == \"$ui_ref\" ]] || { echo \"Fetched UI source does not match the accepted pin\" >&2; exit 1; }\n  printf 'BIJUX_UI_ROOT=%s\\n' \"$ui_root\" >> \"$GITHUB_ENV\"\n  printf 'BIJUX_UI_REF=%s\\n' \"$ui_ref\" >> \"$GITHUB_ENV\"\n  printf 'BIJUX_DOCS_SYNC_SCRIPT=%s\\n' \"$ui_root/v1/tooling/sync_docs.sh\" >> \"$GITHUB_ENV\"\n  printf 'BIJUX_DOCS_CONTRACT_GUARD=%s\\n' \"$ui_root/v1/shared/bijux-docs/tooling/quality/validate_bijux_docs_contract.py\" >> \"$GITHUB_ENV\"\nfi\n"
       - "name": "Resolve docs deploy configuration"
         "id": "config"
         "shell": "bash"
@@ -121,6 +121,7 @@
         "run": "bash --noprofile --norc -e -o pipefail -c \"$DOCS_COMMAND\""
       - "name": "Build docs site"
         "env":
+          "GH_TOKEN": "${{ github.token }}"
           "DOCS_BUILD_SITE_URL": "${{ steps.config.outputs.site_url }}"
           "SITE_URL": "${{ steps.config.outputs.site_url }}"
           "DOCS_COMMAND": "${{ steps.config.outputs.build_command }}"
@@ -135,6 +136,7 @@
       - "name": "Verify docs site"
         "if": "${{ steps.artifact.outputs.site_available == 'true' }}"
         "env":
+          "GH_TOKEN": "${{ github.token }}"
           "DOCS_BUILD_SITE_URL": "${{ steps.config.outputs.site_url }}"
           "DOCS_SITE_DIR": "${{ steps.artifact.outputs.site_dir }}"
           "DOCS_COMMAND": "${{ steps.config.outputs.verify_command }}"

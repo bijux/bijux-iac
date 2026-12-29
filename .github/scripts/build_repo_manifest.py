@@ -61,7 +61,6 @@ MANAGED_REPOSITORIES = [
     "bijux-phylogenetics",
     "bijux-pollenomics",
     "bijux-proteomics",
-    "bijux-ro-crate-node",
     "bijux-gnss",
     "bijux-std",
     "bijux.github.io",

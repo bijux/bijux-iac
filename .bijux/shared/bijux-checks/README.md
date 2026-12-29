@@ -84,7 +84,12 @@ inventory fails before managed files change.
 When capabilities are explicitly selected, the updater removes unselected
 managed directories and writes a manifest containing only selected directories.
 Without `BIJUX_STD_CAPABILITIES`, synchronization retains the complete shared
-set for existing consumers.
+set for existing consumers. A consumer with a tracked exact
+`.github/standards/bijux-ui.sha` instead selects common and already installed
+non-docs components by default. Refresh therefore neither restores the
+superseded Std renderer nor adds unrelated components. Explicit
+capability selections still control the retained set, including an intentional
+`docs` selection for legacy compatibility or rollback.
 
 An additive refresh can preserve installed, independently accepted components while
 advancing common governance. Set `BIJUX_STD_UPDATE_PRESERVE_UNSELECTED=1` together

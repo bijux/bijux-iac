@@ -39,10 +39,10 @@ plans must match the current native commit and protection state. Web and
 scheduled plans require the actual protected default branch. These identities
 admit a read-only plan; they grant no application or publication authority.
 
-The planner projects twelve GitHub development authorities from the fourteen
+The planner projects eleven GitHub development authorities from the thirteen
 governed capability profiles. Std and IaC are canonical GitLab authorities, so
 their mirror settings and obsolete Actions contexts cannot enter this Terraform
-plan. The anonymous gateway also rejects reads outside that twelve-repository
+plan. The anonymous gateway also rejects reads outside that eleven-repository
 projection. The planner compares public repository settings, discovers rulesets, imports
 those rulesets into local state, and validates the resulting saved Terraform
 plan with the existing address, action and unowned-rule checks. Reader-hidden
@@ -89,7 +89,7 @@ import logs, binary plans and full plan JSON remain outside that upload path.
 ## Application and authority cutover
 
 A successful plan has `privileged: false`, `remote_writes: false` and
-`application_ready: false`. It evaluates only the twelve GitHub development authorities. Each run rebuilds
+`application_ready: false`. It evaluates only the eleven GitHub development authorities. Each run rebuilds
 artifact-owned local state from their fresh imports. The two GitLab control
 planes are absent from Terraform resources, imports, settings plans and allowed
 resource changes. A saved resource also cannot hide a mirror repository under
@@ -99,7 +99,7 @@ The existing privileged GitHub entry points retain their separate accepted-main
 admission and unconditional GitLab-owned-mirror refusal. They also reject the anonymous
 transport explicitly. The separately owned desired mirror policy and its read-only reconciliation
 distinguish observed drift from reader-hidden settings. Ontology enrollment
-requires the accepted fourteen-member standards manifest. Administrative
+requires the accepted thirteen-member standards manifest. Administrative
 application retains its separate admission and live-evidence requirements.
 The optional [accepted mirror publication](mirror-publication.md) bridge runs
 after successful governance planning on protected main with explicit operator

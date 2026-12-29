@@ -102,7 +102,7 @@ class AuthorityGovernanceTests(unittest.TestCase):
 
     def test_missing_accepted_ontology_capability_fails_closed(self):
         module = authority_governance
-        with self.assertRaisesRegex(ValueError, "accepted.*fourteen|Ontology"):
+        with self.assertRaisesRegex(ValueError, "accepted.*standard|Ontology"):
             module.validate_governance(
                 module.load_governance(), standard={"repositories": []}
             )

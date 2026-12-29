@@ -9,6 +9,7 @@ import re
 STANDARD = '.github/workflows/bijux-std.yml'
 REVIEW = '.github/workflows/review-decision.yml'
 SIGNER = '.github/workflows/producer-signing.yml'
+ACCEPTED_SIGNER = '.github/standards/workflow-sources/accepted-producer-signing.yml'
 LEGACY_REVIEW = '.github/workflows/pr-approval-policy.yml'
 LEGACY_POLICY = '.github/workflows/github-policy.yml'
 
@@ -44,7 +45,7 @@ def prepare(source_root: Path, repository: dict, policy: dict) -> dict[str, byte
     from .yaml_io import parse_workflow
     from .events import project_automatic_events
     from .dependency_prs import project_dependency_pull_requests
-    body = read_owned(source_root, SIGNER)
+    body = read_owned(source_root, ACCEPTED_SIGNER)
     if hashlib.sha256(body).hexdigest() != configuration['signer_sha256']:
         raise ValueError('Std signer bytes differ from the declared immutable callee')
     composer = load_script(source_root / 'shared/bijux-gh/ci/compose.py', 'bijux_owned_native_composer')

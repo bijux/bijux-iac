@@ -16,10 +16,16 @@ class InventoryContractTests(unittest.TestCase):
 
     def test_inventory_covers_the_complete_bijux_family(self) -> None:
         self.assertEqual(set(self.repositories), set(FAMILY_REPOSITORIES))
-        self.assertEqual(len(self.repositories), 14)
+        self.assertEqual(len(self.repositories), 13)
         for name, row in self.repositories.items():
             self.assertEqual(FAMILY_REPOSITORIES[name],
                              (row['class'], row['stack'], row['delivery']['documentation'], row['delivery']['packages']))
+
+    def test_standalone_product_is_not_governed(self) -> None:
+        for name in ("bijux-ro-crate-node", "bia-ro-crate"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, self.repositories)
+                self.assertNotIn(name, FAMILY_REPOSITORIES)
 
     def test_inventory_checks_match_accepted_standards_for_every_repository(self) -> None:
         import json

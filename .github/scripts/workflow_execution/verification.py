@@ -16,7 +16,8 @@ from .source_loading import MODULE_ORDER
 def requires_parser(source_root: Path, repository: str) -> bool:
     manifest = json.loads(read_owned(source_root, ".github/standards/repo-config.manifest.json"))
     policy = validate_manifest(manifest, [repository])[repository]
-    return any(predicate(policy) for predicate in (requires_event_projection, requires_publication_projection, requires_dependency_projection))
+    return (any(predicate(policy) for predicate in (requires_event_projection, requires_publication_projection, requires_dependency_projection))
+            or bool(policy and policy.get('review_decision') == 'current-head'))
 
 
 def expected_projection(source_root: Path, target: Path, repository: str) -> tuple[dict[str, bytes | None], set[str]]:

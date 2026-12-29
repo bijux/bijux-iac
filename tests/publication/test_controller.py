@@ -563,12 +563,12 @@ class NativeRequestTests(unittest.TestCase):
         def read(path):
             if path.endswith("/workflows/package-candidate.yml"):
                 return {"id": 17, "path": ".github/workflows/package-candidate.yml"}
-            self.assertEqual(path, "repos/bijux/bijux-ro-crate-node/actions/runs/123")
+            self.assertEqual(path, "repos/bijux/example-node-product/actions/runs/123")
             return {
                 "id": 123,
                 "workflow_id": 17,
-                "repository": {"full_name": "bijux/bijux-ro-crate-node"},
-                "head_repository": {"full_name": "bijux/bijux-ro-crate-node"},
+                "repository": {"full_name": "bijux/example-node-product"},
+                "head_repository": {"full_name": "bijux/example-node-product"},
                 "head_sha": SOURCE,
                 "head_branch": "main",
                 "event": "workflow_dispatch",
@@ -578,7 +578,7 @@ class NativeRequestTests(unittest.TestCase):
 
         self.assertEqual(
             npm_candidate(
-                "bijux-ro-crate-node", SOURCE, candidate_run="123", reader=read
+                "example-node-product", SOURCE, candidate_run="123", reader=read
             ),
             {"run_id": 123, "commit": SOURCE, "workflow_id": 17},
         )

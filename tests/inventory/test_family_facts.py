@@ -62,7 +62,7 @@ class FamilyFactsTests(unittest.TestCase):
                   for row in self.inventory['repositories']}
         roundtrip = json.loads(repositories.canonical_inventory(self.inventory))
         validate_inventory(roundtrip)
-        self.assertEqual(len(before), 14)
+        self.assertEqual(len(before), 13)
         self.assertEqual({row['name']: repositories.merged_repository_settings(roundtrip, row)
                           for row in roundtrip['repositories']}, before)
         for row in roundtrip['repositories']:
@@ -87,9 +87,9 @@ class FamilyFactsTests(unittest.TestCase):
         (source / '__init__.py').write_text('')
         result = subprocess.run([sys.executable, '-B', '-c',
             'import sys;sys.path.insert(0,sys.argv[1]);from scripts.inventory.repositories import ROOT,FAMILY_REPOSITORIES;'
-            'assert not (ROOT/"inventory").exists();assert len(FAMILY_REPOSITORIES)==14;'
+            'assert not (ROOT/"inventory").exists();assert len(FAMILY_REPOSITORIES)==13;'
             'assert "bijux-iac" in FAMILY_REPOSITORIES;assert "outside-family" not in FAMILY_REPOSITORIES;'
-            'assert len(list(FAMILY_REPOSITORIES))==14;print("checkout-free root import: OK")', str(source.parents[1])],
+            'assert len(list(FAMILY_REPOSITORIES))==13;print("checkout-free root import: OK")', str(source.parents[1])],
             cwd=source.parents[1], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('checkout-free root import: OK', result.stdout)

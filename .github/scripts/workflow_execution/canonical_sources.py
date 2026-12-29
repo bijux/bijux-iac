@@ -17,8 +17,7 @@ AUTHORED_WORKFLOW_SOURCES = {"bijux-std": f"{SNAPSHOT_DIRECTORY}/bijux-std.yml",
                            "automerge-pr": ".github/workflows/automerge-pr.yml"}
 ROSTER_EXCLUSIONS = {
     "synchronization": {"bijux-std": "canonical source is never a consumer target"},
-    "documentation": {"bijux-ontology": "product-owned CI without documentation publication",
-                      "bijux-ro-crate-node": "Node package profile without documentation publication"},
+    "documentation": {"bijux-ontology": "product-owned CI without documentation publication"},
 }
 
 
@@ -100,6 +99,8 @@ def capture_sources(source_root: Path) -> dict[str, bytes]:
     paths.update(entry["source"] for entry in manifest["workflow_inventory"]["managed_workflows"])
     # Std's canonical authored workflow stays authoritative when its runtime projection changes.
     paths.update(AUTHORED_WORKFLOW_SOURCES.values())
+    # Bind the exact historical reusable callee independently of its next source.
+    paths.add(f"{SNAPSHOT_DIRECTORY}/accepted-producer-signing.yml")
     standard = next(entry for entry in manifest['repositories'] if entry['name'] == 'bijux-std')
     owned = standard.get('repository_owned_workflows', [])
     if (not isinstance(owned, list) or any(not isinstance(path, str) for path in owned)

@@ -196,6 +196,21 @@ python3 shared/bijux-docs/tooling/diagrams/verify_qualified.py
         for step in report['steps']:
             if step.get('name')=='Reconcile complete native owners and independent case populations':
                 step['run']+=' --include-github-policy'
+    if include_github_policy:
+        retained={'input-plan','checks','contract-discovery','github-policy','report'}
+        if not retained.issubset(jobs):
+            raise ValueError('Complete standards-owned workflow is unavailable')
+        for name in list(jobs):
+            if name not in retained:
+                del jobs[name]
+        report['needs']=[name for name in report['needs'] if name in jobs]
+        plan['steps'][2]['run']=plan['steps'][2]['run'].replace(
+            'include_github_policy=True)', 'include_github_policy=True,standards_only=True)'
+        ).replace('full-current-execution','standards-current-execution').replace('frontend=true', 'frontend=false')
+        for step in report['steps']:
+            if step.get('name')=='Reconcile complete native owners and independent case populations':
+                step['run']+=' --standards-only'
+        value['env']['EXPECTED_FRONTEND']='false'
     for job in jobs.values():
         if 'if' not in job:
             job['if']='${{ github.repository_id == '+repr(str(repository_id))+' && github.repository_owner_id == '+repr(str(owner_id))+' }}'

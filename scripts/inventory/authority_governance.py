@@ -141,11 +141,11 @@ def validate_governance(
             (ROOT / ".github/standards/repo-config.manifest.json").read_text()
         )
     entries = standard.get("repositories", [])
-    if len(entries) != 14 or {row.get("name") for row in entries} != set(
+    if len(entries) != len(FAMILY_REPOSITORIES) or {row.get("name") for row in entries} != set(
         FAMILY_REPOSITORIES
     ):
         raise ValueError(
-            "authority governance requires an accepted fourteen-repository standard including Ontology"
+            "authority governance requires an accepted governed-repository standard including Ontology"
         )
     ontology = next(row for row in entries if row["name"] == "bijux-ontology")
     if (

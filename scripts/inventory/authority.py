@@ -11,7 +11,7 @@ AUTHORITY_PATH = ROOT / "inventory/repository-authority.json"
 
 OSS_REPOSITORIES = {
     'bijux-iac', 'bijux-std', 'bijux-core', 'bijux-atlas', 'bijux-canon',
-    'bijux-ontology', 'bijux-ro-crate-node', 'bijux-gnss',
+    'bijux-ontology', 'bijux-gnss',
 }
 RESEARCH_REPOSITORIES = {
     'bijux-pollenomics', 'bijux-genomics', 'bijux-proteomics', 'bijux-phylogenetics',
@@ -20,7 +20,7 @@ HUB_REPOSITORIES = {'bijux.github.io', 'bijux-masterclass'}
 GITHUB_IDENTITIES = {
     'bijux-iac': 1223469411, 'bijux-std': 1212849789, 'bijux-core': 1037393076,
     'bijux-atlas': 1159562239, 'bijux-canon': 1200062971, 'bijux-ontology': 1423184160,
-    'bijux-ro-crate-node': 1448868168, 'bijux-gnss': 1150170015,
+    'bijux-gnss': 1150170015,
     'bijux-pollenomics': 1189128916, 'bijux-genomics': 1150170629,
     'bijux-proteomics': 1134443068, 'bijux-phylogenetics': 1226329597,
     'bijux.github.io': 1037487722, 'bijux-masterclass': 1198852476,
@@ -53,8 +53,8 @@ def validate_authority(inventory: dict, *, transition=None) -> None:
         if not isinstance(row['name'],str):
             raise ValueError('authority repository name must be a string')
     names = [row['name'] for row in inventory['repositories']]
-    if len(names) != 14 or set(names) != set(GITHUB_IDENTITIES):
-        raise ValueError('authority must cover exactly the fourteen governed repositories')
+    if len(names) != len(GITHUB_IDENTITIES) or set(names) != set(GITHUB_IDENTITIES):
+        raise ValueError('authority must cover exactly the governed repositories')
     if set(FAMILY_REPOSITORIES) != set(names):
         raise ValueError('authority must cover the complete governed capability family')
     for row in inventory['repositories']:

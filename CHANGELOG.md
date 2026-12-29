@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#143](https://github.com/bijux/bijux-iac/pull/143) — standalone product authority
+
+- Remove the standalone RO-Crate product from active authority, publication, inventory and Terraform scopes without registering its new name.
+- Consume the accepted Std roster and preserve generic Node publisher tests and historical signed scope verification.
+
 ### [#144](https://github.com/bijux/bijux-iac/pull/144) — common signer source binding
 
 - Bind common producer evidence to the exact accepted Std pin and matching inventory source bytes.

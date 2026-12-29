@@ -65,7 +65,7 @@ print(json.dumps(json.loads((root/'live.json').read_text())[name]))
             self.assertFalse(receipt['application_ready'])
             self.assertFalse(receipt['settings_writes_supported'])
             self.assertTrue(any('has_wiki' in row for row in receipt['repositories']['bijux-canon']['drift']))
-            self.assertEqual(len(calls), 12)
+            self.assertEqual(len(calls), 11)
             self.assertEqual(self.live, before)
             self.assertEqual(set(receipt['excluded_current_authority']), {'bijux-iac', 'bijux-std'})
 

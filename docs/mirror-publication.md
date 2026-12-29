@@ -92,7 +92,7 @@ refs equal to that commit. The child retains its destination receipt under
 
 The legacy GitHub governance guard continues to refuse both canonical GitLab
 authorities by stable role and identity, including when publication is active.
-Its twelve GitHub development resources and the hubs' existing publication
+Its eleven GitHub development resources and the hubs' existing publication
 admission do not change with mirror readiness.
 
 ## Results and recovery
