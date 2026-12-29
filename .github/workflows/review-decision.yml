@@ -50,7 +50,7 @@
     "origin": {
       "name": "${{ (github.event.pull_request.user.login == 'dependabot[bot]' || (github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.ref == 'automation/dependency-lock-refresh')) && 'unverified dependency / ' || '' }}review / origin",
       "needs": "approval",
-      "uses": "bijux/bijux-iac/.github/workflows/review-origin.yml@078c5c7b463c6110b19f3cf4b46e07261323878b",
+      "uses": "bijux/bijux-iac/.github/workflows/review-origin.yml@362114103b96b1a81b7baa3bae0a6e6d9d558b68",
       "permissions": {
         "contents": "read",
         "actions": "read",
