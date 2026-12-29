@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 from scripts.io.json import strict_json
 from scripts.standards.source import require
-from scripts.validation.github.collector import contract
+from scripts.validation.github.collector import contract, select_transition
 from scripts.validation.github.contracts import OWNERS,SIGNER,SOURCE
 from scripts.validation.github.receipts import validate_plan
 
@@ -14,6 +14,8 @@ def completed(body,native,verified_origin,config,*,population):
         and verified_origin.get('subject_sha256')==hashlib.sha256(body).hexdigest()
         and verified_origin.get('closure',{}).get('status')=='verified',
         'Fresh maintained signature verification and complete source closure are required')
+    if config['schema'] == 3:
+        config=select_transition(config,value.get('input_digests'))
     require(value.get('schema_version')==1 and value.get('role')=='infrastructure'
         and value.get('producer')=='trusted-native-collector' and value.get('validation')=='passed'
         and value.get('report_completion')=='verified-success' and value.get('signer_completion')=='pending'

@@ -9,7 +9,9 @@ import re
 from scripts.io.json import strict_json
 from scripts.standards.source import commit_id, ordinary, require
 from scripts.validation.github import evidence, identity
-from scripts.validation.github.contracts import GOVERNANCE, OWNERS, SIGNER, SOURCE, PUBLIC_READ_AUTHENTICATION
+from scripts.validation.github import source_inputs as immutable_inputs
+from scripts.validation.github.contracts import (GOVERNANCE, OWNERS, SIGNER, SOURCE, PUBLIC_READ_AUTHENTICATION,
+                                                  SCOPE_TRANSITIONS)
 
 OUTPUT = Path('artifacts/native-infrastructure/origin')
 
@@ -24,23 +26,40 @@ def embedded():
 def contract(config):
     keys={'schema','standard','events','owners','source','signer','plan_scope','terraform',
           'runtime_contract','required_contexts'}
-    if isinstance(config,dict) and type(config.get('schema')) is int and config['schema']==2:
+    if isinstance(config,dict) and type(config.get('schema')) is int and config['schema'] in {2,3}:
         keys.add('public_read_authentication')
         require(config.get('public_read_authentication')==PUBLIC_READ_AUTHENTICATION,
                 'Embedded public read authentication differs')
+        if config['schema'] == 3:
+            keys.add('scope_transitions')
+            require(config.get('scope_transitions') == list(SCOPE_TRANSITIONS),
+                    'Embedded source-bound scope transitions differ')
     require(isinstance(config,dict) and set(config)==keys and type(config['schema']) is int
-        and config['schema'] in {1,2} and config['owners']==OWNERS and config['source']==SOURCE
+        and config['schema'] in {1,2,3} and config['owners']==OWNERS and config['source']==SOURCE
         and config['signer']==SIGNER and config['events']==['pull_request','workflow_dispatch'],
         'Embedded infrastructure source and owner contract differs')
     commit_id(config['standard'])
-    require(isinstance(config['plan_scope'],list) and len(config['plan_scope'])==12
+    require(isinstance(config['plan_scope'],list)
         and config['plan_scope']==sorted(set(config['plan_scope']))
-        and not set(config['plan_scope'])&{'bijux-std','bijux-iac'},
+        and not set(config['plan_scope'])&{'bijux-std','bijux-iac'}
+        and (len(config['plan_scope'])==12 if config['schema'] in {1,2} else
+             any(config['standard']==row['standard'] and config['plan_scope']==row['plan_scope']
+                 for row in SCOPE_TRANSITIONS)),
         'Embedded anonymous infrastructure scope differs')
     require(isinstance(config['runtime_contract'],dict) and config['runtime_contract']
         and isinstance(config['terraform'],dict) and config['terraform'],
         'Reviewed runtime and executable supply contracts are unavailable')
     return config
+
+
+def select_transition(config, inputs):
+    """Select only an explicitly reviewed contract from immutable source hashes."""
+    require(isinstance(inputs, dict), 'Independently observed source inputs are unavailable')
+    matches=[row for row in config['scope_transitions']
+             if inputs.get('inventory/repositories.json') == row['inventory_sha256']
+             and inputs.get('.github/standards/bijux-std.sha') == row['standard_pin_sha256']]
+    require(len(matches)==1, 'Immutable source inventory and Std pin do not match a reviewed transition')
+    return {**config, 'standard':matches[0]['standard'], 'plan_scope':list(matches[0]['plan_scope'])}
 
 
 def collect(api,environment,config,*,event=None,modules=None):
@@ -49,6 +68,10 @@ def collect(api,environment,config,*,event=None,modules=None):
     tested=commit_id(environment.get('TESTED_SOURCE_REVISION'))
     if environment.get('GITHUB_REPOSITORY')==SOURCE['repository']:
         require(tested==environment.get('GITHUB_SHA'),'Foundation tested source differs from its actual context')
+    expected_inputs = None
+    if config['schema'] == 3:
+        expected_inputs=immutable_inputs.observe(api,tested,authentication=config['public_read_authentication'])
+        config=select_transition(config,expected_inputs)
     event=identity.event_document(environment) if event is None else event
     observed,before=identity.execution(environment,api,config,event)
     observed['tested_source']={**SOURCE,'revision':tested}
@@ -73,7 +96,8 @@ def collect(api,environment,config,*,event=None,modules=None):
     require(candidate['native']==expected,'Governance source or physical native owner differs')
     reporting=[{**row,'status':'pending','seconds':None} if row['owner']==GOVERNANCE else row for row in completed]
     require(candidate['native_owners']==reporting,'Governance prerequisite population differs from independent native ownership')
-    originals=evidence.collect(api,before,observed,config,archive_members=archive_members,inventory=inventory)
+    originals=evidence.collect(api,before,observed,config,archive_members=archive_members,inventory=inventory,
+                               expected_inputs=expected_inputs)
     require(all(candidate[key]==value for key,value in originals.items()),
             'Governance inputs differ from independently retrieved original duty artifacts')
     refreshed,after=identity.execution(environment,api,config,event)
