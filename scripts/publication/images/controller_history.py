@@ -67,6 +67,107 @@ def receipt_archive(body, *, run, attempt, caller, artifacts, reserve):
     return final
 
 
+# This accepted source ran the pinned verifier before entering its only publisher.
+# Other revisions must establish their own proof before omitting receipt custody.
+VERIFIER_CANCELLATION_SOURCE = '4575b295cb120024ec68c94c77922513bc63ffea'
+
+
+def cancelled_before_operation(frame, caller):
+    """Recognize a provider-observed stop before the accepted publisher step."""
+    if frame.get('head_sha') != VERIFIER_CANCELLATION_SOURCE:
+        return False
+    repository = frame.get('repository', {})
+    actors = (frame.get('actor', {}), frame.get('triggering_actor', {}))
+    if not (frame.get('status') == 'completed' and frame.get('conclusion') == 'cancelled'
+            and repository.get('id') == CONTROLLER['repository_id']
+            and repository.get('full_name') == CONTROLLER['repository']
+            and repository.get('owner', {}).get('id') == CONTROLLER['owner_id']
+            and all(actor.get('id') == CONTROLLER['owner_id'] and actor.get('login') == 'bijux'
+                    for actor in actors)
+            and caller.get('conclusion') == 'cancelled'):
+        return False
+    steps = caller.get('steps')
+    if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+        return False
+    expected = {
+        2: ('Checkout accepted controller source and history', 'success'),
+        3: ('Require maintained proof verifier', 'cancelled'),
+        4: ('Execute the selected operation through the exclusive controller', 'skipped'),
+        5: ('Attest exact retained foundation publication claim', 'skipped'),
+        6: ('Retain maintained foundation claim bundle', 'skipped'),
+        7: ('Retain exact public foundation claim members', 'skipped'),
+    }
+    by_number = {step.get('number'): step for step in steps}
+    if len(by_number) != len(steps):
+        return False
+    return all(number in by_number and by_number[number].get('name') == name
+               and by_number[number].get('status') == 'completed'
+               and by_number[number].get('conclusion') == conclusion
+               for number, (name, conclusion) in expected.items())
+
+
+# Recorded operator invocation, not an independent review or admission result.
+# https://github.com/bijux/bijux-iac/actions/runs/52564076972
+OBSERVED_CORE_PREFLIGHT = {
+    'run_id': 52564076972, 'attempt': 1, 'job_id': 162638783328,
+    'source': VERIFIER_CANCELLATION_SOURCE, 'operation': 'preflight',
+    'repository': 'bijux-core', 'workflow': 'deploy-docs',
+    'commit': 'ba2b6adc1376dbb821050f00560f468835e17094',
+    'artifact_id': 18161934739,
+    'member': 'blocked-a7bedd2bc69944269646ecd3d0c9a9f2.json',
+    'sha256': '3f536738a74e0d6676bef42b85acc72f01ebfc65665b16145dc4c3223950d1a2',
+}
+
+
+def recorded_preflight(frame, caller, meta, body, *, artifacts, reserve):
+    """Bind one observed read-only invocation to its exact provider custody."""
+    record = OBSERVED_CORE_PREFLIGHT
+    if not (frame.get('id') == record['run_id'] and frame.get('run_attempt') == record['attempt']
+            and frame.get('head_sha') == record['source'] and frame.get('status') == 'completed'
+            and frame.get('conclusion') == 'failure' and caller.get('id') == record['job_id']
+            and caller.get('status') == 'completed' and caller.get('conclusion') == 'failure'
+            and meta.get('id') == record['artifact_id'] and meta.get('expired') is False):
+        return False
+    repository = frame.get('repository', {})
+    actors = (frame.get('actor', {}), frame.get('triggering_actor', {}))
+    if not (repository.get('id') == CONTROLLER['repository_id']
+            and repository.get('full_name') == CONTROLLER['repository']
+            and repository.get('owner', {}).get('id') == CONTROLLER['owner_id']
+            and all(actor.get('id') == CONTROLLER['owner_id'] and actor.get('login') == 'bijux'
+                    for actor in actors)):
+        return False
+    steps = caller.get('steps')
+    if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+        return False
+    expected = {
+        2: ('Checkout accepted controller source and history', 'success'),
+        3: ('Require maintained proof verifier', 'success'),
+        4: ('Execute the selected operation through the exclusive controller', 'failure'),
+        5: ('Attest exact retained foundation publication claim', 'skipped'),
+        6: ('Retain maintained foundation claim bundle', 'skipped'),
+        7: ('Retain exact public foundation claim members', 'skipped'),
+        8: ('Retain physical controller receipt without credentials', 'success'),
+    }
+    by_number = {step.get('number'): step for step in steps}
+    if len(by_number) != len(steps) or not all(
+            number in by_number and by_number[number].get('name') == name
+            and by_number[number].get('status') == 'completed'
+            and by_number[number].get('conclusion') == conclusion
+            for number, (name, conclusion) in expected.items()):
+        return False
+    if not isinstance(body, bytes) or not 0 < len(body) <= 32 * 1024 * 1024:
+        return False
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        names = [row.filename for row in archive.infolist() if not row.is_dir()]
+    if names != [record['member']]:
+        return False
+    files = artifacts.archive_members(body, allowed_members=set(names), reserve=reserve)['files']
+    raw = files[record['member']]
+    return (hashlib.sha256(raw).hexdigest() == record['sha256']
+            and strict_json(raw) == {'version': 1, 'authority': 'manual-publication-request',
+                                     'status': 'blocked', 'error_type': 'ValueError'})
+
+
 class History:
     """Cache immutable artifact bytes; recapture the complete run census each call."""
     def __init__(self, *, api, controller, source_bytes, parser, artifacts, source_filter=None):
@@ -114,6 +215,10 @@ class History:
                 require(caller.get('run_id') == run['id'] and caller.get('run_attempt') == attempt
                         and caller.get('head_sha') == sha and caller.get('status') == 'completed',
                         'Current earlier controller is active or its native ownership differs')
+                if cancelled_before_operation(frame, caller):
+                    legacy.append({'run_id': run['id'], 'source_revision': sha,
+                                   'receipt_observation': 'provider-confirmed stop before publisher execution'})
+                    continue
                 if caller.get('started_at') is None:
                     require(caller.get('conclusion') == 'skipped',
                             'An unstarted controller cannot imply that a possible write was absent')
@@ -125,10 +230,18 @@ class History:
                 meta = selected[0]; key = (run['id'], attempt)
                 if key not in self.cache:
                     _, body = api.artifact(meta['id'], run={**run, 'run_attempt': attempt}, name=name, observed_metadata=meta)
-                    receipt = receipt_archive(body, run=run, attempt=attempt, caller=caller,
-                        artifacts=self.artifacts, reserve=api.reserve_expansion)
-                    self.cache[key] = (copy.deepcopy(meta), receipt)
+                    if recorded_preflight(frame, caller, meta, body, artifacts=self.artifacts,
+                                          reserve=api.reserve_expansion):
+                        self.cache[key] = (copy.deepcopy(meta), None)
+                    else:
+                        receipt = receipt_archive(body, run=run, attempt=attempt, caller=caller,
+                            artifacts=self.artifacts, reserve=api.reserve_expansion)
+                        self.cache[key] = (copy.deepcopy(meta), receipt)
                 require(meta == self.cache[key][0], 'Retained current controller artifact changed')
+                if self.cache[key][1] is None:
+                    legacy.append({'run_id': run['id'], 'source_revision': sha,
+                                   'receipt_observation': 'recorded preflight; admission not established'})
+                    continue
                 executions.append({'execution': 'github:' + str(run['id']) + ':' + str(attempt),
                                    'receipt': copy.deepcopy(self.cache[key][1])})
         require(api.pages(route, 'workflow_runs')['workflow_runs'] == before,
