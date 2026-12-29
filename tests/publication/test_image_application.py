@@ -23,6 +23,7 @@ class ImageApplicationTests(unittest.TestCase):
         context.root = self.fixture.path.parent.absolute(); context.output = context.root / 'read-only'; context.output.mkdir()
         context.initial = {**fixture.controller, 'workflow_id': 41}; context.initial_used = False
         context.request = control.ControlRequest('dispatch', fixture.image, 10, 1)
+        context.source_blobs = object()
         context.budget = InvocationBudget(clock=lambda: 0); context.http_calls = 0; context.registry_reads = 0
         context.environment = {'BIJUX_PUBLICATION_APP_ID': str(APP_ID), 'BIJUX_PUBLICATION_ACTOR_ID': str(ACTOR_ID),
             'BIJUX_PUBLICATION_INSTALLATION_ID': '912', 'GH_TOKEN': 'represented-owning-read-token'}
@@ -79,7 +80,7 @@ class ImageApplicationTests(unittest.TestCase):
         with ExitStack() as stack:
             stack.enter_context(patch.object(application.client, 'installation_client', return_value=self.app))
             self.proof_broker = stack.enter_context(patch.object(application.claim_reads, 'Broker', return_value=context.broker))
-            stack.enter_context(patch.object(application.claim_reads, 'Reader', return_value=self.target))
+            self.proof_reader = stack.enter_context(patch.object(application.claim_reads, 'Reader', return_value=self.target))
             stack.enter_context(patch.object(application.source, 'prepare', return_value=self.proof))
             stack.enter_context(patch.object(application.candidate, 'prepare', return_value=self.candidate))
             self.binary_reader = stack.enter_context(patch.object(application.artifacts, 'CandidateArtifacts', return_value=SimpleNamespace()))
@@ -96,6 +97,7 @@ class ImageApplicationTests(unittest.TestCase):
         self.assertEqual(result['status'], 'claim-issued'); self.assertEqual(len(self.posts), 1)
         self.assertEqual(len(self.issued), 1)
         self.assertEqual(self.proof_broker.call_args.kwargs['token'], 'represented-owning-read-token')
+        self.assertIs(self.proof_reader.call_args.kwargs['blob_cache'], self.context.source_blobs)
         self.assertEqual(self.binary_reader.call_args.args[1], 'represented-owning-read-token')
         last_registry = len(self.events) - 1 - self.events[::-1].index('registry')
         self.assertEqual(self.events[last_registry + 1:], ['public', 'source', 'controller', 'candidate'])

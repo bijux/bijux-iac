@@ -42,7 +42,9 @@ class Controller:
         self.broker = claim_reads.Broker(self.root, gh=paths['gh'], token=environment.get('GH_TOKEN', ''),
             home=self.output / 'controller-read-home', budget=self.budget)
         closure = importlib.import_module(self.modules[1].__package__ + '.closure')
+        self.source_blobs = claim_reads.SourceBlobs(self.broker)
         self.controller_api = claim_reads.Reader('bijux/bijux-iac', broker=self.broker,
+            blob_cache=self.source_blobs,
             native_class=self.modules[-1].NativeAPI, closure=closure,
             actions=('actions/checkout', 'actions/upload-artifact', 'actions/download-artifact', 'actions/attest', 'actions/cache'))
         self.failure_readers = {'controller': self.controller_api}
@@ -128,6 +130,7 @@ class Controller:
         target_broker = claim_reads.Broker(self.root, gh=self.broker.pins['github']['path'],
             token=environment.get('GH_TOKEN', ''), home=self.output / 'target-read-home', budget=self.budget)
         target = claim_reads.Reader(subject['repository'], broker=target_broker,
+            blob_cache=self.source_blobs,
             native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
             actions=tuple(self.controller_api.actions), source_revision=subject['source_revision'])
         self.failure_readers['publisher'] = target
@@ -195,6 +198,7 @@ class Controller:
         def settle_bootstrap(row):
             if not bootstrap_history:
                 prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
+                    blob_cache=self.source_blobs,
                     native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
                     actions=tuple(self.controller_api.actions))
                 self.failure_readers['bootstrap-publisher'] = prior_reader
@@ -214,6 +218,7 @@ class Controller:
         def settle_prior(row):
             if not historical:
                 prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
+                    blob_cache=self.source_blobs,
                     native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
                     actions=tuple(self.controller_api.actions))
                 self.failure_readers['historical-publisher'] = prior_reader

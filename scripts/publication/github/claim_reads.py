@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import shutil
+import time
 from urllib.parse import parse_qsl, urlsplit
 
 from scripts.execution import inputs
@@ -87,14 +88,55 @@ class Broker:
         # host, proxy, token helper or socket setting is inherited.
 
 
+class SourceBlobs:
+    """Reuse verified raw Git bytes within one credential and invocation budget."""
+    def __init__(self, broker):
+        broker.check_origin('github')
+        require(isinstance(broker.execute, InvocationBudget), 'Shared bounded source invocation required')
+        self.budget = broker.execute
+        self.pin = dict(broker.pins['github'])
+        self.credential = hashlib.sha256(broker.environment['GH_TOKEN'].encode()).digest()
+        self.bodies = {}
+
+    def read(self, reader, repository, oid):
+        broker = reader.broker
+        reader.namespace(repository)
+        require(isinstance(oid, str) and re.fullmatch('[a-f0-9]{40}', oid), 'Exact public Git blob required')
+        broker.check_origin('github')
+        require(broker.execute is self.budget and broker.pins['github'] == self.pin
+                and hashlib.sha256(broker.environment['GH_TOKEN'].encode()).digest() == self.credential,
+                'Immutable source cache cannot cross invocation, credential or executable identity')
+        require(self.budget.clock() - self.budget.started < self.budget.seconds
+                and self.budget.bytes <= self.budget.maximum_bytes
+                and time.monotonic() - reader.native.started < reader.native.seconds
+                and reader.native.bytes <= reader.native.bytes_limit,
+                'Immutable source cache cannot outlive the shared reader budget')
+        key = (repository, oid)
+        body = self.bodies.get(key)
+        if body is None:
+            body = proof_transport.Reader.raw_blob(reader, repository, oid)
+        require(isinstance(body, bytes) and 0 < len(body) <= 16 * 1024 * 1024
+                and hashlib.sha1(b'blob ' + str(len(body)).encode() + b'\0' + body).hexdigest() == oid,
+                'Cached source bytes differ from their immutable Git blob')
+        self.bodies[key] = body
+        return body
+
+
 class Reader(proof_transport.Reader):
     """Read only fixed production roots and their accepted official action graph."""
-    def __init__(self, *args, source_revision=None, **kwargs):
+    def __init__(self, *args, source_revision=None, blob_cache=None, **kwargs):
         require(source_revision is None or isinstance(source_revision, str)
                 and re.fullmatch('[a-f0-9]{40}', source_revision),
                 'Source role catalogue requires its exact independently selected revision')
         self.source_revision = source_revision
+        require(blob_cache is None or isinstance(blob_cache, SourceBlobs), 'Owned immutable source cache required')
+        self.blob_cache = blob_cache
         super().__init__(*args, **kwargs)
+
+    def raw_blob(self, repository, oid):
+        if self.blob_cache is None:
+            return super().raw_blob(repository, oid)
+        return self.blob_cache.read(self, repository, oid)
 
     def source_role(self, repository, suffix):
         return self.source_revision is not None and repository == self.repository and re.fullmatch(
