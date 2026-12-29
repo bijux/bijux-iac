@@ -124,14 +124,21 @@ class SourceBlobs:
 
 class Reader(proof_transport.Reader):
     """Read only fixed production roots and their accepted official action graph."""
-    def __init__(self, *args, source_revision=None, blob_cache=None, **kwargs):
+    def __init__(self, *args, source_revision=None, blob_cache=None, controller_requests=False, **kwargs):
         require(source_revision is None or isinstance(source_revision, str)
                 and re.fullmatch('[a-f0-9]{40}', source_revision),
                 'Source role catalogue requires its exact independently selected revision')
         self.source_revision = source_revision
         require(blob_cache is None or isinstance(blob_cache, SourceBlobs), 'Owned immutable source cache required')
+        require(type(controller_requests) is bool, 'Explicit controller request allocation required')
+        require(not controller_requests or (args[0] if args else kwargs.get('repository')) == 'bijux/bijux-iac',
+                'Shared controller allocation requires the owning repository')
         self.blob_cache = blob_cache
         super().__init__(*args, **kwargs)
+        if controller_requests:
+            # Current and historical controller proof share this reader; every
+            # actual transport still reserves the same aggregate invocation.
+            self.native.request_limit = self.broker.execute.maximum_calls
 
     def raw_blob(self, repository, oid):
         if self.blob_cache is None:

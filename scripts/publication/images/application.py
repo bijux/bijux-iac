@@ -44,7 +44,7 @@ class Controller:
         closure = importlib.import_module(self.modules[1].__package__ + '.closure')
         self.source_blobs = claim_reads.SourceBlobs(self.broker)
         self.controller_api = claim_reads.Reader('bijux/bijux-iac', broker=self.broker,
-            blob_cache=self.source_blobs,
+            blob_cache=self.source_blobs, controller_requests=True,
             native_class=self.modules[-1].NativeAPI, closure=closure,
             actions=('actions/checkout', 'actions/upload-artifact', 'actions/download-artifact', 'actions/attest', 'actions/cache'))
         self.failure_readers = {'controller': self.controller_api}

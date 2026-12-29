@@ -286,6 +286,11 @@ metadata, source-role admissions, native frames, history and artifact metadata
 are always read through their existing live verification paths. The cache is
 neither persisted nor shared with another invocation.
 
+The owning controller reader uses the invocation's existing aggregate request
+ceiling for its combined current and historical proof work. Each actual read
+still consumes the same shared 512-call budget; other readers retain their
+160-call allocation. All reader byte and time bounds remain unchanged.
+
 The foundation workflow prepares only the pinned GitHub verifier and accepted
 portable Ruby parser through `python3 -B -m scripts.publication.images.runtime`.
 Parser archive, executable and complete library tree must match the accepted
