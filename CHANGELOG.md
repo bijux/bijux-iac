@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#109](https://github.com/bijux/bijux-iac/pull/109) — safe foundation controller failure diagnostics
+
+- Retain finite controller stages, allowlisted guard codes and sanitized App operation/status observations without credentials, provider bodies or arbitrary error text.
+- Append diagnostic metadata without replacing original receipt history, operation identity, write-attempt flags or unknown outcomes; keep failed diagnostic retention unavailable.
+- Qualify redaction, actual-status typing and original uncertain custody; the original preflight refusal remains unlocalized until an independently qualified diagnostic invocation.
+
 ### [#107](https://github.com/bijux/bijux-iac/pull/107) — source-based foundation image admission
 
 - Bind typed image requests, retained package exclusion, durable dispatch outcomes and minimal signed-claim inputs without adding App or registry grants.
