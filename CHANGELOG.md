@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#137](https://github.com/bijux/bijux-iac/pull/137) — Publication request preparation custody
+
+- Retain bounded invocation custody before parsing and source reads, with source-bound no-write refusals.
+- Bind later operation identity to its original invocation and preserve conservative handling of uncertain writes.
+
 ### [#136](https://github.com/bijux/bijux-iac/pull/136) — Cancelled publication verifier custody
 
 - Recognize the provider-confirmed stop before publisher execution for the accepted controller source.
