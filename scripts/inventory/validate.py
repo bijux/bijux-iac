@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import unicodedata
 
 from scripts.inventory.repositories import (
     BASELINE_REQUIRED_STATUS_CHECKS,
@@ -186,10 +187,12 @@ def validate_inventory(inventory: object) -> None:
         required_status_checks = branch.get("required_status_checks")
         if not isinstance(required_status_checks, list):
             fail(f"{name}: branch_protection.required_status_checks must be list")
-        if not all(isinstance(item, str) and item for item in required_status_checks):
+        if not all(isinstance(item, str) and item and item == item.strip()
+                   and all(unicodedata.category(char) != 'Cc' for char in item)
+                   for item in required_status_checks):
             fail(
                 f"{name}: branch_protection.required_status_checks entries "
-                "must be non-empty strings"
+                "must be non-empty, unpadded strings without control characters"
             )
         if len(required_status_checks) != len(set(required_status_checks)):
             fail(f"{name}: required status checks must be unique")
