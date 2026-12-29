@@ -1,6 +1,7 @@
 """Represented common families retain manual policy and authenticated source bounds."""
 import copy
 import hashlib
+import importlib
 import io
 import json
 from pathlib import Path
@@ -131,6 +132,18 @@ class CommonProducerTests(unittest.TestCase):
             self.assertEqual(value['jobs']['origin']['uses'].split('@')[1], 'a' * 40)
             checkout = value['jobs']['standard']['steps'][0]['with']
             self.assertEqual(checkout['repository'], 'bijux/bijux-iac'); self.assertFalse(checkout['persist-credentials'])
+            self.assertEqual(value['jobs']['report']['steps'][0]['with'], checkout)
+            closure = importlib.import_module(modules()[1].__package__ + '.closure')
+            revision = 'd' * 40 if mode.startswith('isolated') else 'b' * 40
+            source = {'repository': 'bijux/bijux-iac', 'repository_id': 1223469411,
+                      'owner_id': 222414480, 'revision': revision}
+            checked = closure.checkout_contract(value, source, context_repository='bijux/bijux-iac',
+                                                context_revision=revision)
+            self.assertEqual(checked['checkout_owners'], ['policy', 'report', 'standard'])
+            missing = copy.deepcopy(value); missing['jobs']['report']['steps'].pop(0)
+            with self.assertRaisesRegex(ValueError, 'explicit accepted checkout'):
+                closure.checkout_contract(missing, source, context_repository='bijux/bijux-iac',
+                                          context_revision=revision)
             self.assertEqual(value['jobs']['standard']['env']['BIJUX_REPOSITORY_PATH_BIJUX_IAC'],
                              '${{ github.workspace }}/tested-source')
 
