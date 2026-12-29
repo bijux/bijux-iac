@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#119](https://github.com/bijux/bijux-iac/pull/119) — historical claim failure diagnostics
+
+- Preserve finite historical verification substages and allowlisted underlying guards through the controller lifecycle wrapper without emitting arbitrary error messages.
+- Append numeric reader, invocation and binary-evidence observations to the original receipt while retaining all known or uncertain write custody.
+- Keep the original preflight refusal unexplained until a supported live observation identifies its guard; no retry, authority change or registry mutation is claimed.
+
 ### [#117](https://github.com/bijux/bijux-iac/pull/117) — digest bootstrap and verified public continuation
 
 - Bind digest-only bootstrap requests to retained signed claims and the same package/version exclusion as promotion.
