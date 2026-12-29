@@ -9,13 +9,14 @@ from scripts.execution.receipts import persist_receipt, require_sequence_capacit
 from scripts.publication import requests
 from scripts.publication.controller import Request
 from scripts.publication.credentials import require
-from scripts.publication.images import claims, exclusion
+from scripts.publication.images import claims, diagnostics, exclusion
 from scripts.publication.images.request import ImageRequest
 
 
 class Failure(ValueError):
     def __init__(self, receipt):
         self.receipt = copy.deepcopy(receipt)
+        self.diagnostic_guard = receipt.get('failed_guard')
         super().__init__('Foundation image control failed; retained outcome requires inspection')
 
 
@@ -137,6 +138,7 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
         acknowledged = isinstance(receipt.get('dispatch'), dict)
         receipt.update(status='dispatch-receipt-failed' if acknowledged else 'dispatch-failed' if attempted else 'blocked',
             failed_stage=phase, error_type=type(error).__name__,
+            failed_guard=diagnostics.guard(error),
             remote_writes=True if acknowledged else None if attempted else False,
             package_exclusion='retained' if acknowledged or attempted else 'not-acquired')
         # Once intent retention was entered, uncertainty in storage itself must

@@ -10,7 +10,7 @@ from scripts.governance.transition.github.proof_transport import Sources
 from scripts.io.json import strict_json
 from scripts.publication.credentials import ACTOR, ACTOR_ID, require
 from scripts.publication.github import claim_reads
-from scripts.publication.images import claims, publisher, verification
+from scripts.publication.images import claims, diagnostics, publisher, verification
 from scripts.publication.images.request import ImageRequest, canonical
 from scripts.standards.source import git
 
@@ -126,12 +126,19 @@ class Verifier:
     read transport, maintained verifier and existing binary/deadline budget.
     """
     def __init__(self, *, root, image, capability, controller_api, target_api, binary,
-                 modules, processes, parser, trusted_root, output, read_registry):
+                 modules, processes, parser, trusted_root, output, read_registry, progress=None):
         self.root, self.image, self.capability = root, image, capability
         self.controller_api, self.target_api, self.binary = controller_api, target_api, binary
         self.modules, self.processes, self.parser = modules, processes, parser
         self.trusted_root, self.output, self.read_registry = trusted_root, output, read_registry
+        require(progress is None or callable(progress), 'Historical diagnostic observer must be callable')
+        self.progress = progress
         self.cache = {}
+
+    def report(self, stage):
+        require(stage in diagnostics.RECOVERY_PHASES, 'Historical diagnostic stage is outside its source-owned scope')
+        if self.progress is not None:
+            self.progress(stage)
 
     def remaining(self):
         budget = self.binary.budget
@@ -140,6 +147,7 @@ class Verifier:
         return value
 
     def __call__(self, row):
+        self.report('recovery-custody')
         return settlement(row, contract=self.capability.contracts,
                           verify=lambda original: self.observe(original))
 
@@ -156,7 +164,9 @@ class Verifier:
         if key not in self.cache:
             self.cache[key] = self.prepare(image, claim, row)
         proof, fresh = self.cache[key]
+        self.report('recovery-registry')
         registry = self.read_registry(subject)
+        self.report('recovery-refresh')
         fresh()
         self.remaining()
         return {'claim': copy.deepcopy(proof['claim']), 'technical': copy.deepcopy(proof['technical']),
@@ -171,9 +181,12 @@ class Verifier:
         revision = controller['source_revision']; run_id = controller['run_id']
         require(revision == CONTROLLER_REVISION,
                 'Historical settlement requires the independently admitted affected controller revision')
+        self.report('recovery-controller-native')
         controller_frame = stable_frame(api.snapshot(run_id))
+        self.report('recovery-publisher-native')
         target_frame = stable_frame(target.snapshot(expected['run_id']))
         native = failed_publisher(target_frame, subject, contract=contract, expected=expected)
+        self.report('recovery-claim-artifact')
         name = claims.artifact_name(image, contract=contract)
         claim_rows = api.pages('/actions/runs/' + str(run_id) + '/artifacts', 'artifacts')['artifacts']
         selected = [value for value in claim_rows if value.get('name') == name]
@@ -189,6 +202,7 @@ class Verifier:
             path = directory / member
             with path.open('xb') as stream: stream.write(body)
             paths[member] = path
+        self.report('recovery-source-closure')
         graph, closure_sources = claim_reads.source_closure(api, self.parser,
             repository=claims.CONTROLLER['repository'], revision=revision, path=claims.CONTROLLER['workflow'])
         root_body = closure_sources(claims.CONTROLLER['repository'], revision, claims.CONTROLLER['workflow'])
@@ -197,6 +211,7 @@ class Verifier:
                 'Historical signed controller root differs from its retained accepted ancestor')
         policy = inline_policy(self.root, revision, controller_frame, graph,
                                capability.trust.ROOT_SHA256, root_body=root_body)
+        self.report('recovery-source-inputs')
         expected_inputs = committed_inputs(self.root, revision, remaining=self.remaining)
         retained_layout = {}
         def controller_fresh():
@@ -221,6 +236,7 @@ class Verifier:
         technical = {}
         def classify(authenticated):
             require(authenticated == claim, 'Historical technical proof borrowed another authenticated claim')
+            self.report('recovery-candidate-native')
             candidate_id = subject['candidate_run']
             candidate_frame = target.snapshot(candidate_id)
             capability.verification.native_candidate(candidate_frame, subject,
@@ -229,20 +245,24 @@ class Verifier:
             layout_name = contract.artifact_names(candidate_id, subject['candidate_attempt'])['layout']
             layout_meta = [value for value in rows if value.get('name') == layout_name]
             require(len(layout_meta) == 1, 'Original exact layout artifact is missing or ambiguous')
+            self.report('recovery-layout')
             self.binary.read(layout_meta[0], candidate_frame['run'], layout_name,
                 names={'layout.tar'}, output=directory / 'image')
             layout = capability.recovery.extract_layout(directory / 'image/layout.tar', directory / 'layout')
+            self.report('recovery-implementation')
             sources = Sources(target)
             sources.many([(subject['repository'], subject['source_revision'], path)
                           for path in capability.recovery.SOURCE_FILES])
             source_files = {path: sources(subject['repository'], subject['source_revision'], path)
                             for path in capability.recovery.SOURCE_FILES}
+            self.report('recovery-classifier')
             result = capability.recovery.pre_copy_refusal(subject, claim=authenticated, native=native,
                 layout_root=layout, source_files=source_files)
             technical.update(result)
             retained_layout.update(candidate=stable_frame(candidate_frame), artifacts=copy.deepcopy(rows),
                                    root=layout, source_files=source_files)
             return result
+        self.report('recovery-origin')
         verified = verification.verify(image, contract=contract, policy=policy, native=controller_frame,
             paths=paths, expected_source_inputs=expected_inputs, expected_publisher=expected,
             population=self.modules[2].population,

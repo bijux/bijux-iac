@@ -317,6 +317,19 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
             self.assertTrue(self.snapshots)
             surface.clear(); surface.update(original)
 
+    def test_historical_substage_is_finite_and_survives_a_real_origin_boundary_refusal(self):
+        stages=[];self.verifier.progress=stages.append
+        def refused(*args,**kwargs):
+            raise ValueError('Maintained execution-origin verification is unavailable or failed')
+        self.verifier.processes=SimpleNamespace(maintained=refused)
+        with self.assertRaisesRegex(ValueError,'Maintained execution-origin'):
+            self.verifier(self.row)
+        self.assertEqual(stages,['recovery-custody','recovery-controller-native','recovery-publisher-native',
+            'recovery-claim-artifact','recovery-source-closure','recovery-source-inputs','recovery-origin'])
+        self.assertFalse(self.events)
+        with self.assertRaisesRegex(ValueError,'source-owned scope'):
+            self.verifier.report('credential-sentinel')
+
     def test_another_historical_controller_source_or_receipt_owner_refuses_before_signature(self):
         with patch.object(recovery, 'CONTROLLER_REVISION', 'd' * 40), self.assertRaisesRegex(ValueError, 'affected controller revision'):
             self.verifier(self.row)

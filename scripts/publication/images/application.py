@@ -45,6 +45,7 @@ class Controller:
         self.controller_api = claim_reads.Reader('bijux/bijux-iac', broker=self.broker,
             native_class=self.modules[-1].NativeAPI, closure=closure,
             actions=('actions/checkout', 'actions/upload-artifact', 'actions/download-artifact', 'actions/attest', 'actions/cache'))
+        self.failure_readers = {'controller': self.controller_api}
         self.processes = Processes(self.broker)
         # Preserve every maintained verifier helper and byte contract; supply
         # only the already pinned, deadline-bound subprocess transport.
@@ -72,6 +73,10 @@ class Controller:
 
     def observe_app(self, value):
         self.last_app_request = copy.deepcopy(value)
+
+    def observe_recovery(self, stage):
+        require(stage in diagnostics.RECOVERY_PHASES, 'Historical diagnostic stage is outside its source-owned scope')
+        self.failure_phase = stage
 
     def app_factory(self, token):
         return client.bounded_factory(self.budget, factory=credentials.shared_api_factory(),
@@ -125,6 +130,7 @@ class Controller:
         target = claim_reads.Reader(subject['repository'], broker=target_broker,
             native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
             actions=tuple(self.controller_api.actions), source_revision=subject['source_revision'])
+        self.failure_readers['publisher'] = target
         sources = Sources(target)
         trust = self.capability.trust.materialize(claim_reads.fresh_directory(self.output / 'trust'))
         self.failure_phase = 'source-proof'
@@ -134,6 +140,7 @@ class Controller:
             trusted_root_sha256=self.capability.trust.ROOT_SHA256)
         binary = artifacts.CandidateArtifacts(subject['repository'], environment.get('GH_TOKEN', ''),
             native_class=self.modules[-1].NativeAPI, budget=self.budget, account_http=self.reserve_http)
+        self.failure_binary = binary
         self.failure_phase = 'candidate-proof'
         prepared = candidate.prepare(image, capability=self.capability, api=target, binary=binary,
             source_root=self.checkout if image.repository == 'bijux-std' else self.root,
@@ -178,6 +185,11 @@ class Controller:
             return result
         history = controller_history.History(api=self.controller_api, controller=self.initial,
             source_bytes=Sources(self.controller_api), parser=self.parser, artifacts=self.modules[3])
+        def read_history():
+            self.failure_phase = 'package-history'
+            value = history()
+            self.failure_phase = 'package-exclusion'
+            return value
         historical = {}
         bootstrap_history = {}
         def settle_bootstrap(row):
@@ -185,6 +197,7 @@ class Controller:
                 prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
                     native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
                     actions=tuple(self.controller_api.actions))
+                self.failure_readers['bootstrap-publisher'] = prior_reader
                 def old_registry(previous):
                     require(previous['destination'] == subject['destination']
                             and previous['release_tag'] == subject['release_tag'],
@@ -203,6 +216,7 @@ class Controller:
                 prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
                     native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
                     actions=tuple(self.controller_api.actions))
+                self.failure_readers['historical-publisher'] = prior_reader
                 def old_registry(previous):
                     require(previous['destination'] == subject['destination']
                             and previous['release_tag'] == subject['release_tag'],
@@ -214,8 +228,11 @@ class Controller:
                 historical['verifier'] = recovery.Verifier(root=self.root, image=image, capability=self.capability,
                     controller_api=self.controller_api, target_api=prior_reader, binary=binary,
                     modules=self.modules, processes=self.processes, parser=self.parser, trusted_root=trust,
-                    output=self.output / 'historical-publisher', read_registry=old_registry)
-            return historical['verifier'](row)
+                    output=self.output / 'historical-publisher', read_registry=old_registry,
+                    progress=self.observe_recovery)
+            value = historical['verifier'](row)
+            self.failure_phase = 'package-exclusion'
+            return value
         def final_admission(_subject):
             # The slow current registry census precedes complete final
             # native proofs. Its latency cannot turn an earlier source frame fresh.
@@ -231,7 +248,7 @@ class Controller:
         self.failure_phase = 'lifecycle'
         result = lifecycle.execute(image, contract=contract, operation=self.request.operation,
             read_controller=self.read_controller, admit_source=lambda _: proof.fresh(),
-            admit_publisher=publisher_admission, read_history=history,
+            admit_publisher=publisher_admission, read_history=read_history,
             dispatch=lambda _: app.dispatch_image(image, contract=contract,
                 deadline=time.monotonic() + self.remaining()),
             observe_publisher=lambda identifier: publisher.current_run(target, subject, identifier),
