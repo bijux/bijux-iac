@@ -17,6 +17,22 @@ SIGNER = 'iac / origin / execution origin'
 PUBLIC_READ_AUTHENTICATION = 'native-job-token-public-read'
 OWNERS = {name:{'frontend':False,'timeout_seconds':1200} for name in [*DUTIES.values(),GOVERNANCE]}
 
+# Explicit source-bound transition: no replacement product identity is admitted.
+ORIGINAL_PLAN_SCOPE = ('bijux-atlas', 'bijux-canon', 'bijux-core', 'bijux-genomics', 'bijux-gnss',
+    'bijux-masterclass', 'bijux-ontology', 'bijux-phylogenetics', 'bijux-pollenomics',
+    'bijux-proteomics', 'bijux-ro-crate-node', 'bijux.github.io')
+STANDALONE_PLAN_SCOPE = tuple(name for name in ORIGINAL_PLAN_SCOPE if name != 'bijux-ro-crate-node')
+SCOPE_TRANSITIONS = (
+    {'standard': 'b6a0dfb854dbd2ca058ecc9f6ea05322afb6c835',
+     'inventory_sha256': 'a48e21e3ffdf12e62c2e338f96420073676f0dc6dab40ff75b32f2db15febc0a',
+     'standard_pin_sha256': 'f06665268c6de96dcc773b229463195c85e1b0330189b65296b6ac0020a63f73',
+     'plan_scope': list(ORIGINAL_PLAN_SCOPE)},
+    {'standard': '29f34aa70f2c8500127cd5b3e27f457f651e0530',
+     'inventory_sha256': '58df62334fc6cd862491f26da061dfc86369650d91d9cdcbf4edc28c8d53e59a',
+     'standard_pin_sha256': 'cf6bf448c3190242d60302f66d7f2c045bf154b0446bb7a08bde893c24af01ea',
+     'plan_scope': list(STANDALONE_PLAN_SCOPE)},
+)
+
 
 def profile():
     from scripts.inventory.foundation_transition import contracts

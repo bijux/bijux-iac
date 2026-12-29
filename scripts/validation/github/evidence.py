@@ -16,7 +16,7 @@ def receive(api,native,inventory,name,member,*,archive_members):
     return metadata,archive['files'][member],archive['archive_sha256']
 
 
-def collect(api,native,identity,config,*,archive_members,inventory=None):
+def collect(api,native,identity,config,*,archive_members,inventory=None,expected_inputs=None):
     run=native['run'];suffix=str(run['id'])+'-'+str(run['run_attempt'])
     if inventory is None:inventory=api.pages('/actions/runs/'+str(run['id'])+'/artifacts','artifacts')['artifacts']
     artifacts=[];inputs=None;plan=None
@@ -35,7 +35,9 @@ def collect(api,native,identity,config,*,archive_members,inventory=None):
             'artifact_id':metadata['id'],'archive_sha256':digest,'member':member,'member_sha256':hashlib.sha256(body).hexdigest()})
         if duty=='plan':plan=value['plan']
     require(inputs and plan is not None,'Complete infrastructure obligations and nonempty plan inputs are required')
-    require(inputs==source_inputs.observe(api,identity['tested_source']['revision'],
-        authentication=config.get('public_read_authentication','anonymous')),
+    if expected_inputs is None:
+        expected_inputs=source_inputs.observe(api,identity['tested_source']['revision'],
+            authentication=config.get('public_read_authentication','anonymous'))
+    require(inputs==expected_inputs,
             'Duty input map differs from complete independently read immutable source bytes')
     return {'artifacts':artifacts,'input_digests':inputs,'plan_summary':plan}

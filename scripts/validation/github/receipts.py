@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import PurePosixPath
 from scripts.standards.source import require
-from scripts.validation.github.contracts import DUTIES, COMMANDS, PUBLIC_READ_AUTHENTICATION
+from scripts.validation.github.contracts import DUTIES, COMMANDS, PUBLIC_READ_AUTHENTICATION, ORIGINAL_PLAN_SCOPE, STANDALONE_PLAN_SCOPE
 
 
 def validate(value,duty,identity,*,terraform=None,plan_scope=None,authentication='anonymous'):
@@ -37,7 +37,8 @@ def validate(value,duty,identity,*,terraform=None,plan_scope=None,authentication
 def validate_plan(value,identity,*,plan_scope=None,authentication='anonymous'):
     require(authentication in {'anonymous',PUBLIC_READ_AUTHENTICATION},'Unadmitted expected plan authentication')
     plan=value.get('plan',{});require(plan.get('github_authentication')==authentication and plan.get('application_ready') is False
-        and plan.get('remote_writes') is False and isinstance(plan.get('scope'),list) and len(set(plan['scope']))==12
+        and plan.get('remote_writes') is False and isinstance(plan.get('scope'),list)
+        and tuple(plan['scope']) in (ORIGINAL_PLAN_SCOPE, STANDALONE_PLAN_SCOPE)
         and not set(plan['scope'])&{'bijux-std','bijux-iac'} and plan.get('public_reads',{}).get('failures')==0,
         'Plan scope or anonymous read-only boundary differs')
     if authentication != 'anonymous':
@@ -50,7 +51,8 @@ def validate_plan(value,identity,*,plan_scope=None,authentication='anonymous'):
         and receipt.get('commit')==identity['tested_source']['revision'] and receipt.get('input_digests')==value['input_digests'],
         'Plan receipt lacks exact successful nonprivileged inputs')
     roles=receipt.get('authority_roles',{})
-    require(isinstance(roles.get('github_development'),list) and len(roles['github_development'])==12
+    require(isinstance(roles.get('github_development'),list)
+        and len(roles['github_development'])==len(plan['scope'])
         and set(roles['github_development'])==set(plan['scope'])
         and roles.get('gitlab_development')==['bijux-iac','bijux-std'], 'Complete plan authority accounting differs')
     if plan_scope is not None:require(plan['scope']==sorted(plan_scope),'Plan borrowed another admitted inventory')

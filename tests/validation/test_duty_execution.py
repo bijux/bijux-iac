@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 from scripts.inventory.repositories import ROOT
 from scripts.validation.github import duties
-from scripts.validation.github.contracts import DUTIES,COMMANDS,PUBLIC_READ_AUTHENTICATION
+from scripts.validation.github.contracts import DUTIES,COMMANDS,PUBLIC_READ_AUTHENTICATION,ORIGINAL_PLAN_SCOPE
 from tests.validation.fixtures import checkout
 
 
@@ -31,7 +31,7 @@ class DutyExecutionTests(unittest.TestCase):
     def plan(self,native,environment,*,execute,runtime,native_token):
         self.assertEqual(native_token,self.environment['BIJUX_NATIVE_READ_TOKEN'])
         execute(COMMANDS['plan'][0],env=environment)
-        scope=['project-'+str(i) for i in range(12)]
+        scope=list(ORIGINAL_PLAN_SCOPE)
         return dict(github_authentication=PUBLIC_READ_AUTHENTICATION,scope=scope,
             public_reads={'version':2,'authentication':PUBLIC_READ_AUTHENTICATION,'failures':0,'remote_writes':False},
             application_ready=False,remote_writes=False,
