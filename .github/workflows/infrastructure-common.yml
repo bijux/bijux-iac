@@ -153,7 +153,7 @@
         "report"
       ],
       "if": "${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review') || (github.event.pull_request.user.login != 'dependabot[bot]' && (github.event.pull_request.user.login != 'github-actions[bot]' || github.event.pull_request.head.ref != 'automation/dependency-lock-refresh'))) && (always() && needs.standard.result == 'success' && needs.report.result == 'success' && (needs.policy.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.policy.result == 'skipped'))) }}",
-      "uses": "bijux/bijux-iac/.github/workflows/common-origin.yml@362114103b96b1a81b7baa3bae0a6e6d9d558b68",
+      "uses": "bijux/bijux-iac/.github/workflows/common-origin.yml@80cf57138431a6f78a5a8597244e0041a9104890",
       "permissions": {
         "contents": "read",
         "actions": "read",
