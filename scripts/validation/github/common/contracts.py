@@ -2,6 +2,7 @@
 import copy
 from scripts.standards.source import commit_id, require
 from scripts.validation.github import execution
+from scripts.validation.github.contracts import SCOPE_TRANSITIONS
 from scripts.validation.github.common import identity
 
 ROOT_PATH = '.github/workflows/infrastructure-common.yml'
@@ -28,8 +29,29 @@ def configuration(standard_revision, *, mode, tested_revision=None):
 
 
 def validate(value):
+    if isinstance(value, dict) and value.get('schema') == 2:
+        require(isinstance(value.get('execution'), dict), 'Common signer execution is unavailable')
+        require(execution.same(value, signer_configuration(
+            value.get('standard'), mode=value.get('execution', {}).get('mode'),
+            tested_revision=value.get('tested_revision'))),
+            'Common signer contract differs from its exact source-owned obligations')
+        return value
     require(isinstance(value, dict) and isinstance(value.get('execution'), dict)
             and execution.same(value, configuration(value.get('standard'),
             mode=value['execution'].get('mode'), tested_revision=value.get('tested_revision'))),
             'Common producer contract differs from its exact source-owned obligations')
+    return value
+
+
+def signer_configuration(standard_revision, *, mode, tested_revision=None):
+    """Bind the two reviewed standard pins to independently observed source bytes."""
+    value = configuration(standard_revision, mode=mode, tested_revision=tested_revision)
+    require(standard_revision == SCOPE_TRANSITIONS[0]['standard'],
+            'Common signer must originate from its accepted standard')
+    value['schema'] = 2
+    value['standard_transitions'] = [
+        {'standard': row['standard'], 'standard_pin_sha256': row['standard_pin_sha256'],
+         'inventory_sha256': row['inventory_sha256']}
+        for row in SCOPE_TRANSITIONS
+    ]
     return value
