@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#123](https://github.com/bijux/bijux-iac/pull/123) — shared controller request allocation
+
+- Align the owning image-controller reader with the existing aggregate 512-call invocation ceiling for combined current and historical proof work.
+- Keep other reader allocations at 160 calls and preserve all byte, time, live-refresh and provider-authority boundaries.
+- Verify pooled request enforcement through the maintained NativeAPI; retained earlier failures remain pre-write evidence, without a successful publication claim.
+
 ### [#121](https://github.com/bijux/bijux-iac/pull/121) — bounded immutable source reuse
 
 - Reuse verified raw Git blob bytes across one image-controller invocation while retaining fresh source metadata, native frames, artifact identities and complete request history.
