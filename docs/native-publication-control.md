@@ -53,7 +53,7 @@ A matching Hub head, new run ID or repeated command cannot clear that uncertaint
 ## Foundation image publication
 
 Foundation executable requests have their own immutable typed value. The owning
-Std image contract interprets candidate, digest-bootstrap and promotion strings; IaC binds the
+Std image contract interprets candidate, digest-bootstrap, promotion and mapping-repair strings; IaC binds the
 result to the exact foundation repository, numeric identity and source-owned
 package destination. Equivalent platform JSON maps have one canonical request
 identity. Candidate digest, attempt and evidence changes remain distinct request
@@ -67,7 +67,7 @@ JSON value. Its repository, source revision and release tag must agree with the
 separate controller headers. The source-validation run and attempt identify the
 foundation's native validation, independently of the candidate run and attempt
 inside the image request. Product candidate fields and GitLab pipeline selectors
-cannot substitute for either identity. Protected image control admits explicit digest bootstrap and promotion;
+cannot substitute for either identity. Protected image control admits explicit digest bootstrap, promotion and the recorded mapping-only repair;
 candidate construction remains a separate read-only producer operation.
 
 The image history reducer requires the provider's complete, physically bound
@@ -95,7 +95,7 @@ module search paths or learning implementation trust from an image candidate.
 
 Publication claim data binds the whole typed request and its package/version,
 the independent IaC controller source/run/attempt/job, and the acknowledged
-publisher source/run/attempt. Its admission window is at most 300 seconds.
+publisher source/run/attempt. Ordinary copy admission is at most 300 seconds.
 Expiry ends permission to begin copying; it never releases writer exclusion or
 asserts that an earlier publisher performed no write. Creating or validating this
 object is not signature verification, native admission or a grant. The publisher
@@ -141,8 +141,8 @@ for the same typed request and run share one verification with exact typed
 custody. Bootstrap and promotion retain distinct typed request identities even
 when their older product dispatch intent is identical; contradictory runs for
 one typed request still refuse. The supported continuation uses the same current
-installed controller revision. Settlement across a later controller revision,
-failed bootstrap recovery and an existing version remain unavailable.
+installed controller revision, apart from the explicitly recorded historical
+exception below. Generic failed-bootstrap and existing-version recovery remain unavailable.
 
 Promotion admission also requires fresh public fullgraph readability and complete
 authenticated tag absence before issuing its own claim. Both registry transports
@@ -301,6 +301,48 @@ digest, accepted Git ancestry, identical controller workflow and unchanged Std
 pin. Its maintained signature, complete original native custody, live public
 fullgraph and fresh authenticated tag absence remain required. Other historical
 bootstrap claims require separately admitted source policy.
+
+### Recorded mapping-only repair
+
+The mapping-repair operation is limited to the recorded Std `v0.1.0` image from
+`18213ee31fded2d67b63036736b4fd30694bf708`. Its original promotion run
+`52502302334`, attempt 1, successfully wrote the public version, qualified the
+public image and attested the mapping, but the final release-origin job failed
+after creating the GitHub release and before uploading its assets. That failed
+job cannot become a successful maintained mapping signer by reinterpreting its
+earlier attestation step.
+
+The eight dispatch fields still select the original image and candidate. A
+separate signer revision comes only from the independently verified accepted Std
+checkout. It identifies the current repair code and genuine current-main source
+proof, and is included in the normalized request identity. The outer controller
+commit and publisher claim bind that code revision; the image subject retains
+its original revision. Caller input cannot choose another signer or introduce
+a ninth dispatch field.
+
+Repair admission authenticates the exact original successful controller claim,
+its complete original native frame, the retained successful promotion receipt
+and both authenticated and credential-free complete OCI graph observations. The
+recorded controller receipt retains its original acknowledgment and the two
+earlier package settlements. Any later unknown writer, changed original custody
+or different repair still blocks; an identical acknowledged repair deduplicates.
+This preserves existing package custody rather than treating a present version
+as absent or retrying the original copy.
+
+The `mapping-repair` claim purpose is valid only in the new current
+`release_origin` job, with prepare successful and all image-build/copy owners
+positively skipped. Its source-owned admission window is at most 600 seconds.
+Every protected asset write requires a fresh current native/source observation,
+the original promotion proof and exact public image. Expiry never releases the
+package exclusion. The worker retains the existing 300-second invocation limit;
+normal copy admission also remains 300 seconds.
+
+The publisher can only fill missing exact assets on the recorded release using
+the unchanged mapping bytes. It cannot create another release, replace a tag,
+copy an OCI object or overwrite a different existing asset. A new successful
+maintained signer authenticates those original mapping bytes separately from
+the image source. Local fixtures represent external verification/provider
+responses; source acceptance alone does not claim successful hosted repair.
 
 The foundation workflow prepares only the pinned GitHub verifier and accepted
 portable Ruby parser through `python3 -B -m scripts.publication.images.runtime`.
