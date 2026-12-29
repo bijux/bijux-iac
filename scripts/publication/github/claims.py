@@ -130,7 +130,7 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
     identity = api.contracts.request_identity(request)
     image = ImageRequest.bind(identity['repository'], identity['inputs'], contract=api.contracts)
     subject = image.subject(contract=api.contracts)
-    require(subject['operation'] == 'promote', 'Only explicit promotion has an issued controller claim')
+    require(subject['operation'] in {'bootstrap', 'promote'}, 'Only explicit bootstrap or promotion has an issued controller claim')
     invocation(subject, run_id=publisher_run_id, attempt=publisher_attempt, purpose=purpose, environment=os.environ)
     expected_inputs = claim_reads.accepted_inputs(root, controller_revision)
     output = claim_reads.fresh_directory(artifacts_root)

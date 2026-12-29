@@ -37,8 +37,8 @@ class ControlRequest:
         repository = environment.get('PUBLICATION_TARGET_REPOSITORY', '')
         image = ImageRequest.bind(repository, strict_json(raw, max_bytes=16384), contract=contract)
         subject = image.subject(contract=contract)
-        require(subject['operation'] == 'promote',
-                'Image candidates use the separate read-only producer; protected control admits only promotion')
+        require(subject['operation'] in {'bootstrap', 'promote'},
+                'Image candidates use the separate read-only producer; protected control admits only digest bootstrap or promotion')
         require(environment.get('PUBLICATION_TARGET_COMMIT') == subject['source_revision']
                 and environment.get('PUBLICATION_TARGET_TAG') == subject['release_tag']
                 and not environment.get('PUBLICATION_TARGET_CANDIDATE_RUN')

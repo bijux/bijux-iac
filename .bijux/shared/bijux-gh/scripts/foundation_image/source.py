@@ -11,7 +11,7 @@ from types import ModuleType, SimpleNamespace
 import uuid
 
 CONSUMER_MODULES = ('__init__.py', 'declaration.py', 'runtime/__init__.py', 'runtime/contracts.py')
-API_MODULES = ('__init__.py', 'oci.py', 'contracts.py', 'evidence.py', 'mapping.py', 'trust.py', 'verification.py', 'census.py', 'qualification.py', 'promotion.py', 'registry.py', 'layout.py', 'recovery.py')
+API_MODULES = ('__init__.py', 'oci.py', 'contracts.py', 'evidence.py', 'mapping.py', 'trust.py', 'verification.py', 'census.py', 'qualification.py', 'promotion.py', 'registry.py', 'layout.py', 'recovery.py', 'bootstrap.py')
 RESOURCE_FILES = ('trust/root.jsonl',)
 EXTERNAL_FILES = ('bijux-gh/scripts/archive_release/tool.py', 'bijux-gh/scripts/archive_release/oras.lock.json')
 MAX_SOURCE_BYTES = 1024 * 1024
@@ -109,6 +109,7 @@ def load_api(shared_root, *, expected_source_files):
         registry = execute(prefix + '.registry', 'bijux-gh/scripts/foundation_image/registry.py', importer=local_import)
         execute(prefix + '.layout', 'bijux-gh/scripts/foundation_image/layout.py', importer=local_import)
         recovery = execute(prefix + '.recovery', 'bijux-gh/scripts/foundation_image/recovery.py', importer=local_import)
+        bootstrap = execute(prefix + '.bootstrap', 'bijux-gh/scripts/foundation_image/bootstrap.py', importer=local_import)
         oras = execute(prefix + '.oras_tool', 'bijux-gh/scripts/archive_release/tool.py')
         lock_bytes = sources['bijux-gh/scripts/archive_release/oras.lock.json']
         def install_tool(cache, *, fetch=None):
@@ -122,7 +123,7 @@ def load_api(shared_root, *, expected_source_files):
         for relative, expected in states.items():
             _, observed = captured(root / relative)
             require(observed == expected, 'image API source changed before closure completion')
-        return SimpleNamespace(api_schema_version=1, contracts=contracts, oci=oci, evidence=evidence, mapping=mapping, trust=trust, verification=verification, census=census, registry_reader=registry_reader, recovery=recovery, promotion=SimpleNamespace(registry_fact=promotion.registry_fact, verify_receipt=promotion.verify_receipt, publisher=promotion.publisher), source_sha256=fingerprint,
+        return SimpleNamespace(api_schema_version=1, contracts=contracts, oci=oci, evidence=evidence, mapping=mapping, trust=trust, verification=verification, census=census, registry_reader=registry_reader, recovery=recovery, bootstrap=bootstrap, promotion=SimpleNamespace(registry_fact=promotion.registry_fact, verify_receipt=promotion.verify_receipt, publisher=promotion.publisher), source_sha256=fingerprint,
                                source_files=dict(hashes), module_prefix=prefix)
     except BaseException:
         for name in reversed(registered):

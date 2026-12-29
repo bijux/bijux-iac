@@ -7,12 +7,13 @@
   "workflow_dispatch":
     "inputs":
       "operation":
-        "description": "Build/test a read-only candidate or request admitted promotion without rebuilding"
+        "description": "Build/test, bootstrap an immutable digest, or promote an already public digest without rebuilding"
         "type": "choice"
         "required": true
         "default": "candidate"
         "options":
           - "candidate"
+          - "bootstrap"
           - "promote"
       "accepted_commit":
         "description": "Full accepted GitHub source commit; never a mutable ref"
@@ -23,22 +24,22 @@
         "type": "string"
         "required": true
       "candidate_run":
-        "description": "Exact completed candidate workflow run; promotion only"
+        "description": "Exact completed candidate workflow run; bootstrap/promotion only"
         "type": "string"
         "required": false
         "default": ""
       "candidate_attempt":
-        "description": "Exact completed candidate attempt; promotion only"
+        "description": "Exact completed candidate attempt; bootstrap/promotion only"
         "type": "string"
         "required": false
         "default": ""
       "image_digest":
-        "description": "Exact tested OCI index or platform-leaf digest; promotion only"
+        "description": "Exact tested OCI index or platform-leaf digest; bootstrap/promotion only"
         "type": "string"
         "required": false
         "default": ""
       "platform_manifests_json":
-        "description": "Complete platform-to-manifest map; promotion only"
+        "description": "Complete platform-to-manifest map; bootstrap/promotion only"
         "type": "string"
         "required": false
         "default": ""
@@ -267,7 +268,7 @@
     "name": "image / promote"
     "runs-on": "ubuntu-24.04"
     "timeout-minutes": 15
-    "if": "${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}"
+    "if": "${{ (inputs.operation == 'bootstrap' || inputs.operation == 'promote') && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}"
     "needs":
       - "prepare"
     "permissions":
@@ -330,6 +331,14 @@
           "path": "artifacts/foundation-images/work/publication-diagnostics/promotion-failure.json\nartifacts/foundation-images/work/publication-diagnostics/commands-status.json"
           "if-no-files-found": "warn"
           "retention-days": 30
+      - "name": "Retain foundation-image-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}"
+        "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f"
+        "with":
+          "name": "foundation-image-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}"
+          "path": "artifacts/foundation-images/work/bootstrap/bootstrap.json"
+          "if-no-files-found": "error"
+          "retention-days": 30
+        "if": "${{ inputs.operation == 'bootstrap' }}"
       - "name": "Retain foundation-image-promotion-${{ github.run_id }}-${{ github.run_attempt }}"
         "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f"
         "with":
@@ -337,6 +346,7 @@
           "path": "artifacts/foundation-images/work/promotion/*"
           "if-no-files-found": "error"
           "retention-days": 30
+        "if": "${{ inputs.operation == 'promote' }}"
   "release_origin":
     "name": "image / release origin"
     "runs-on": "ubuntu-24.04"

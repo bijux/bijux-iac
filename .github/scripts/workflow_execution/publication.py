@@ -165,7 +165,7 @@ def project_foundation_controller(document: dict) -> dict:
     if jobs["promote"]["permissions"].get("packages") != "write" or jobs["release_origin"]["permissions"].get("contents") != "write":
         raise ValueError("foundation image writers require their explicit scoped permissions")
     predicates = {
-        "promote": ("${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}", ["prepare"]),
+        "promote": ("${{ (inputs.operation == 'bootstrap' || inputs.operation == 'promote') && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}", ["prepare"]),
         "release_origin": ("${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' && needs.promote.result == 'success' }}", ["prepare", "promote"]),
     }
     for name, (condition, needs) in predicates.items():

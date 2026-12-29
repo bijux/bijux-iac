@@ -10,7 +10,7 @@ DOWNLOAD='actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
 ATTEST='actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
 BASE='artifacts/foundation-images/work'
 CLI='python3 -B "${FOUNDATION_SHARED_ROOT}/bijux-gh/scripts/foundation_image/cli.py" '
-PROMOTE="${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}"
+PROMOTE="${{ (inputs.operation == 'bootstrap' || inputs.operation == 'promote') && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}"
 
 
 def checkout():
@@ -35,6 +35,14 @@ def build_diagnostics(arch,path,suffix):
             'with':{'name':'foundation-image-failure-'+arch+'-'+suffix,
                     'path':'\n'.join(path+'/'+name for name in (
                         'failure.json','commands.json','builder.json','build-intent.json','*.stdout','*.stderr')),
+                    'if-no-files-found':'warn','retention-days':30}}
+
+
+def publication_diagnostics(suffix):
+    return {'name':'Retain failed promotion diagnostics','if':'${{ failure() }}','uses':UPLOAD,
+            'with':{'name':'foundation-image-promotion-failure-'+suffix,
+                    'path':'\n'.join(BASE+'/publication-diagnostics/'+name for name in (
+                        'promotion-failure.json','commands-status.json')),
                     'if-no-files-found':'warn','retention-days':30}}
 
 
@@ -90,7 +98,10 @@ def render():
     jobs['promote']={'name':'image / promote','runs-on':'ubuntu-24.04','timeout-minutes':15,
         'if':PROMOTE,'needs':['prepare'],'permissions':{'contents':'read','actions':'read','checks':'read','packages':'write'},
         'steps':[checkout(),guard('promotion'),command('Promote only the admitted tested digest','promote',
-            env=publication_environment('promotion')),upload('foundation-image-promotion-'+suffix,BASE+'/promotion/*')]}
+            env=publication_environment('promotion')),
+            publication_diagnostics(suffix),
+            {**upload('foundation-image-bootstrap-'+suffix,BASE+'/bootstrap/bootstrap.json'),'if':"${{ inputs.operation == 'bootstrap' }}"},
+            {**upload('foundation-image-promotion-'+suffix,BASE+'/promotion/*'),'if':"${{ inputs.operation == 'promote' }}"}]}
     jobs['release_origin']={'name':'image / release origin','runs-on':'ubuntu-24.04','timeout-minutes':15,
         'if':"${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' && needs.promote.result == 'success' }}",
         'needs':['prepare','promote'],'permissions':{'contents':'write','actions':'read','checks':'read','packages':'read','id-token':'write','attestations':'write'},

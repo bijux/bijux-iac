@@ -154,11 +154,25 @@ Promotion and mapping commands repeat the exact closed guard inputs rather than
 inheriting a previous step's environment. Whole-package concurrency is
 non-cancelling and covers the final signature/mapping work.
 
-An unavailable first namespace is never treated as empty. Under the current
-verified package claim, the publisher can upload only the tested content by digest,
-without assigning a version. A fresh authenticated complete tag catalogue must
-then positively establish absence before assigning the version. Conflicting ORAS
-or executable bytes refuse, and uncertainty remains held with no automatic retry.
+An unavailable first namespace is never treated as empty. The explicit `bootstrap`
+operation uses the existing eight inputs and a current verified package claim to
+upload only the tested content by digest. It never assigns a version or runs the
+release-mapping owner. Its terminal `bootstrap.json` reports
+`awaiting-public-visibility`, exact claim/request/publisher identities, and fresh
+authenticated version-tag absence. It does not claim public visibility or release
+the durable package lease.
+
+After that run finishes, the owner can change the package visibility using its
+reported settings URL. This pause does not consume a running copy claim's expiry
+window. A separate `promote` request must independently verify the exact digest's
+complete graph through a fresh credential-free registry reader before assigning
+the version. Namespace creation is unavailable in that operation. The controller
+must authenticate the prior successful bootstrap and its receipt, verify current
+public digest readability and authenticated tag absence, and retain its history
+before accounting for the old lease. A saved receipt, dispatch acknowledgment or
+expiry grants nothing. Conflicting ORAS or executable bytes refuse, and uncertainty
+remains held with no automatic retry. The exact M3 historical pre-copy classifier
+is unchanged; it does not classify later bootstrap or promotion failures.
 
 ORAS receives a separate transport layout: the exact tested parent-index bytes
 also exist as their digest-addressed blob, referenced by a one-subject wrapper.

@@ -24,69 +24,7 @@ def failed_publisher(frame, subject, *, contract, expected):
     This historical observation is deliberately separate from the active copy
     stage. A skipped downstream owner is not a successful release receipt.
     """
-    claims.publisher(expected, subject, contract)
-    require(isinstance(frame, dict) and all(isinstance(frame.get(key), dict)
-            for key in ('repository', 'run', 'attempt', 'jobs', 'checks')),
-            'Complete historical publisher frame required')
-    repo = frame['repository']; run = frame['run']; attempt = frame['attempt']
-    require(repo.get('full_name') == expected['repository']
-            and type(repo.get('id')) is int and repo['id'] == expected['repository_id']
-            and type(repo.get('owner', {}).get('id')) is int
-            and repo['owner']['id'] == expected['owner_id']
-            and repo.get('default_branch') == 'main' and repo.get('private') is False
-            and repo.get('archived') is False and repo.get('disabled') is False,
-            'Historical publisher repository custody differs')
-    require(type(run.get('id')) is int and run['id'] == expected['run_id']
-            and type(run.get('run_attempt')) is int and run['run_attempt'] == expected['attempt']
-            and run.get('repository', {}).get('id') == expected['repository_id']
-            and run.get('head_sha') == expected['source_revision']
-            and run.get('path') == expected['workflow'] and run.get('head_branch') == 'main'
-            and run.get('event') == 'workflow_dispatch' and claims.positive(run.get('workflow_id'))
-            and claims.positive(run.get('check_suite_id'))
-            and run.get('status') == 'completed' and run.get('conclusion') == 'failure'
-            and all(run.get(key, {}).get('id') == ACTOR_ID for key in ('actor', 'triggering_actor'))
-            and run.get('actor', {}).get('login') == ACTOR
-            and all(attempt.get(key) == run.get(key) for key in
-                ('id', 'run_attempt', 'head_sha', 'workflow_id', 'check_suite_id', 'event', 'path',
-                 'status', 'conclusion')),
-            'Historical failed publisher source, App or highest attempt differs')
-    jobs = frame['jobs'].get('jobs'); checks = frame['checks'].get('check_runs')
-    require(isinstance(jobs, list) and isinstance(checks, list)
-            and type(frame['jobs'].get('total_count')) is int
-            and frame['jobs']['total_count'] == len(jobs) == len(publisher.JOBS)
-            and type(frame['checks'].get('total_count')) is int
-            and frame['checks']['total_count'] == len(checks) == len(publisher.JOBS)
-            and all(isinstance(row, dict) for row in jobs + checks)
-            and {row.get('name') for row in jobs} == set(publisher.JOBS)
-            and {row.get('name') for row in checks} == set(publisher.JOBS)
-            and all(claims.positive(row.get('id')) for row in jobs + checks)
-            and len({row['id'] for row in jobs}) == len(jobs)
-            and len({row['id'] for row in checks}) == len(checks),
-            'Historical publisher requires all seven distinct physical jobs and checks')
-    by_name = {row['name']: row for row in checks}
-    for job in jobs:
-        name = job['name']; check = by_name[name]
-        conclusion = 'success' if name == publisher.JOBS[0] else 'failure' if name == publisher.JOBS[5] else 'skipped'
-        url = 'https://api.github.com/repos/' + expected['repository'] + '/check-runs/' + str(check['id'])
-        require(type(job.get('run_id')) is int and job['run_id'] == expected['run_id']
-                and type(job.get('run_attempt')) is int and job['run_attempt'] == expected['attempt']
-                and job.get('head_sha') == expected['source_revision']
-                and job.get('check_run_url') == check.get('url') == url
-                and check.get('head_sha') == expected['source_revision']
-                and check.get('check_suite', {}).get('id') == run['check_suite_id']
-                and check.get('app', {}).get('id') == 15368
-                and check.get('app', {}).get('slug') == 'github-actions'
-                and job.get('status') == check.get('status') == 'completed'
-                and job.get('conclusion') == check.get('conclusion') == conclusion,
-                'Historical physical job/check association, App, head or lifecycle differs')
-        if conclusion != 'skipped':
-            require(publisher.timestamp(run.get('run_started_at')) <= publisher.timestamp(job.get('started_at'))
-                    <= publisher.timestamp(job.get('completed_at')),
-                    'Historical publisher physical owner predates its attempt')
-    promote = next(row for row in jobs if row['name'] == publisher.JOBS[5])
-    check = by_name[publisher.JOBS[5]]
-    return {**copy.deepcopy(expected), 'status': 'completed', 'conclusion': 'failure',
-            'promote_job_id': promote['id'], 'promote_check_id': check['id']}
+    return publisher.terminal(frame, subject, contract=contract, expected=expected, conclusion='failure')
 
 
 def settlement(row, *, contract, verify):

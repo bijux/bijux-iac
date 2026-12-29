@@ -68,7 +68,7 @@ def native_candidate(native, request, policy):
             and positive(run.get('workflow_id')) and run['workflow_id'] == policy['workflow_id']
             and run.get('status') == 'completed' and run.get('conclusion') == 'success',
             'Candidate actual manual workflow, source, successful run or attempt differs')
-    if request['operation'] == 'promote':
+    if request['operation'] in {'bootstrap', 'promote'}:
         require(run['id'] == request['candidate_run'] and run['run_attempt'] == request['candidate_attempt'],
                 'Candidate differs from the exact requested run and current attempt')
     require(all(positive(attempt.get(key)) for key in ('id', 'run_attempt', 'workflow_id', 'check_suite_id'))

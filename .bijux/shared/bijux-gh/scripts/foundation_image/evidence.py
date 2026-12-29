@@ -72,7 +72,7 @@ def producer(value, request):
             'candidate producer differs from its independently selected owning source/workflow')
     require(all(type(value[key]) is int and value[key] > 0 for key in ('run_id', 'attempt')),
             'candidate producer requires real positive native run and attempt identities')
-    if request['operation'] == 'promote':
+    if request['operation'] in {'bootstrap', 'promote'}:
         require(value['run_id'] == request['candidate_run'] and value['attempt'] == request['candidate_attempt'],
                 'candidate producer differs from the exact requested native attempt')
     return value
@@ -104,7 +104,7 @@ def candidate(value, *, request, expected_producer, files):
     for body in platforms.values():
         digest(body)
     require(len(set(platforms.values())) == len(platforms), 'candidate platforms cannot borrow one platform manifest')
-    if request['operation'] == 'promote':
+    if request['operation'] in {'bootstrap', 'promote'}:
         require(image == request['image_digest'] and equal(platforms, request['platform_manifests']),
                 'candidate image/platform graph differs from the requested tested bytes')
         require(sha256(canonical(value)) == request['candidate_evidence_sha256'],

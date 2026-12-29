@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib
 import json
 import os
@@ -18,7 +19,7 @@ from scripts.publication.controller import Request as ProductRequest
 from scripts.publication.credentials import require
 from scripts.publication.github import claim_reads
 from scripts.publication.images import artifacts, boundary, candidate, client, control, controller, controller_history
-from scripts.publication.images import diagnostics, issuer, lifecycle, publisher, recovery, registry, runtime, source
+from scripts.publication.images import bootstrap, diagnostics, issuer, lifecycle, publisher, recovery, registry, runtime, source
 from scripts.publication.images.request import canonical
 from scripts.standards import ci, images
 
@@ -141,6 +142,19 @@ class Controller:
         self.failure_phase = 'registry-runtime'
         registry_reader = registry.open_reader(self.capability, subject, broker=self.broker,
             output=self.output, token=environment.get('GH_TOKEN', ''), actor='bijux')
+        anonymous = {}; public_reads = 0
+        def public_digest(previous):
+            nonlocal public_reads
+            require(canonical({**previous, 'operation': subject['operation']}) == canonical(subject),
+                    'Public digest observation cannot borrow another source or candidate')
+            if not anonymous:
+                anonymous['reader'] = registry.open_reader(self.capability, subject, broker=self.broker,
+                    output=self.output, token=None, actor=None)
+            public_reads += 1
+            value = anonymous['reader'].public_pull(self.output / ('public-digest-' + str(public_reads)),
+                                                    subject['image_digest'])
+            self.remaining()
+            return self.capability.bootstrap.verify_public_digest(value, previous)
         def publisher_admission(_subject):
             require(source.workflow(target, self.capability.contracts.profile(subject['repository'])['workflow'])
                     == prepared.summary()['workflow_id'], 'Owning image publisher workflow changed')
@@ -154,11 +168,36 @@ class Controller:
                 registry_fact=self.capability.promotion.registry_fact)
             require(fact['registry_before']['state'] != 'present',
                     'Existing version recovery is unavailable; no overwrite or inferred successful receipt')
-            return {'status': 'admitted', 'repository': subject['repository'], 'commit': subject['source_revision'],
+            result = {'status': 'admitted', 'repository': subject['repository'], 'commit': subject['source_revision'],
                     'candidate': prepared.summary(), 'current_writer_boundary': fact}
+            if subject['operation'] == 'promote':
+                require(fact['registry_before']['state'] == 'absent',
+                        'Promotion requires complete authenticated version absence after digest bootstrap')
+                public = public_digest(subject)
+                result['public_digest_graph_sha256'] = hashlib.sha256(canonical(public['graph'])).hexdigest()
+            return result
         history = controller_history.History(api=self.controller_api, controller=self.initial,
             source_bytes=Sources(self.controller_api), parser=self.parser, artifacts=self.modules[3])
         historical = {}
+        bootstrap_history = {}
+        def settle_bootstrap(row):
+            if not bootstrap_history:
+                prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
+                    native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
+                    actions=tuple(self.controller_api.actions))
+                def old_registry(previous):
+                    require(previous['destination'] == subject['destination']
+                            and previous['release_tag'] == subject['release_tag'],
+                            'Bootstrap registry read cannot borrow another package/version')
+                    self.registry_reads += 1
+                    return registry_reader.read(self.output / ('registry-' + str(self.registry_reads)))
+                bootstrap_history['verifier'] = bootstrap.Verifier(root=self.root, image=image,
+                    capability=self.capability, controller_revision=self.initial['commit_sha'],
+                    controller_api=self.controller_api, target_api=prior_reader, modules=self.modules,
+                    processes=self.processes, parser=self.parser, trusted_root=trust,
+                    output=self.output / 'bootstrap-publisher', remaining=self.remaining,
+                    read_registry=old_registry, read_public=public_digest)
+            return bootstrap_history['verifier'](row)
         def settle_prior(row):
             if not historical:
                 prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
@@ -198,7 +237,7 @@ class Controller:
             observe_publisher=lambda identifier: publisher.current_run(target, subject, identifier),
             retain=self.journal, publish_claim=lambda claim, name:
                 bool(issuer.emit(self.root, image, claim, contract=contract, environment=environment)),
-            verify_pre_copy=settle_prior, final_admission=final_admission)
+            verify_pre_copy=settle_prior, verify_bootstrap=settle_bootstrap, final_admission=final_admission)
         with (self.output / 'source-proof.json').open('xb') as stream: stream.write(canonical(proof.result) + b'\n')
         with (self.output / 'history-observation.json').open('xb') as stream: stream.write(canonical(history.observation()) + b'\n')
         self.remaining()
