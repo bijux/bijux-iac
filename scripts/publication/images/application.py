@@ -44,7 +44,7 @@ class Controller:
         closure = importlib.import_module(self.modules[1].__package__ + '.closure')
         self.source_blobs = claim_reads.SourceBlobs(self.broker)
         self.controller_api = claim_reads.Reader('bijux/bijux-iac', broker=self.broker,
-            blob_cache=self.source_blobs, controller_requests=True,
+            blob_cache=self.source_blobs, shared_requests=True,
             native_class=self.modules[-1].NativeAPI, closure=closure,
             actions=('actions/checkout', 'actions/upload-artifact', 'actions/download-artifact', 'actions/attest', 'actions/cache'))
         self.failure_readers = {'controller': self.controller_api}
@@ -129,7 +129,7 @@ class Controller:
         self.failure_phase = 'source-proof-runtime'
         target_broker = claim_reads.Broker(self.root, gh=self.broker.pins['github']['path'],
             token=environment.get('GH_TOKEN', ''), home=self.output / 'target-read-home', budget=self.budget)
-        target = claim_reads.Reader(subject['repository'], broker=target_broker,
+        target = claim_reads.Reader(subject['repository'], broker=target_broker, shared_requests=True,
             blob_cache=self.source_blobs,
             native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
             actions=tuple(self.controller_api.actions), source_revision=subject['source_revision'])
@@ -197,7 +197,7 @@ class Controller:
         bootstrap_history = {}
         def settle_bootstrap(row):
             if not bootstrap_history:
-                prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
+                prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker, shared_requests=True,
                     blob_cache=self.source_blobs,
                     native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
                     actions=tuple(self.controller_api.actions))
@@ -217,7 +217,7 @@ class Controller:
             return bootstrap_history['verifier'](row)
         def settle_prior(row):
             if not historical:
-                prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
+                prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker, shared_requests=True,
                     blob_cache=self.source_blobs,
                     native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
                     actions=tuple(self.controller_api.actions))

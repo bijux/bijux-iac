@@ -133,27 +133,41 @@ class ClaimSourceBlobTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'outlive'): reader.raw_blob(REPOSITORY, self.oid())
         self.assertEqual(self.blobs, 1)
 
-    def test_controller_allocation_uses_actual_maintained_native_api_and_same_shared_cap(self):
+    def test_all_owning_readers_share_one_aggregate_cap_and_standalone_keeps_default(self):
         native = load_ci(ROOT)[-1].NativeAPI
         def reader(repository=REPOSITORY, **kwargs):
             return Reader(repository, broker=self.broker, native_class=native,
                 closure=SimpleNamespace(identity=lambda *args: args), **kwargs)
-        controller = reader(controller_requests=True); other = reader()
+        controller = reader(shared_requests=True); publisher = reader(shared_requests=True)
+        historical = reader(shared_requests=True); other = reader()
         self.assertEqual(controller.native.request_limit, self.budget.maximum_calls)
+        self.assertEqual(publisher.native.request_limit, self.budget.maximum_calls)
+        self.assertEqual(historical.native.request_limit, self.budget.maximum_calls)
         self.assertEqual(other.native.request_limit, 160)
         self.assertEqual((controller.native.seconds, controller.native.bytes_limit), (300, 64 * 1024 * 1024))
-        for _ in range(200): controller.metadata(REPOSITORY)
-        self.assertGreater(controller.native.requests, 160)
-        for _ in range(100): other.metadata(REPOSITORY)
-        while self.budget.calls < self.budget.maximum_calls: controller.metadata(REPOSITORY)
+        for _ in range(161): publisher.metadata(REPOSITORY)
+        self.assertGreater(publisher.native.requests, 160)
+        for _ in range(100): controller.metadata(REPOSITORY)
+        for _ in range(100): historical.metadata(REPOSITORY)
+        while self.budget.calls < self.budget.maximum_calls: publisher.metadata(REPOSITORY)
         self.assertEqual(self.budget.calls, 512)
-        with self.assertRaisesRegex(ValueError, 'API invocation budget'): controller.metadata(REPOSITORY)
+        with self.assertRaisesRegex(ValueError, 'API invocation budget'): historical.metadata(REPOSITORY)
         self.assertEqual(self.budget.calls, 512)
         self.assertEqual(self.budget.maximum_bytes, 64 * 1024 * 1024)
         self.assertEqual(self.budget.seconds, 300)
-        with self.assertRaisesRegex(ValueError, 'owning repository'):
+        with self.assertRaisesRegex(ValueError, 'owning foundation'):
             # Refusal happens before any additional provider response.
-            reader('bijux/bijux-std', controller_requests=True)
+            reader('bijux/unrelated', shared_requests=True)
+
+    def test_standalone_reader_still_refuses_its_161st_native_request(self):
+        native = load_ci(ROOT)[-1].NativeAPI
+        reader = Reader(REPOSITORY, broker=self.broker, native_class=native,
+                        closure=SimpleNamespace(identity=lambda *args: args))
+        while reader.native.requests < 160:
+            reader.metadata(REPOSITORY)
+        with self.assertRaisesRegex(ValueError, 'Native family observation budget'):
+            reader.metadata(REPOSITORY)
+        self.assertLess(self.budget.calls, self.budget.maximum_calls)
 
 
 if __name__ == '__main__':

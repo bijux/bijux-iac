@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#132](https://github.com/bijux/bijux-iac/pull/132) — shared source-reader allocation
+
+- Allocate publication source readers against the existing shared invocation limit while retaining standalone reader defaults.
+- Preserve the aggregate request, time and byte limits across current and historical proof reads.
+
 ### [#128](https://github.com/bijux/bijux-iac/pull/128) — accepted source checkout for common report
 
 - Check out the exact tested source in the common report job, satisfying the maintained source-proof contract without changing the verifier.

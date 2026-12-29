@@ -143,8 +143,9 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
         bootstrap = importlib.import_module(attestation.__package__.removesuffix('.provenance') + '.runtime.bootstrap')
         parser = claim_reads.StructuralParser(bootstrap, processes)
     controller_api = claim_reads.Reader(contract_claims.CONTROLLER['repository'],
-        broker=broker, native_class=native.NativeAPI, closure=closure)
-    target_api = claim_reads.Reader(subject['repository'], broker=broker, native_class=native.NativeAPI, closure=closure)
+        broker=broker, native_class=native.NativeAPI, closure=closure, shared_requests=True)
+    target_api = claim_reads.Reader(subject['repository'], broker=broker, native_class=native.NativeAPI,
+                                    closure=closure, shared_requests=True)
     expected_publisher = current_target(target_api, subject, contract=api.contracts,
         run_id=publisher_run_id, attempt=publisher_attempt, purpose=purpose)
     current_controller(controller_api, controller_revision)
