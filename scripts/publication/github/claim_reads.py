@@ -89,6 +89,26 @@ class Broker:
 
 class Reader(proof_transport.Reader):
     """Read only fixed production roots and their accepted official action graph."""
+    def __init__(self, *args, source_revision=None, **kwargs):
+        require(source_revision is None or isinstance(source_revision, str)
+                and re.fullmatch('[a-f0-9]{40}', source_revision),
+                'Source role catalogue requires its exact independently selected revision')
+        self.source_revision = source_revision
+        super().__init__(*args, **kwargs)
+
+    def source_role(self, repository, suffix):
+        return self.source_revision is not None and repository == self.repository and re.fullmatch(
+            r'/actions/workflows/[1-9][0-9]*/runs', urlsplit(suffix).path) is not None
+
+    def request(self, suffix, **kwargs):
+        value = super().request(suffix, **kwargs)
+        if self.source_role(self.repository, suffix):
+            require(isinstance(value, dict) and isinstance(value.get('workflow_runs'), list)
+                    and all(isinstance(row, dict) and row.get('head_sha') == self.source_revision
+                            and row.get('head_branch') == 'main' for row in value['workflow_runs']),
+                    'Source role catalogue escaped its exact accepted SHA/main scope')
+        return value
+
     def namespace(self, repository):
         require(repository in proof_transport.FOUNDATIONS or repository == 'ruby/setup-ruby'
                 or isinstance(repository, str) and re.fullmatch(r'actions/[A-Za-z0-9_.-]+', repository),
@@ -118,7 +138,17 @@ class Reader(proof_transport.Reader):
                     and re.fullmatch(r'[1-9]|10', dict(pairs)['page']),
                     'Claim artifact query must retain its exact source-owned name and pagination')
             return 'repos/' + repository + suffix
-        return super().route(repository, suffix)
+        route = super().route(repository, suffix)
+        if self.source_role(repository, suffix):
+            route += ('&' if parsed.query else '?') + 'head_sha=' + self.source_revision + '&branch=main'
+        return route
+
+    def observation(self):
+        value = super().observation()
+        if self.source_revision is not None:
+            value['source_role_scope'] = {'head_sha': self.source_revision, 'branch': 'main',
+                                         'statuses': 'all', 'events': 'all'}
+        return value
 
 
 def claim_artifacts(reader, name):

@@ -206,6 +206,11 @@ checks the exact inline signer and typed candidate subject. The invocation then
 reuses that immutable verification while rereading complete native candidate
 frames, artifacts, source bytes and highest attempt before dispatch. A saved
 candidate report cannot construct this live source-owned admission capability.
+Source-role catalogues are requested directly for the independently selected
+accepted SHA and `main`, retaining complete pagination and every status/event.
+A newer failed or pending current-source role therefore still supersedes an
+older success. Unrelated old branches do not consume the proof budget. The
+controller's durable request history remains a separate unfiltered census.
 
 The foundation workflow prepares only the pinned GitHub verifier and accepted
 portable Ruby parser through `python3 -B -m scripts.publication.images.runtime`.

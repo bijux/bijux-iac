@@ -116,7 +116,7 @@ class Controller:
             token=environment.get('GH_TOKEN', ''), home=self.output / 'target-read-home', budget=self.budget)
         target = claim_reads.Reader(subject['repository'], broker=target_broker,
             native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
-            actions=tuple(self.controller_api.actions))
+            actions=tuple(self.controller_api.actions), source_revision=subject['source_revision'])
         sources = Sources(target)
         trust = self.capability.trust.materialize(self.output / 'trust')
         proof = source.prepare(self.root, image.repository, subject['source_revision'], self.request.source_run_id,
