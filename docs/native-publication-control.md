@@ -286,10 +286,10 @@ metadata, source-role admissions, native frames, history and artifact metadata
 are always read through their existing live verification paths. The cache is
 neither persisted nor shared with another invocation.
 
-The owning controller reader uses the invocation's existing aggregate request
-ceiling for its combined current and historical proof work. Each actual read
-still consumes the same shared 512-call budget; other readers retain their
-160-call allocation. All reader byte and time bounds remain unchanged.
+Each owning invocation reader uses the existing aggregate request ceiling for
+combined current and historical proof work. Each actual read still consumes the
+same shared 512-call budget; standalone readers retain their 160-call
+allocation. All reader byte and time bounds remain unchanged.
 
 Candidate freshness is scoped to the candidate role in the shared image
 workflow. Only positively identified publication App runs are excluded; newer
