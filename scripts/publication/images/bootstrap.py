@@ -12,6 +12,24 @@ from scripts.publication.images import claims, publisher, recovery, source, veri
 from scripts.publication.images.request import ImageRequest, canonical
 from scripts.standards.source import git
 
+RETAINED_CONTROLLER = 'f42b211d3313a561e927074ef8382f777b7e2d3b'
+RETAINED_CLAIM = 'f783a4de42b68b9239225cfe96258eeebf0d0486502a7e857accf5911ae83a09'
+
+
+def controller_source(root, claim, current_revision, remaining):
+    """Retain one independently recorded bootstrap across source maintenance."""
+    revision = claim['controller']['source_revision']
+    if revision == current_revision:
+        return
+    require(revision == RETAINED_CONTROLLER and claims.digest(claim) == RETAINED_CLAIM,
+            'Historical bootstrap requires its exact independently recorded controller claim')
+    def read(*args):
+        return git(root, *args, binary=True, timeout=min(60, remaining()))
+    read('merge-base', '--is-ancestor', revision, current_revision)
+    for path in (claims.CONTROLLER['workflow'], '.github/standards/bijux-std.sha'):
+        require(read('show', revision + ':' + path) == read('show', current_revision + ':' + path),
+                'Historical bootstrap workflow or accepted shared source changed')
+
 
 def continuation(previous, current, *, contract):
     """A bootstrap's digest cannot reserve a different source, version or candidate."""
@@ -117,8 +135,7 @@ class Verifier:
         image = ImageRequest.from_identity(row['receipt']['foundation_image_request'], contract=contract)
         subject = image.subject(contract=contract); expected = claim['publisher']
         controller = claim['controller']; revision = controller['source_revision']; run_id = controller['run_id']
-        require(revision == self.controller_revision,
-                'Bootstrap settlement requires the independently installed current controller revision')
+        controller_source(self.root, claim, self.controller_revision, self.remaining)
         directory = claim_reads.fresh_directory(self.output / claims.digest(claim))
         controller_frame = recovery.stable_frame(api.snapshot(run_id))
         target_frame = recovery.stable_frame(target.snapshot(expected['run_id']))

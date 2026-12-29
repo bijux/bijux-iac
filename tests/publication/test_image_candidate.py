@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.publication.images import candidate
+from scripts.publication.credentials import ACTOR, ACTOR_ID
 from tests.publication import test_image_history as histories
 from tests.publication import test_image_source_proofs as sources
 from tests.publication.fixtures import zip_files
@@ -109,3 +110,39 @@ class CandidateAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError): candidate.VerifiedCandidate({}, {}, lambda: {}, {}, token=object())
         self.capability.verification.candidate = lambda *args, **kwargs: {'status': 'verified-candidate'}
         with self.assertRaises(ValueError): self.invoke()
+
+    def publisher_row(self):
+        row = copy.deepcopy(self.native['run'])
+        row.update(id=8, run_number=8, actor={'id': ACTOR_ID, 'login': ACTOR, 'type': 'Bot'},
+                   triggering_actor={'id': ACTOR_ID, 'login': ACTOR, 'type': 'Bot'})
+        return row
+
+    def test_newer_exact_app_publisher_does_not_replace_candidate_in_initial_or_fresh_checks(self):
+        row = self.publisher_row(); self.api.rows[41].append(row)
+        result = self.invoke()
+        self.assertEqual(result.summary()['run_id'], 7)
+        with patch.object(candidate, 'clean_checkout', return_value=self.source_root):
+            self.assertEqual(result.fresh(), result.summary())
+        # Generic source-role selection retains its original all-run semantics.
+        self.assertEqual(candidate.source.latest(self.api, 41, sources.SHA, {'workflow_dispatch'})['id'], 8)
+
+    def test_newer_owner_pending_failed_and_unknown_actor_candidates_still_supersede(self):
+        for state, actor in [('queued', candidate.source.OWNER), ('failure', candidate.source.OWNER), ('failure', 999)]:
+            with self.subTest(state=state, actor=actor):
+                row = copy.deepcopy(self.native['run']); row.update(id=9, run_number=9)
+                row.update(status='queued' if state == 'queued' else 'completed', conclusion=None if state == 'queued' else 'failure')
+                row['actor'] = {'id': actor}; self.api.rows[41] = [self.native['run'], row]
+                with self.assertRaisesRegex(ValueError, 'newer'): self.invoke()
+                self.assertEqual(self.signature_calls, [])
+
+    def test_ambiguous_app_actor_trigger_or_workflow_cannot_be_silently_ignored(self):
+        for field in ('login', 'type', 'trigger', 'path', 'workflow'):
+            with self.subTest(field=field):
+                row = self.publisher_row()
+                if field in {'login', 'type'}: row['actor'][field] = 'foreign'
+                elif field == 'trigger': row['triggering_actor']['id'] = 999
+                elif field == 'path': row['path'] = '.github/workflows/foreign.yml'
+                else: row['workflow_id'] = 999
+                self.api.rows[41] = [self.native['run'], row]
+                with self.assertRaisesRegex(ValueError, 'ambiguous'): self.invoke()
+                self.assertEqual(self.signature_calls, [])

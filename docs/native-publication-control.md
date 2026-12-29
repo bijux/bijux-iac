@@ -291,6 +291,17 @@ ceiling for its combined current and historical proof work. Each actual read
 still consumes the same shared 512-call budget; other readers retain their
 160-call allocation. All reader byte and time bounds remain unchanged.
 
+Candidate freshness is scoped to the candidate role in the shared image
+workflow. Only positively identified publication App runs are excluded; newer
+owner or unknown-actor runs still supersede the selected candidate even when
+pending or failed. Generic source-role freshness remains unchanged.
+The recorded bootstrap claim from accepted controller `f42b211d3313a561e927074ef8382f777b7e2d3b`
+may be verified after source maintenance only with its exact recorded claim
+digest, accepted Git ancestry, identical controller workflow and unchanged Std
+pin. Its maintained signature, complete original native custody, live public
+fullgraph and fresh authenticated tag absence remain required. Other historical
+bootstrap claims require separately admitted source policy.
+
 The foundation workflow prepares only the pinned GitHub verifier and accepted
 portable Ruby parser through `python3 -B -m scripts.publication.images.runtime`.
 Parser archive, executable and complete library tree must match the accepted
