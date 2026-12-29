@@ -14,6 +14,9 @@ from scripts.publication.images import claims, publisher, verification
 from scripts.publication.images.request import ImageRequest, canonical
 from scripts.standards.source import git
 
+# The signed input cannot select the trusted historical controller revision.
+CONTROLLER_REVISION = '45abfe6700a117cf26a38fcf19f44deb0a4184f6'
+
 
 def failed_publisher(frame, subject, *, contract, expected):
     """Require every actual failed promotion owner and independent check.
@@ -92,12 +95,19 @@ def settlement(row, *, contract, verify):
     receipt = row['receipt']; identity = receipt['operation_identity']
     claim = receipt.get('publication_claim')
     image = ImageRequest.from_identity(receipt.get('foundation_image_request'), contract=contract)
+    owner = receipt.get('controller', {})
     require(receipt.get('remote_write_attempted') is True and receipt.get('remote_writes') is True
             and receipt.get('package_exclusion') == 'retained'
             and isinstance(claim, dict) and receipt.get('publication_claim_sha256') == claims.digest(claim)
             and claim.get('intent_sha256') == identity['sha256']
             and identity == claims.intent(image, contract)
             and claim.get('request') == image.identity(contract=contract)['request']
+            and isinstance(claim.get('controller'), dict)
+            and owner.get('provider') == 'github'
+            and canonical({signed: owner.get(recorded) for recorded, signed in
+                (('commit_sha', 'source_revision'), ('run_id', 'run_id'), ('attempt', 'attempt'), ('job_id', 'job_id'))})
+                == canonical({key: claim['controller'].get(key)
+                    for key in ('source_revision', 'run_id', 'attempt', 'job_id')})
             and receipt.get('dispatch') == {'workflow_run_id': claim.get('publisher', {}).get('run_id')},
             'Historical settlement must preserve the original signed-claim dispatch acknowledgment')
     observed = verify(copy.deepcopy(row))
@@ -222,6 +232,8 @@ class Verifier:
         directory = claim_reads.fresh_directory(self.output / claims.digest(claim))
         controller = claim['controller']; expected = claim['publisher']
         revision = controller['source_revision']; run_id = controller['run_id']
+        require(revision == CONTROLLER_REVISION,
+                'Historical settlement requires the independently admitted affected controller revision')
         controller_frame = stable_frame(api.snapshot(run_id))
         target_frame = stable_frame(target.snapshot(expected['run_id']))
         native = failed_publisher(target_frame, subject, contract=contract, expected=expected)

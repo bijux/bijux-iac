@@ -26,6 +26,8 @@ class ImageRecoveryTests(unittest.TestCase):
         self.row = history.row(self.image)
         self.row['receipt'].update(publication_claim=copy.deepcopy(self.claim),
             publication_claim_sha256=claims.digest(self.claim), package_exclusion='retained',
+            controller={'provider': 'github', 'commit_sha': self.claim['controller']['source_revision'],
+                **{key: self.claim['controller'][key] for key in ('run_id', 'attempt', 'job_id')}},
             dispatch={'workflow_run_id': self.claim['publisher']['run_id']})
         self.next_image = history.bind(accepted_commit='f' * 40)
         self.technical = {'status': 'pre-copy-refusal', 'reason': 'unaddressable-parent-index',
@@ -247,12 +249,15 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
         self.row = history.row(self.image)
         self.row['receipt'].update(publication_claim=copy.deepcopy(self.claim),
             publication_claim_sha256=claims.digest(self.claim), package_exclusion='retained',
+            controller={'provider': 'github', 'commit_sha': self.claim['controller']['source_revision'],
+                **{key: self.claim['controller'][key] for key in ('run_id', 'attempt', 'job_id')}},
             dispatch={'workflow_run_id': 71})
         body = b'controller'
         graph = {'nodes': [{'kind': 'root', 'repository': claims.CONTROLLER['repository'],
             'revision': 'c' * 40, 'path': claims.CONTROLLER['workflow'],
             'sha256': hashlib.sha256(body).hexdigest()}]}
-        self.patches = [patch.object(recovery, 'Sources', side_effect=lambda _: lambda *args: body),
+        self.patches = [patch.object(recovery, 'CONTROLLER_REVISION', 'c' * 40),
+            patch.object(recovery, 'Sources', side_effect=lambda _: lambda *args: body),
             patch.object(recovery, 'committed_inputs', return_value=fixture.inputs),
             patch.object(recovery, 'git', return_value=body),
             patch.object(recovery.claim_reads, 'source_closure', return_value=(graph, lambda *args: body))]
@@ -286,6 +291,15 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'maintained refusal'): self.verifier(self.row)
         self.assertEqual(self.events, [])
         self.assertEqual(self.verifier.cache, {})
+
+    def test_another_historical_controller_source_or_receipt_owner_refuses_before_signature(self):
+        with patch.object(recovery, 'CONTROLLER_REVISION', 'd' * 40), self.assertRaisesRegex(ValueError, 'affected controller revision'):
+            self.verifier(self.row)
+        self.row['receipt']['controller']['run_id'] = 52
+        with self.assertRaisesRegex(ValueError, 'original signed-claim dispatch'):
+            self.verifier(self.row)
+        self.assertEqual(self.fixture.origins, [])
+        self.assertEqual(self.events, [])
 
 
 class HistoricalGitBudgetTests(unittest.TestCase):
