@@ -1,11 +1,14 @@
 """A failed publisher can settle only through live original no-copy proof."""
 import copy
 import hashlib
+from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from scripts.publication.images import claims, exclusion, recovery
+from scripts.governance.transition.providers import InvocationBudget
+from scripts.standards import source as git_source
 from tests.publication import test_image_claims as claim_fixtures
 from tests.publication import test_image_history as history_fixtures
 from tests.publication import test_image_publisher as native_fixtures
@@ -113,6 +116,31 @@ class ImageRecoveryTests(unittest.TestCase):
             exclusion.available(self.next_image, {'complete': True, 'executions': [self.row, duplicate]},
                                 contract=self.contract, verify_pre_copy=settle)
 
+    def test_two_different_acknowledged_runs_cannot_be_cleared_by_separate_settlements(self):
+        duplicate = copy.deepcopy(self.row); duplicate['execution'] = 'github:2:1'
+        duplicate['receipt']['publication_claim']['publisher']['run_id'] = 72
+        duplicate['receipt']['publication_claim_sha256'] = claims.digest(duplicate['receipt']['publication_claim'])
+        duplicate['receipt']['dispatch']['workflow_run_id'] = 72
+        observed = []
+        def settle(row):
+            observed.append(row)
+            self.assertEqual(len(observed), 1, 'Contradictory ACK must refuse before another settlement')
+            return self.settle(row)
+        with self.assertRaisesRegex(ValueError, 'Multiple downstream'):
+            exclusion.available(self.next_image, {'complete': True, 'executions': [self.row, duplicate]},
+                                contract=self.contract, verify_pre_copy=settle)
+        self.assertEqual(len(observed), 1)
+
+    def test_duplicate_boolean_native_identity_cannot_equal_the_original_integer_custody(self):
+        for recompute in (False, True):
+            duplicate = copy.deepcopy(self.row); duplicate['execution'] = 'github:2:1'
+            duplicate['receipt']['publication_claim']['publisher']['attempt'] = True
+            if recompute:
+                duplicate['receipt']['publication_claim_sha256'] = claims.digest(duplicate['receipt']['publication_claim'])
+            with self.subTest(recompute=recompute), self.assertRaisesRegex(ValueError, 'conflicting original claim'):
+                exclusion.available(self.next_image, {'complete': True, 'executions': [self.row, duplicate]},
+                                    contract=self.contract, verify_pre_copy=self.settle)
+
 
 class FailedPublisherTests(unittest.TestCase):
     def setUp(self):
@@ -206,7 +234,7 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
             self.assertEqual(meta['id'], 91); self.assertEqual(names, {'layout.tar'})
             output.mkdir(); (output / 'layout.tar').write_bytes(b'represented original content-addressed layout')
             self.events.append('binary')
-        self.binary = SimpleNamespace(read=binary)
+        self.binary = SimpleNamespace(read=binary, budget=InvocationBudget(clock=lambda: 0.0))
         self.registry = {'authenticated': True, 'state': 'unavailable', 'digest': None,
                          'target': 'ghcr.io/bijux/bijux-std:v0.1.0'}
         self.verifier = recovery.Verifier(root=self.directory, image=self.image, capability=self.capability,
@@ -258,6 +286,51 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'maintained refusal'): self.verifier(self.row)
         self.assertEqual(self.events, [])
         self.assertEqual(self.verifier.cache, {})
+
+
+class HistoricalGitBudgetTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = [0.0]; self.calls = []
+        self.context = object.__new__(recovery.Verifier)
+        self.context.binary = SimpleNamespace(budget=InvocationBudget(clock=lambda: self.clock[0]))
+        self.body = b'bounded source'
+        self.oid = hashlib.sha1(b'blob ' + str(len(self.body)).encode() + b'\0' + self.body).hexdigest()
+        self.tree = b''.join(('100644 blob ' + self.oid + '\t' + name).encode() + b'\0'
+                             for name in sorted(recovery.inputs.FILES))
+
+    def transport(self, argv, **keywords):
+        self.calls.append((argv, keywords['timeout']))
+        if 'merge-base' in argv:
+            self.clock[0] = 299.0; body = b''
+        elif 'ls-tree' in argv:
+            self.clock[0] = 299.5; body = self.tree
+        else: body = self.body
+        return SimpleNamespace(returncode=0, stdout=body)
+
+    def test_every_historical_git_subprocess_uses_the_shared_remaining_deadline(self):
+        with patch.object(git_source.subprocess, 'run', side_effect=self.transport):
+            result = recovery.committed_inputs(Path('artifacts'), 'c' * 40, remaining=self.context.remaining)
+        self.assertEqual(set(result), recovery.inputs.FILES)
+        self.assertEqual([timeout for _, timeout in self.calls[:2]], [60, 1.0])
+        self.assertTrue(all(timeout == 0.5 for _, timeout in self.calls[2:]))
+
+    def test_expired_shared_deadline_refuses_before_another_git_process(self):
+        def transport(argv, **keywords):
+            value = self.transport(argv, **keywords)
+            if 'ls-tree' in argv: self.clock[0] = 300
+            return value
+        with patch.object(git_source.subprocess, 'run', side_effect=transport), self.assertRaisesRegex(ValueError, 'deadline exhausted'):
+            recovery.committed_inputs(Path('artifacts'), 'c' * 40, remaining=self.context.remaining)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_default_git_bound_remains_sixty_seconds_and_invalid_bounds_never_execute(self):
+        with patch.object(git_source.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout='')) as execute:
+            git_source.git(Path('artifacts'), 'status')
+            self.assertEqual(execute.call_args.kwargs['timeout'], 60)
+            for timeout in (0, -1, 61, True, float('nan')):
+                with self.subTest(timeout=timeout), self.assertRaises(ValueError):
+                    git_source.git(Path('artifacts'), 'status', timeout=timeout)
+            self.assertEqual(execute.call_count, 1)
 
 
 if __name__ == '__main__':

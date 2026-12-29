@@ -29,7 +29,7 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
     identity = image_request.identity(contract=contract)
     key = image_request.release_key(contract=contract)
     members = requests.refusal_members(history)
-    acknowledgements = set(); settled = []; settled_publishers = {}
+    acknowledgements = set(); settled = []; settled_publishers = {}; acknowledged_runs = {}
     for row in history['executions']:
         require(isinstance(row, dict) and set(row) == {'execution', 'receipt'}
                 and isinstance(row['execution'], str) and row['execution']
@@ -69,15 +69,24 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
                 'Uncertain image publisher outcome requires independent readback before another promotion')
         if not acknowledged or subject['operation'] != 'promote':
             continue
+        original = operation['sha256']; target_run = result['workflow_run_id']
+        require(original not in acknowledged_runs or acknowledged_runs[original] == target_run,
+                'Multiple downstream runs contradict the original acknowledged publication operation')
+        acknowledged_runs[original] = target_run
         # A different accepted source may replace a publisher only after a
         # live owning verifier proves that its protected copy was unreachable.
         # The original dispatch ACK remains in the complete provider history.
         if previous.release_key(contract=contract) == key \
                 and previous.identity(contract=contract) != identity and callable(verify_pre_copy):
             publisher_key = (operation['sha256'], result['workflow_run_id'])
-            custody = (previous.identity(contract=contract), {name: copy.deepcopy(receipt.get(name)) for name in
-                ('publication_claim', 'publication_claim_sha256', 'remote_write_attempted',
-                 'remote_writes', 'package_exclusion', 'dispatch')})
+            claim = receipt.get('publication_claim')
+            require(isinstance(claim, dict) and hashlib.sha256(canonical(claim)).hexdigest()
+                    == receipt.get('publication_claim_sha256'),
+                    'Acknowledged publisher has conflicting original claim digest')
+            custody = canonical({'request': previous.identity(contract=contract),
+                'receipt': {name: copy.deepcopy(receipt.get(name)) for name in
+                    ('publication_claim', 'publication_claim_sha256', 'remote_write_attempted',
+                     'remote_writes', 'package_exclusion', 'dispatch')}})
             if publisher_key in settled_publishers:
                 require(settled_publishers[publisher_key] == custody,
                         'Duplicate acknowledged publisher has conflicting original claim custody')

@@ -145,11 +145,15 @@ def stable_frame(frame):
     return value
 
 
-def committed_inputs(root, revision):
+def committed_inputs(root, revision, *, remaining=None):
     """Compare a historical sidecar to exact ancestor Git blobs, never itself."""
     claims.revision(revision)
-    git(root, 'merge-base', '--is-ancestor', revision, 'HEAD')
-    rows = git(root, 'ls-tree', '-rz', '--full-tree', revision, binary=True)
+    require(remaining is None or callable(remaining), 'Historical source requires a live deadline callback')
+    def read(*arguments, binary=False):
+        seconds = 60 if remaining is None else min(60, remaining())
+        return git(root, *arguments, binary=binary, timeout=seconds)
+    read('merge-base', '--is-ancestor', revision, 'HEAD')
+    rows = read('ls-tree', '-rz', '--full-tree', revision, binary=True)
     result = {}; total = 0
     for row in filter(None, rows.split(b'\0')):
         header, raw_name = row.split(b'\t', 1); name = raw_name.decode()
@@ -157,7 +161,7 @@ def committed_inputs(root, revision):
         mode, kind, oid = header.decode().split()
         require(kind == 'blob' and mode in {'100644', '100755'},
                 'Historical controller source contains an alias or special input')
-        body = git(root, 'cat-file', 'blob', oid, binary=True); total += len(body)
+        body = read('cat-file', 'blob', oid, binary=True); total += len(body)
         require(hashlib.sha1(b'blob ' + str(len(body)).encode() + b'\0' + body).hexdigest() == oid,
                 'Historical controller input differs from its immutable Git blob')
         result[name] = hashlib.sha256(body).hexdigest()
@@ -181,11 +185,18 @@ class Verifier:
         self.trusted_root, self.output, self.read_registry = trusted_root, output, read_registry
         self.cache = {}
 
+    def remaining(self):
+        budget = self.binary.budget
+        value = budget.seconds - (budget.clock() - budget.started)
+        require(value > 0, 'Shared historical settlement deadline exhausted')
+        return value
+
     def __call__(self, row):
         return settlement(row, contract=self.capability.contracts,
                           verify=lambda original: self.observe(original))
 
     def observe(self, row):
+        self.remaining()
         contract = self.capability.contracts; receipt = row['receipt']
         image = ImageRequest.from_identity(receipt['foundation_image_request'], contract=contract)
         subject = image.subject(contract=contract); claim = receipt['publication_claim']
@@ -200,6 +211,7 @@ class Verifier:
         fresh()
         registry = self.read_registry(subject)
         fresh()
+        self.remaining()
         return {'claim': copy.deepcopy(proof['claim']), 'technical': copy.deepcopy(proof['technical']),
                 'registry': registry}
 
@@ -232,11 +244,12 @@ class Verifier:
         graph, closure_sources = claim_reads.source_closure(api, self.parser,
             repository=claims.CONTROLLER['repository'], revision=revision, path=claims.CONTROLLER['workflow'])
         root_body = source_bytes(claims.CONTROLLER['repository'], revision, claims.CONTROLLER['workflow'])
-        require(root_body == git(self.root, 'show', revision + ':' + claims.CONTROLLER['workflow'], binary=True),
+        require(root_body == git(self.root, 'show', revision + ':' + claims.CONTROLLER['workflow'],
+                                 binary=True, timeout=min(60, self.remaining())),
                 'Historical signed controller root differs from its retained accepted ancestor')
         policy = inline_policy(self.root, revision, controller_frame, graph,
                                capability.trust.ROOT_SHA256, root_body=root_body)
-        expected_inputs = committed_inputs(self.root, revision)
+        expected_inputs = committed_inputs(self.root, revision, remaining=self.remaining)
         retained_layout = {}
         def fresh():
             require(stable_frame(api.snapshot(run_id)) == controller_frame
