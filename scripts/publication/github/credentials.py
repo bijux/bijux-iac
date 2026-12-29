@@ -16,6 +16,9 @@ def main():
         context = Controller(ROOT, os.environ)
     else:
         require_controller(ROOT, 'github')
+        os.environ.pop('BIJUX_GITLAB_READ_TOKEN', None)
+        from scripts.publication.github.general import Controller
+        context = Controller(ROOT, os.environ)
     pem = os.environ.pop('BIJUX_PUBLICATION_APP_KEY_PEM', '')
     require(isinstance(pem, str) and pem.startswith('-----BEGIN ') and len(pem) <= 16384,
             'Existing protected dispatch App key is unavailable')
@@ -34,7 +37,7 @@ def main():
             return control(context)
         else:
             from scripts.publication.__main__ import main as control
-            return control()
+            return control(context)
     finally:
         key.unlink()
         os.environ.pop('BIJUX_PUBLICATION_APP_PRIVATE_KEY', None)

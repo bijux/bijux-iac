@@ -168,9 +168,9 @@ def admit_legacy(root, client, repository, workflow, commit, tag, trusted):
 
 
 def default_public_reader(root, path):
-    from scripts.publication.native import PublicRead, load_provider
+    from scripts.publication.native import PublicRead
 
-    return PublicRead(load_provider(root))(path)
+    return PublicRead(root=root)(path)
 
 
 def retain_receipt(root, receipt):
@@ -404,7 +404,8 @@ def execute(
             stage = 'request-reconciliation'
             from scripts.publication.history import controller_history
             from scripts.publication.requests import reconcile
-            history = (history_reader or controller_history)(root, controller)
+            history = (history_reader(root, controller) if history_reader else
+                       controller_history(root, controller, request=request, read=public_reader, observation=receipt))
             decision = reconcile(receipt['operation_identity'], history)
             receipt['reconciliation'] = decision
             require(decision['status'] != 'readback-required', 'Uncertain publication requires readback before retry')

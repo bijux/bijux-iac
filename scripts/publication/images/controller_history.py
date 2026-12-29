@@ -69,9 +69,10 @@ def receipt_archive(body, *, run, attempt, caller, artifacts, reserve):
 
 class History:
     """Cache immutable artifact bytes; recapture the complete run census each call."""
-    def __init__(self, *, api, controller, source_bytes, parser, artifacts):
+    def __init__(self, *, api, controller, source_bytes, parser, artifacts, source_filter=None):
         self.api, self.controller = api, copy.deepcopy(controller)
         self.source_bytes, self.parser, self.artifacts = source_bytes, parser, artifacts
+        self.source_filter = source_filter
         self.cache = {}; self.sources = {}; self.legacy = []
 
     def __call__(self):
@@ -89,6 +90,10 @@ class History:
             require(isinstance(sha, str) and re.fullmatch('[a-f0-9]{40}', sha)
                     and positive(run.get('run_attempt')) and run['run_attempt'] <= 10,
                     'Controller source or attempt catalogue is unavailable')
+            if self.source_filter is not None and not self.source_filter(sha):
+                legacy.append({'run_id': run['id'], 'source_revision': sha,
+                               'receipt_observation': 'outside current controller epoch'})
+                continue
             if sha not in self.sources:
                 self.sources[sha] = image_root(self.source_bytes(CONTROLLER['repository'], sha,
                     CONTROLLER['workflow']), self.parser)

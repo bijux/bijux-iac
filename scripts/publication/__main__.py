@@ -12,7 +12,7 @@ from scripts.inventory.repositories import ROOT
 from scripts.publication.controller import PublicationFailure, Request, execute
 
 
-def main():
+def main(context=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--operation",
@@ -27,9 +27,9 @@ def main():
         from scripts.publication.images.application import main as image_control
         return image_control(root=ROOT, environment=environment)
     try:
-        receipt = execute(
-            Request.from_environment(environment), root=ROOT, environment=environment
-        )
+        request = Request.from_environment(environment)
+        receipt = (context.execute(request, environment) if context is not None else
+                   execute(request, root=ROOT, environment=environment))
     except Exception as error:
         receipt = (
             {

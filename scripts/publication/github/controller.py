@@ -7,10 +7,9 @@ from scripts.publication.authority import require_controller
 from scripts.publication.credentials import require
 from scripts.publication.github.source import owning_modules
 from scripts.publication.native import clean_checkout, commit_id, positive
-from scripts.publication.retirement import observe_retirement
 
 
-def admit_controller(root, environment, *, api=None, policy=None, retirement=observe_retirement):
+def admit_controller(root, environment, *, api=None, policy=None, retirement=None):
     policy = policy or require_controller(root, 'github')
     require(policy.get('current_provider') == 'github' and isinstance(policy.get('github_policy'), dict)
             and policy['github_policy'].get('admission') == 'independently-qualified-production',
@@ -89,8 +88,10 @@ def complete_controller(root, api, policy, initial, commit, run_id, attempt, ret
         require((job is caller and job.get('status') == 'in_progress' and job.get('conclusion') is None)
                 or (job is not caller and job.get('status') == 'completed' and job.get('conclusion') == 'success'),
                 'Controller admission or active caller lifecycle differs')
-    retired = retirement()
-    require(retired.get('status') == 'observed-nonexecuting', 'Old controller ownership has not retired')
+    retired = {'status': 'not-read', 'legacy_history': 'unavailable'}
+    if retirement is not None:
+        retired = retirement()
+        require(retired.get('status') == 'observed-nonexecuting', 'Old controller ownership has not retired')
     require(api.snapshot(run_id) == initial and api.request('/commits/main').get('sha') == commit,
             'Controller ownership or current source changed during admission')
     return {'status': 'admitted', 'scope': 'controller', 'provider': 'github', 'commit_sha': commit,

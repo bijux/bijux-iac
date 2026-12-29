@@ -10,6 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from scripts.standards.source import git, ordinary, commit_id, clean_checkout, acquire_std_source
+from scripts.io.json import strict_json
 
 NAMES = {'bijux-std': 88948041, 'bijux-iac': 88949971}
 CURRENT_MAIN_REPOSITORIES = frozenset((*NAMES, 'bijux.github.io'))
@@ -52,15 +53,25 @@ class NoRedirect(HTTPRedirectHandler):
 
 class PublicRead:
     """Finite anonymous canonical metadata reads, with no inherited credentials."""
-    def __init__(self, provider):
+    def __init__(self, provider=None, *, root=None):
         self.provider = provider
-        self.gitlab = provider.PublicRead()
+        self.root = root
+        self.gitlab = provider.PublicRead() if provider is not None else None
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
 
     def __call__(self, path):
         if isinstance(path, str) and path.startswith('/projects/'):
+            if self.gitlab is None:
+                require(self.root is not None, 'Legacy provider source is unavailable')
+                self.provider = load_provider(self.root)
+                self.gitlab = self.provider.PublicRead()
             return self.gitlab(path)
-        require(isinstance(path, str) and path in {'repos/bijux/' + name + '/commits/main' for name in CURRENT_MAIN_REPOSITORIES},
+        from scripts.publication.history import GITHUB_AUTHORITY_HEADS
+        allowed_comparison = any(re.fullmatch(
+            re.escape(f'repos/bijux/{name}/compare/{anchor}...') + r'[a-f0-9]{40}\?per_page=1', path or '')
+            for name, anchor in GITHUB_AUTHORITY_HEADS.items()) if isinstance(path, str) else False
+        require(isinstance(path, str) and (path in {'repos/bijux/' + name + '/commits/main' for name in CURRENT_MAIN_REPOSITORIES}
+                or allowed_comparison),
                 'Unsupported native source mirror endpoint')
         deadline = time.monotonic() + 20
         request = Request('https://api.github.com/' + path, headers={'Accept': 'application/vnd.github+json',
@@ -85,7 +96,7 @@ class PublicRead:
                     pieces.append(piece)
         except (HTTPError, URLError, OSError):
             raise ValueError('Anonymous current mirror metadata is unavailable') from None
-        return self.provider.strict_json(b''.join(pieces))
+        return strict_json(b''.join(pieces), max_bytes=4 * 1024 * 1024)
 
 
 def route_for(provider, name):

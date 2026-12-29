@@ -25,15 +25,19 @@ def main():
     require(all(os.environ.get(key) == value for key, value in {'GITHUB_ACTIONS': 'true',
         'GITHUB_REPOSITORY': 'bijux/bijux-iac', 'GITHUB_REPOSITORY_ID': '1223469411',
         'GITHUB_REPOSITORY_OWNER_ID': '222414480', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
-        'GITHUB_REF': 'refs/heads/main', 'GITHUB_JOB': 'admission'}.items()),
+        'GITHUB_REF': 'refs/heads/main', 'GITHUB_JOB': 'admission', 'GITHUB_ACTOR_ID': '222414480',
+        'GITHUB_TRIGGERING_ACTOR': 'bijux'}.items()),
         'Manual publication admission requires its actual accepted-main GitHub job')
     request = Request.from_environment(os.environ)
     request.validate(validated_inventory())
+    require(request.repository in {'bijux-std', 'bijux-iac'} and request.source_pipeline_id is None,
+            'GitHub publication supports only native foundation sources')
     commit = commit_id(os.environ.get('GITHUB_SHA'))
     clean_checkout(ROOT, commit)
     api = owning_modules(ROOT)[-1].NativeAPI('bijux/bijux-iac', os.environ.get('GH_TOKEN', ''))
-    require(api.request('/commits/main').get('sha') == commit and api.request('/branches/main').get('protected') is True,
-            'Manual controller admission source is not protected accepted main')
+    from scripts.governance.transition.github.native_policy import contract
+    from scripts.publication.images.controller import _main
+    _main(api, commit, contract('bijux/bijux-iac')['contexts'])
     print('Manual request admitted for separate protected controller verification; no dispatch performed')
 
 

@@ -60,17 +60,18 @@ class GitHubControllerAuthorityTests(unittest.TestCase):
                         {'context': 'iac / governance', 'integration_id': 15368}]}}]
                 return {'sha': outer.sha} if path == '/commits/main' else {'protected': True}
         return admit_controller(self.root, self.environment, api=API(), policy=self.policy,
-            retirement=retirement or (lambda: {'status': 'observed-nonexecuting'}))
+            retirement=retirement)
 
-    def test_actual_default_owner_denies_github_and_keeps_gitlab(self):
-        self.assertEqual(require_controller(ROOT, 'gitlab')['generation'], 1)
+    def test_actual_default_owner_is_github_and_denies_gitlab(self):
+        self.assertEqual(require_controller(ROOT, 'github')['generation'], 2)
         with self.assertRaisesRegex(ValueError, 'retired'):
-            require_controller(ROOT, 'github')
+            require_controller(ROOT, 'gitlab')
 
     def test_manual_controller_fixture_binds_source_attempt_owner_and_active_caller(self):
         result = self.execute()
         self.assertEqual((result['provider'], result['run_id'], result['attempt'], result['job_id']),
                          ('github', 40, 2, 52))
+        self.assertEqual(result['retirement'], {'status': 'not-read', 'legacy_history': 'unavailable'})
 
     def test_retired_owner_wrong_attempt_actor_and_cross_provider_context_refuse(self):
         mutations = [lambda: self.policy.update(current_provider='gitlab'),

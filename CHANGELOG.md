@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#133](https://github.com/bijux/bijux-iac/pull/133) — GitHub-native foundation publication control
+
+- Admit new foundation documentation requests through the source-owned GitHub controller and proof path without GitLab runtime credentials.
+- Restrict dispatch to post-transfer source identities, retain current GitHub intent history and leave historical outcomes unresolved.
+- Actual protected preflight and destination publication remain to be verified after merge.
+
 ### [#130](https://github.com/bijux/bijux-iac/pull/130) — recorded mapping-only repair admission
 
 - Bind the original promoted image separately from the accepted repair signer and authenticate retained claim, native, receipt and public image evidence before dispatch.
