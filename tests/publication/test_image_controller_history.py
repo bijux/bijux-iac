@@ -35,6 +35,13 @@ class ControllerHistoryTests(unittest.TestCase):
             controller={'workflow_id': 41, 'run_id': 52, 'attempt': 1},
             source_bytes=lambda repo, sha, path: self.sources[sha], parser=json.loads, artifacts=self.artifacts)
 
+    def test_explicit_controller_epoch_excludes_old_source_without_reading_receipts(self):
+        self.history.source_filter = lambda revision: False
+        self.assertEqual(self.history(), {'complete': True, 'executions': []})
+        self.assertEqual(self.downloads, 0)
+        self.assertEqual(self.history.observation()['legacy_controller_runs'][0]['receipt_observation'],
+                         'outside current controller epoch')
+
     def archive(self, *states, final=None, extra=None):
         final = states[0] if final is None else final
         encode = lambda value: (json.dumps(value, sort_keys=True, indent=2) + '\n').encode()

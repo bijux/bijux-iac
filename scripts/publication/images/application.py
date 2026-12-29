@@ -28,17 +28,18 @@ from scripts.standards.source import git
 
 class Controller:
     """One invocation owns initial proof, fresh final callbacks and durable custody."""
-    def __init__(self, root, environment):
+    def __init__(self, root, environment, *, general=False):
         self.root = Path(root).absolute()
         self.environment = {key: value for key, value in environment.items()
             if key not in {'BIJUX_PUBLICATION_APP_KEY_PEM', 'BIJUX_PUBLICATION_READ_TOKEN', 'BIJUX_GITLAB_READ_TOKEN'}}
         self.failure_phase = 'controller-initialization'; self.last_app_request = None
         self.budget = InvocationBudget(); self.started_control = False
         self.checkout, self.capability = images.load_api(self.root)
-        self.request = control.ControlRequest.from_environment(environment, contract=self.capability.contracts,
-            signer_revision=git(self.checkout, 'rev-parse', 'HEAD'))
+        self.request = None if general else control.ControlRequest.from_environment(
+            environment, contract=self.capability.contracts, signer_revision=git(self.checkout, 'rev-parse', 'HEAD'))
         self.modules = ci.load_ci(self.root, checkout=self.checkout)
-        self.output = claim_reads.fresh_directory(self.root / 'artifacts/publication/image-control')
+        self.output = claim_reads.fresh_directory(self.root / 'artifacts/publication' /
+                                                 ('general-control' if general else 'image-control'))
         self.http_calls = 0; self.registry_reads = 0
         paths = runtime.paths(self.root, importlib.import_module(
             self.modules[1].__package__.removesuffix('.provenance') + '.runtime.bootstrap'))

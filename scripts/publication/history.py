@@ -223,16 +223,40 @@ def gitlab_history(root, controller, *, provider=None, reader=None, drain=False)
     return {'complete': True, 'executions': executions, **({'refusals': refusals} if refusals else {})}
 
 
-def controller_history(root, controller):
+GITHUB_AUTHORITY_HEADS = {
+    'bijux-std': 'bb622ca2e14fa4cb1270496187b5b933f4c90fec',
+    'bijux-iac': 'b0078b3cfdd534e17cf8d29e4d73997aed2d3811',
+}
+
+
+def require_new_github_source(request, read):
+    """Restrict GitHub-only history to a source after the retired writer's epoch."""
+    require(request is not None and callable(read), 'A source request and GitHub comparison are required')
+    repository = getattr(request, 'repository', None)
+    revision = getattr(request, 'commit', None)
+    anchor = GITHUB_AUTHORITY_HEADS.get(repository)
+    require(anchor is not None and isinstance(revision, str)
+            and re.fullmatch('[a-f0-9]{40}', revision) and revision != anchor,
+            'GitHub-only history requires a newer foundation source')
+    comparison = read(f'repos/bijux/{repository}/compare/{anchor}...{revision}?per_page=1')
+    require(isinstance(comparison, dict) and comparison.get('status') == 'ahead'
+            and type(comparison.get('ahead_by')) is int and comparison['ahead_by'] > 0
+            and isinstance(comparison.get('merge_base_commit'), dict)
+            and comparison['merge_base_commit'].get('sha') == anchor,
+            'Source does not descend from the accepted GitHub authority boundary')
+    return {'repository': repository, 'authority_commit': anchor, 'source_commit': revision,
+            'legacy_history': 'not-read; earlier requests remain unresolved'}
+
+
+def controller_history(root, controller, *, request=None, read=None, observation=None):
     if controller.get('provider', 'gitlab') == 'gitlab':
         return gitlab_history(root, controller)
     require(controller.get('provider') == 'github', 'Unknown controller cannot acquire publication history')
-    from scripts.publication.requests import require_drained
-    previous = gitlab_history(root, controller, drain=True)
-    require_drained(previous)
-    current = github_history(root, controller)
-    return {'complete': True, 'executions': previous['executions'] + current['executions'],
-            **({'refusals': previous['refusals']} if previous.get('refusals') else {})}
+    boundary = require_new_github_source(request, read)
+    if observation is not None:
+        require(isinstance(observation, dict), 'History observation must be an object')
+        observation['history_scope'] = boundary
+    return github_history(root, controller)
 
 
 def github_history(root, controller, *, api=None, artifacts=None):

@@ -14,8 +14,9 @@ def controller_policy(root):
             'Exclusive controller ownership policy is malformed')
     if document['current_provider'] == 'github':
         require(isinstance(document['github_policy'], dict)
-                and document['github_policy'].get('admission') == 'independently-qualified-production',
-                'GitHub controller policy requires independent qualification and reviewed installation')
+                and document['github_policy'].get('admission') in {
+                    'independently-qualified-production', 'current-source-owned-manual'},
+                'GitHub controller policy requires an accepted native admission')
     return document
 
 

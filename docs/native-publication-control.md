@@ -6,16 +6,31 @@ accepted standards source and IaC inventory. This controller does not change App
 permissions or the retained hubs' deployment backend. Its source, durable claim
 and authenticated registry checks do not depend on a live GitLab service.
 
-## Retained product controller accounting
+## Foundation documentation and product publication
 
-`inventory/publication-controller.json` selects one controller generation:
-`gitlab`, `frozen`, or `github`. The committed selector retains the historical GitLab product route; it does not
-make the archived provider an active controller. These retained routes reject a frozen or different owner before publication work. GitHub
-ownership additionally needs an independently qualified installed production
-policy, current protected main with qualified root/check bindings, the exact
-owner-run manual run/attempt and physical caller, and fresh evidence that retained
-old CI/writers are disabled and drained. Hidden administrative fields or
-unavailable disabled-feature APIs refuse; an environment flag cannot activate it.
+The GitHub controller admits manual Std and IaC requests through the same
+source-owned native controller and source verification used for foundation
+images. It does not accept GitLab pipeline identities or load a GitLab token.
+Requests for other repositories continue to require their own supported route.
+Before dispatch, the source must be a strict descendant of the recorded GitHub
+authority commit for that foundation. This separates new source identities from
+the retired controller epoch. Requests at or before that boundary, unrelated
+histories and unavailable comparisons refuse rather than reconstructing an old
+outcome. The receipt records the boundary and leaves old history unresolved.
+
+The controller reconciles all admitted GitHub-native requests in its current
+epoch, including image requests, and retains each intent before dispatch. A
+missing or ambiguous current-epoch receipt still prevents a retry. These checks
+do not assert that legacy requests, grants or GitLab records were absent. The
+protected publisher still verifies its destination and actual event separately.
+
+## Retained legacy controller accounting
+
+`inventory/publication-controller.json` selects the GitHub controller and
+records its source-owned manual policy, workflow identity and required contexts.
+The retained GitLab adapter refuses because it is no longer the selected owner.
+The policy describes native owner-run admission; it does not claim an independent
+human review. The native foundation route does not query the old provider.
 
 Archived-source readback has a separate `observed-archived` result. Two complete
 authenticated observations bind all four retained project identities, disabled CI
@@ -30,12 +45,12 @@ is not a cross-provider lock. A reviewed transition must pass through a
 zero-writer interval and reconcile the previous owner before changing accepted
 ownership. Recorded foundation rehearsal and recovery custody remains historical accounting.
 
-Dispatch reads complete provider-owned controller receipt history. GitLab
+Historical replay reads provider-owned controller receipt history. GitLab
 archives bind exact project/pipeline/job and accepted source ancestry, including
-failed jobs. GitHub accounts for every attempt and its uniquely named artifact,
-digest, physical caller and source. Missing, expired, erased, malformed or
-ambiguous receipts block replay. Provider history must be retained; deleting
-history is not a supported reconciliation method.
+failed jobs. The current GitHub epoch accounts for every attempt and its uniquely
+named artifact, digest, physical caller and source. Missing, expired, erased,
+malformed or ambiguous current-epoch receipts block replay. Retain historical
+records; deleting history is not a supported reconciliation method.
 
 The pipelines API can omit count headers. The reader requires explicit page,
 next-page and per-page metadata, a terminal empty page, and a repeated immutable

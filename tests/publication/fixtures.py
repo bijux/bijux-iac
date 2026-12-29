@@ -74,7 +74,8 @@ class NativeFixture:
         (root / '.gitignore').write_text('artifacts/\n')
         (root / '.gitlab-ci.yml').write_text('fixture: immutable native validation\n')
         (root / 'inventory').mkdir()
-        (root / 'inventory/publication-controller.json').write_bytes((ROOT / 'inventory/publication-controller.json').read_bytes())
+        (root / 'inventory/publication-controller.json').write_text(json.dumps({
+            'schema': 1, 'generation': 1, 'current_provider': 'gitlab', 'github_policy': None}))
         (root / 'inventory/publication-source-proofs.json').write_bytes((ROOT / 'inventory/publication-source-proofs.json').read_bytes())
         if name == 'bijux-iac':
             self.names = sorted(self.provider.IAC_JOBS)
