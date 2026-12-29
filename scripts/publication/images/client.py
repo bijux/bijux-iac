@@ -7,12 +7,13 @@ from scripts.inventory.authority import GITHUB_IDENTITIES
 from scripts.publication.credentials import Client as ProductClient
 from scripts.publication.credentials import positive, require, selected_installation_client
 from scripts.publication.images.request import FOUNDATIONS, ImageRequest
+from scripts.publication.images import diagnostics
 from scripts.publication.images.request import canonical
 
 WORKFLOW = 'release-foundation-image'
 
 
-def bounded_factory(budget, *, factory, account_http):
+def bounded_factory(budget, *, factory, account_http, observe=None):
     """Keep existing App mint/read/dispatch transport inside its owning deadline."""
     require(callable(factory) and callable(account_http), 'Source-owned App transport and accounting required')
     def create(token):
@@ -26,7 +27,16 @@ def bounded_factory(budget, *, factory, account_http):
                 options = {'deadline': time.monotonic() + seconds}
                 if deadline is not None: options['deadline'] = min(options['deadline'], deadline)
                 if expected is not None: options['expected'] = expected
-                value, headers = delegate.request(method, path, payload, **options)
+                if observe is not None: observe(diagnostics.request(method, path, 'started'))
+                try:
+                    value, headers = delegate.request(method, path, payload, **options)
+                except BaseException as error:
+                    if observe is not None:
+                        observe(diagnostics.request(method, path, 'failed', getattr(error, 'code', None)))
+                    raise
+                if observe is not None:
+                    observe(diagnostics.request(method, path, 'response-verified',
+                        expected if expected is not None else 201 if method == 'POST' else 200))
                 budget.bytes += len(canonical(value))
                 require(budget.bytes <= budget.maximum_bytes
                         and budget.clock() - budget.started < budget.seconds,

@@ -388,6 +388,19 @@ Documentation and package destinations retain independent numeric repository
 identity, full name, default branch and App trust observations. A matched Hub
 never supplies trust for a separate source-owned package publisher.
 
+## Foundation failure diagnostics
+
+A failed foundation invocation reports its finite source-owned stage and an
+allowlisted guard code. The App transport records only a closed operation name,
+request lifecycle and validated HTTP status. Provider bodies, request payloads,
+credentials and arbitrary exception messages are excluded. Unrecognized failures
+remain explicitly unclassified.
+
+Diagnostics append metadata to the actual last durable controller state. They
+preserve the operation identity, original receipt history, write-attempt flags
+and any unknown outcome. If diagnostic retention fails, the console reports it
+as unavailable; no replacement outcome or retry permission is invented.
+
 ## Credential contract
 
 Only the existing `bijux-publication` App is admitted. The mirror App and ambient
