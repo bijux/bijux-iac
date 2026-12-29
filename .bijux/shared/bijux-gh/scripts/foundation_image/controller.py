@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 
-from . import build, contracts, evidence, layout, proof_tools, provider
+from . import build, contracts, evidence, layout, mapping_recovery, proof_tools, provider
 
 CONTROLLER='bijux/bijux-iac'
 SOURCE_URL='https://github.com/'+CONTROLLER+'.git'
@@ -62,10 +62,11 @@ def request(environment):
     # the shared eight-field contract and all supplied values stay strict.
     if observed.get('operation')=='candidate':
         observed={**{name:'' for name in contracts.PROMOTION_FIELDS},**observed}
-    normalized=contracts.inputs(observed,repository,repository_id=owned['repository_id'])
+    normalized=contracts.inputs(observed,repository,repository_id=owned['repository_id'],
+        signer_revision=environment.get('GITHUB_SHA') if observed.get('operation')=='repair-mapping' else None)
     require(environment.get('GITHUB_EVENT_NAME')=='workflow_dispatch'
             and environment.get('GITHUB_REF')=='refs/heads/main'
-            and environment.get('GITHUB_SHA')==normalized['source_revision'],
+            and environment.get('GITHUB_SHA')==mapping_recovery.signer_source(normalized),
             'image request must identify this actual manual main source')
     return normalized
 
@@ -112,12 +113,14 @@ def admission(root,shared_root,environment,output):
     require(environment.get('FOUNDATION_PUBLICATION_ENABLED')=='true',
             'foundation image publication is not activated by IaC')
     normalized=request(environment)
-    require(normalized['operation'] in {'bootstrap','promote'},'publisher admission cannot convert a candidate into a release')
+    require(normalized['operation'] in {'bootstrap','promote','repair-mapping'},'publisher admission cannot convert a candidate into a release')
     revision=environment.get('FOUNDATION_CONTROLLER_REVISION','');contracts.revision(revision)
     stage=environment.get('FOUNDATION_PUBLICATION_STAGE')
     require(stage in {'promotion','release-mapping'},'unsupported protected image operation stage')
-    require(stage!='release-mapping' or normalized['operation']=='promote',
+    require(stage!='release-mapping' or normalized['operation'] in {'promote','repair-mapping'},
             'digest-only bootstrap cannot publish a release mapping')
+    require(normalized['operation']!='repair-mapping' or stage=='release-mapping',
+            'mapping repair cannot acquire image copy admission')
     output=layout.fresh_directory(output)
     # This exact source pin is an operator-installed policy input, never learned
     # from candidate metadata. The signed live claim then authenticates its actual
@@ -132,6 +135,8 @@ def admission(root,shared_root,environment,output):
     controller_source=checkout(output/'controller-source',CONTROLLER,revision)
     standard_revision=(controller_source/'.github/standards/bijux-std.sha').read_text().strip()
     contracts.revision(standard_revision)
+    require(normalized['operation']!='repair-mapping' or standard_revision==mapping_recovery.signer_source(normalized),
+            'installed controller and actual mapping signer use different accepted Std code')
     root=Path(root).absolute();shared_root=Path(shared_root).absolute()
     if (root/'shared')==shared_root:
         require(standard_revision==environment.get('GITHUB_SHA'),
@@ -184,7 +189,7 @@ def reobserve(receipt,environment,output):
             'accepted controller or standard source changed before live claim observation')
     output=layout.fresh_directory(output)
     path=output/'request.json';path.write_bytes(evidence.canonical(normalized))
-    stage=environment.get('FOUNDATION_PUBLICATION_STAGE');purpose='copy' if stage=='promotion' else 'release-receipt'
+    stage=environment.get('FOUNDATION_PUBLICATION_STAGE');purpose=claim_purpose(receipt)
     require(stage==receipt['stage'],'publisher operation stage changed')
     command=[sys.executable,'-E','-s','-B','-m','scripts.publication.github.claims',
         '--controller-revision',receipt['controller_revision'],'--publisher-run',str(receipt['publisher_run_id']),
@@ -231,6 +236,13 @@ def resume(root,shared_root,environment):
     return receipt
 
 
+def claim_purpose(receipt):
+    if receipt['request']['operation']=='repair-mapping':
+        require(receipt['stage']=='release-mapping','mapping repair cannot request copy authority')
+        return 'mapping-repair'
+    return 'copy' if receipt['stage']=='promotion' else 'release-receipt'
+
+
 class ClaimSession:
     """One fixed accepted reader, bounded owned pipes and live write-boundary freshness."""
     def __init__(self,receipt,environment,output):
@@ -245,7 +257,7 @@ class ClaimSession:
                 and not git(standard,'status','--porcelain','--untracked-files=all'),
                 'accepted source changed before starting the live claim reader')
         path=self.output/'request.json';path.write_bytes(evidence.canonical(receipt['request']))
-        purpose='copy' if receipt['stage']=='promotion' else 'release-receipt'
+        purpose=claim_purpose(receipt)
         command=[sys.executable,'-E','-s','-B','-m','scripts.publication.github.claims',
             '--controller-revision',receipt['controller_revision'],'--publisher-run',str(receipt['publisher_run_id']),
             '--publisher-attempt',str(receipt['publisher_attempt']),'--standard-source',str(standard),
@@ -280,7 +292,7 @@ class ClaimSession:
         return evidence.decode(bytes(raw))
 
     def _verified(self,value,*,operation):
-        receipt=self.receipt;purpose='copy' if receipt['stage']=='promotion' else 'release-receipt'
+        receipt=self.receipt;purpose=claim_purpose(receipt)
         require(value.get('session_operation')==operation
                 and value.get('freshness')==('references-clock-current' if operation=='recheck' else 'native-source-current')
                 and value.get('status')=='verified' and value.get('request_sha256')==contracts.request_sha256(receipt['request'])

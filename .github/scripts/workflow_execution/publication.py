@@ -166,7 +166,7 @@ def project_foundation_controller(document: dict) -> dict:
         raise ValueError("foundation image writers require their explicit scoped permissions")
     predicates = {
         "promote": ("${{ (inputs.operation == 'bootstrap' || inputs.operation == 'promote') && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}", ["prepare"]),
-        "release_origin": ("${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' && needs.promote.result == 'success' }}", ["prepare", "promote"]),
+        "release_origin": ("${{ !cancelled() && needs.prepare.result == 'success' && (inputs.operation == 'repair-mapping' || (inputs.operation == 'promote' && needs.promote.result == 'success')) && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}", ["prepare", "promote"]),
     }
     for name, (condition, needs) in predicates.items():
         if jobs[name].get("if") != condition or jobs[name].get("needs") != needs:
@@ -187,7 +187,7 @@ def project_foundation_controller(document: dict) -> dict:
             "PUBLICATION_REF": "${{ github.ref }}", "PUBLICATION_ACTOR": "${{ github.actor }}",
             "PUBLICATION_ACTOR_ID": "${{ github.actor_id }}", "PUBLICATION_TRIGGERING_ACTOR": "${{ github.triggering_actor }}",
             "PUBLICATION_CONTROLLER_ACTOR_ID": "${{ vars.BIJUX_PUBLICATION_ACTOR_ID || '' }}",
-            "PUBLICATION_COMMIT": "${{ inputs.accepted_commit }}", "PUBLICATION_RUN_SHA": "${{ github.sha }}",
+            "PUBLICATION_COMMIT": "${{ github.sha }}" if name == "release_origin" else "${{ inputs.accepted_commit }}", "PUBLICATION_RUN_SHA": "${{ github.sha }}",
             "PUBLICATION_WORKFLOW": "release-foundation-image", "PUBLICATION_TAG": "${{ inputs.release_tag }}",
         }
         if (set(guard) - {"name", "run", "env", "shell"} or guard.get("name") != "Authorize current admitted image promotion"

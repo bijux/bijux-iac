@@ -12,7 +12,7 @@ from consumer.declaration import unique_object
 from consumer.runtime.contracts import OWNER_ID, PLATFORMS, PRODUCER, PROFILES as CONSUMERS, digest, revision
 
 WORKFLOW = PRODUCER.rsplit('/', 1)[1].removesuffix('.yml')
-OPERATIONS = ('candidate', 'bootstrap', 'promote')
+OPERATIONS = ('candidate', 'bootstrap', 'promote', 'repair-mapping')
 FIELDS = ('operation', 'accepted_commit', 'release_tag', 'candidate_run', 'candidate_attempt',
           'image_digest', 'platform_manifests_json', 'candidate_evidence_sha256')
 PROMOTION_FIELDS = FIELDS[3:]
@@ -66,11 +66,13 @@ def positive_string(value, label):
     return int(value)
 
 
-def inputs(value, repository: str, *, repository_id=None) -> dict:
+def inputs(value, repository: str, *, repository_id=None, signer_revision=None) -> dict:
     owned = profile(repository, repository_id)
     require(isinstance(value, dict) and set(value) == set(FIELDS) and all(isinstance(v, str) for v in value.values()),
             'image dispatch inputs have omitted, unexpected or non-string fields')
     require(value['operation'] in OPERATIONS, 'unsupported executable-image operation')
+    require(value['operation'] == 'repair-mapping' or signer_revision is None,
+            'ordinary image operations cannot carry a separate repair signer')
     revision(value['accepted_commit']); version = semantic_version(value['release_tag'])
     result = {'schema_version': 1, 'operation': value['operation'], 'profile': owned['profile'],
               'repository': repository, 'repository_id': owned['repository_id'], 'owner_id': owned['owner_id'],
@@ -95,12 +97,17 @@ def inputs(value, repository: str, *, repository_id=None) -> dict:
     require(re.fullmatch(r'[a-f0-9]{64}', value['candidate_evidence_sha256']),
             'candidate evidence requires its exact semantic JSON SHA256, not an artifact name or short digest')
     result.update(platform_manifests=platforms, candidate_evidence_sha256=value['candidate_evidence_sha256'])
+    if value['operation'] == 'repair-mapping':
+        revision(signer_revision)
+        result['signer_revision'] = signer_revision
+        from . import mapping_recovery
+        mapping_recovery.recorded(result)
     return result
 
 
 def dispatch_inputs() -> dict:
     descriptions = {
-        'operation': 'Build/test, bootstrap an immutable digest, or promote an already public digest without rebuilding',
+        'operation': 'Build/test, bootstrap, promote, or repair only the recorded immutable mapping without image writes',
         'accepted_commit': 'Full accepted GitHub source commit; never a mutable ref',
         'release_tag': 'Stable vMAJOR.MINOR.PATCH matching the actual tool version',
         'candidate_run': 'Exact completed candidate workflow run; bootstrap/promotion only',
@@ -139,12 +146,13 @@ def request_identity(request):
     raw = {name: '' for name in FIELDS}
     raw.update(operation=request.get('operation'), accepted_commit=request.get('source_revision'),
                release_tag=request.get('release_tag'))
-    if request.get('operation') in {'bootstrap', 'promote'}:
+    if request.get('operation') in {'bootstrap', 'promote', 'repair-mapping'}:
         raw.update(candidate_run=str(request.get('candidate_run')), candidate_attempt=str(request.get('candidate_attempt')),
                    image_digest=request.get('image_digest'),
                    platform_manifests_json=json.dumps(request.get('platform_manifests'), sort_keys=True, separators=(',', ':')),
                    candidate_evidence_sha256=request.get('candidate_evidence_sha256'))
-    normalized = inputs(raw, request.get('repository'), repository_id=request.get('repository_id'))
+    normalized = inputs(raw, request.get('repository'), repository_id=request.get('repository_id'),
+                        signer_revision=request.get('signer_revision'))
     require(json.dumps(normalized, sort_keys=True, separators=(',', ':'), allow_nan=False)
             == json.dumps(request, sort_keys=True, separators=(',', ':'), allow_nan=False),
             'image request differs from its normalized owning dispatch inputs')

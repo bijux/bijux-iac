@@ -6,7 +6,7 @@ from pathlib import Path
 import stat
 
 from consumer.runtime import contracts as runtime
-from . import contracts, evidence
+from . import contracts, evidence, mapping_recovery
 
 KIND = 'foundation-executable-release'
 PUBLISHER_FIELDS = evidence.PRODUCER_FIELDS - {'run_id', 'attempt'}
@@ -95,7 +95,7 @@ def create(candidate, graph, *, publisher_identity, registry):
 
 
 def verify(subject_path, bundle_path, *, expected_reference, expected_version,
-           expected_publisher, verify_origin):
+           expected_publisher, verify_origin, expected_repair_signer=None):
     """Return a catalogue only after the caller's maintained live origin verifier.
 
     verify_origin(subject_path, bundle_path, expected) is a trusted source-owned
@@ -140,22 +140,36 @@ def verify(subject_path, bundle_path, *, expected_reference, expected_version,
                 'release catalogue contains a conflicting source, producer or version')
     require(seen == set(owned['platforms']), 'release mapping has duplicate or omitted platform identities')
     require(callable(verify_origin), 'release requires the maintained independently supplied origin verifier')
+    origin_publisher = expected_publisher
+    origin_revision = reference['source_revision']
+    if expected_repair_signer is not None:
+        require(reference['source_revision'] == mapping_recovery.IMAGE_SOURCE
+                and evidence.sha256(raw) == mapping_recovery.MAPPING_SHA256
+                and expected_publisher['run_id'] == 52502302334 and expected_publisher['attempt'] == 1,
+                'repair signature is limited to the exact recorded immutable mapping and original promoter')
+        require(isinstance(expected_repair_signer, dict)
+                and expected_repair_signer.get('source_revision') != reference['source_revision'],
+                'mapping repair requires its independently expected current code signer')
+        origin_revision = expected_repair_signer.get('source_revision')
+        contracts.revision(origin_revision)
+        publisher(expected_repair_signer, {**expected_subject, 'source_revision': origin_revision})
+        origin_publisher = expected_repair_signer
     expected = {'repository': owned['repository'], 'repository_id': owned['repository_id'], 'owner_id': owned['owner_id'],
-                'source_revision': reference['source_revision'], 'producer': expected_publisher,
+                'source_revision': origin_revision, 'producer': origin_publisher,
                 'subject_sha256': evidence.sha256(raw)}
     origin = verify_origin(path, bundle, expected)
     require(isinstance(origin, dict) and origin.get('status') == 'verified'
             and type(origin.get('repository_id')) is int and origin['repository_id'] == owned['repository_id']
             and type(origin.get('owner_id')) is int and origin['owner_id'] == owned['owner_id']
             and origin.get('subject_sha256') == expected['subject_sha256']
-            and origin.get('context_source', {}).get('revision') == reference['source_revision']
-            and origin.get('root_source', {}).get('revision') == reference['source_revision']
+            and origin.get('context_source', {}).get('revision') == origin_revision
+            and origin.get('root_source', {}).get('revision') == origin_revision
             and origin.get('root_source', {}).get('path') == owned['workflow']
             and origin.get('signer', {}).get('repository') == owned['repository']
-            and origin.get('signer', {}).get('revision') == reference['source_revision']
+            and origin.get('signer', {}).get('revision') == origin_revision
             and origin.get('signer', {}).get('path') == owned['workflow']
-            and origin.get('execution', {}).get('run_id') == expected_publisher['run_id']
-            and origin.get('execution', {}).get('attempt') == expected_publisher['attempt']
+            and origin.get('execution', {}).get('run_id') == origin_publisher['run_id']
+            and origin.get('execution', {}).get('attempt') == origin_publisher['attempt']
             and origin.get('execution', {}).get('event') == 'workflow_dispatch'
             and isinstance(origin.get('closure'), dict) and origin['closure'].get('status') == 'verified',
             'maintained release origin does not bind the complete expected publisher/source closure')
