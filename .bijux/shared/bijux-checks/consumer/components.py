@@ -36,7 +36,7 @@ def catalogue(checkout: Path, revision: str) -> dict:
             or not isinstance(value['components'], dict) or not 1 <= len(value['components']) <= 64):
         raise ConsumerError('unsupported component catalogue')
     rows = value['components']; owned = set()
-    allowed = {directory for paths in source.inventory(checkout, revision).values() for directory in paths}
+    allowed = source.component_directories(checkout, revision)
     for name, row in rows.items():
         requests([{'id': name, 'version': 1}])
         if (not isinstance(row, dict) or set(row) != {'version', 'dependencies', 'directories', 'validation'}

@@ -1,5 +1,5 @@
 {
-  "generation": 3,
+  "generation": 4,
   "repositories": [
     {
       "activated": {
@@ -41,6 +41,6 @@
   "schema": 1,
   "standard": {
     "repository": "bijux/bijux-std",
-    "sha": "4a5a3f1c644ca0618b9922e37c2636d769e1749f"
+    "sha": "6037c2f857193746669eb5097a5cc7b822e6ad3b"
   }
 }

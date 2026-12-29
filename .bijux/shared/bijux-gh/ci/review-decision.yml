@@ -253,7 +253,8 @@ jobs:
                   owner_name,repo_name=self.repository.split('/')
                   cursor=None;seen=set();rows=[];total=None
                   require(connection in {'reviews','comments','timelineItems'},'Unsupported independent review census')
-                  selection='timelineItems(first:100,after:$after)' if connection=='timelineItems' else connection+'(first:100,after:$after)'
+                  selection=('timelineItems(itemTypes:[LABELED_EVENT,UNLABELED_EVENT],first:100,after:$after)'
+                             if connection=='timelineItems' else connection+'(first:100,after:$after)')
                   fields='__typename ...on Node{id}' if connection=='timelineItems' else 'id fullDatabaseId'
                   if connection=='comments':fields+=' lastEditedAt editor{__typename} includesCreatedEdit createdViaEmail'
                   query='query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){'+selection+'{totalCount nodes{'+fields+'} pageInfo{hasNextPage endCursor}}}}}'
@@ -278,8 +279,8 @@ jobs:
                                   'Independent review census member is unavailable or duplicated')
                           seen.add(row['id'])
                           if connection=='timelineItems':
-                              require(isinstance(row.get('__typename'),str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9]*',row['__typename']),
-                                      'Complete timeline node type is unavailable')
+                              require(row.get('__typename') in {'LabeledEvent','UnlabeledEvent'},
+                                      'Label census returned an unrelated timeline node')
                           member={'node_id':row['id'],'node_type':row['__typename']} if connection=='timelineItems' else {'id':int(row['fullDatabaseId']),'node_id':row['id']}
                           if connection=='comments':
                               require(all(key in row for key in ('lastEditedAt','editor','includesCreatedEdit','createdViaEmail')),
@@ -288,8 +289,13 @@ jobs:
                                   and row['includesCreatedEdit'] is False and row['createdViaEmail'] is False)
                           rows.append(member)
                       if not info['hasNextPage']:
-                          require(len(rows)==total,'Independent review census omitted a member')
-                          return [row for row in rows if row['node_type'] in {'LabeledEvent','UnlabeledEvent'}] if connection=='timelineItems' else rows
+                          # GitHub reports the global timeline count even for itemTypes,
+                          # and inline-only reviews can be absent from that connection.
+                          # Complete selected pagination and exact independent REST label
+                          # IDs establish label history; all reviews have their own census.
+                          require(len(rows)<=total if connection=='timelineItems' else len(rows)==total,
+                                  'Independent review census omitted a member')
+                          return rows
                       require(len(nodes)==PAGE_SIZE and isinstance(info.get('endCursor'),str)
                               and info['endCursor'] and info['endCursor']!=cursor,'Independent review census cursor is incomplete')
                       cursor=info['endCursor']

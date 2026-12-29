@@ -36,9 +36,13 @@ all of the following:
   unedited comment. Later ordinary comments do not silently revoke signoff.
 - Complete REST comments and label events agree with independent GraphQL
   comment-ID and labeled/unlabeled timeline-ID populations. The timeline census
-  reads every unfiltered typed node, reconciles its global total, then selects
-  label events; filtered timeline totals do not establish subset completeness. Missing pages or a
-  hidden revocation fail.
+  requests only label/unlabel nodes and consumes every selected cursor page.
+  GitHub's `totalCount` still describes the global timeline, including unrelated
+  inline-only reviews that may have no timeline node; it bounds that census but
+  is never used as its selected label count. Exact node IDs must agree with the
+  separately complete REST label-event history. All reviews retain their own
+  complete REST/GraphQL ID census. Missing pages, duplicate or unrelated nodes,
+  hidden labels and revocations remain refusals.
 
 Write the head-bound comment first, then apply the label. If the label is already
 present, remove and reapply it after the comment. The existing

@@ -10,6 +10,7 @@ directories:
   - shared/bijux-checks
   - shared/bijux-gh
   - shared/bijux-gitlab
+  - shared/bijux-readme
 capabilities:
   common:
     - shared/bijux-ci

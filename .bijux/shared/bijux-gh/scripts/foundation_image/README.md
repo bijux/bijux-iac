@@ -160,14 +160,41 @@ without assigning a version. A fresh authenticated complete tag catalogue must
 then positively establish absence before assigning the version. Conflicting ORAS
 or executable bytes refuse, and uncertainty remains held with no automatic retry.
 
+ORAS receives a separate transport layout: the exact tested parent-index bytes
+also exist as their digest-addressed blob, referenced by a one-subject wrapper.
+Every original blob is copied with its admitted hash, size and physical identity
+checked. The approved tool must resolve that exact local subject before any
+protected copy starts. This does not rebuild or change the published index.
+Downloaded ORAS wrappers are checked against that independent parent and its
+platform descriptors before normalization. Only an empty ordinary `ingest`
+directory may be removed; extra descriptors, unfinished ingestion and changed
+payload bytes remain refusals. The normal complete OCI verifier stays unchanged.
+
+A failed promotion retains two bounded public diagnostic files: a closed copy
+operation/stage, whether its protected command started, its finite exception kind
+and command status/counts. Raw command streams, credentials and private registry
+configuration are excluded. A last-copy `not-attempted` observation does not settle
+an earlier operation or authorize a retry.
+
 The independent release job uses a fresh credential-free pull of the final digest,
 verifies the complete two-platform graph and runs native AMD64 source parity. This
 subset is explicitly partial; native ARM64 candidate execution is separate evidence.
 An image restricted to authenticated access cannot qualify public fork CI.
 The mapping and each attempt-specific signature are uploaded without replacement;
 no mutable latest alias or product Git tag is changed. A new recovery attempt needs
-a fresh protected claim and independently verified previous promotion, not reuse of
-an expired or earlier run-bound claim.
+a fresh protected claim and an independently verified terminal outcome, not reuse
+of an expired or earlier run-bound claim. Existing-tag recovery still refuses.
+
+The finite `api.recovery.pre_copy_refusal` classifier handles only the exact
+accepted source whose canonical parent was not digest-addressable by its locked
+ORAS command. It requires independently captured known source/tool/workflow bytes,
+the prior claim and failed publisher identities, and the complete unchanged
+candidate graph. Its result is a technical impossibility observation, explicitly
+neither provider authentication nor lease-release or retry authority. IaC must
+authenticate the original execution, signed claim, source and retained candidate,
+observe the current registry independently, and own any later settlement decision.
+The same finite API exposes the existing bounded `extract_layout` adapter; it does
+not introduce another archive format or weaken ordinary-file checks.
 
 The default publication flag and absent accepted controller pin keep writes held.
 Source controls, local images and a successful source PR do not establish a new

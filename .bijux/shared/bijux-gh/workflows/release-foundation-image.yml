@@ -442,6 +442,17 @@
           }
         },
         {
+          "name": "Retain failed promotion diagnostics",
+          "if": "${{ failure() }}",
+          "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+          "with": {
+            "name": "foundation-image-promotion-failure-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "artifacts/foundation-images/work/publication-diagnostics/promotion-failure.json\nartifacts/foundation-images/work/publication-diagnostics/commands-status.json",
+            "if-no-files-found": "warn",
+            "retention-days": 30
+          }
+        },
+        {
           "name": "Retain foundation-image-promotion-${{ github.run_id }}-${{ github.run_attempt }}",
           "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
           "with": {
