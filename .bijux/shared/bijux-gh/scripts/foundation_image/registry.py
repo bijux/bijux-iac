@@ -7,6 +7,7 @@ IaC claim across image/archive writers; there is no registry compare-and-swap cl
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,100 @@ MAX_TOKEN = 32768
 MAX_TAGS = 65536
 TIMEOUT = 180
 _TOOL = None
+
+
+def transport_layout(directory, digest, graph, output):
+    """Make the admitted subject addressable without changing any executable byte."""
+    root = graph.get('index_json')
+    require(isinstance(root, str) and 'sha256:' + evidence.sha256(root.encode()) == digest,
+            'registry transport requires its independently admitted parent index bytes')
+    output = Path(output).absolute()
+    require(output == output.resolve() and not output.exists() and not output.is_symlink()
+            and all(not parent.is_symlink() for parent in output.parents),
+            'registry transport requires a fresh physical output')
+    output.mkdir(parents=True)
+    (output / 'blobs/sha256').mkdir(parents=True)
+    for name, expected in graph['members'].items():
+        if name == 'index.json':
+            continue
+        source = directory / name; target = output / name
+        before = oci.ordinary(source)
+        hasher = hashlib.sha256(); count = 0
+        with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream, target.open('xb') as sink:
+            opened = os.fstat(stream.fileno())
+            require((before.st_dev, before.st_ino, before.st_size) == (opened.st_dev, opened.st_ino, opened.st_size),
+                    'registry transport source changed before capture')
+            while block := stream.read(1024 * 1024):
+                count += len(block)
+                require(count <= expected['size'], 'registry transport source exceeds its admitted size')
+                hasher.update(block); sink.write(block)
+            sink.flush(); os.fsync(sink.fileno())
+        after = oci.ordinary(source)
+        require((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+                and count == expected['size'] and 'sha256:' + hasher.hexdigest() == expected['sha256'],
+                'registry transport source changed during captured copy')
+    subject = output / 'blobs/sha256' / digest.split(':')[1]
+    if subject.exists():
+        require(subject.read_bytes() == root.encode(), 'registry subject blob differs from its admitted parent')
+    else:
+        with subject.open('xb') as stream: stream.write(root.encode())
+    (output / 'index.json').write_bytes(evidence.canonical({'schemaVersion': 2,
+        'mediaType': 'application/vnd.oci.image.index.v1+json', 'manifests': [{
+            'mediaType': evidence.decode(root.encode())['mediaType'], 'digest': digest,
+            'size': len(root.encode()), 'annotations': {'org.opencontainers.image.ref.name': 'subject'}}]}))
+    return output
+
+
+def complete_download(output, digest):
+    """Normalize only the transport index; authenticated subject bytes stay exact."""
+    contracts.digest(digest)
+    output = Path(output)
+    ingest = Path(output) / 'ingest'
+    if ingest.exists() or ingest.is_symlink():
+        oci.ordinary(ingest, directory=True)
+        require(not any(ingest.iterdir()), 'registry download retains unfinished OCI ingestion')
+        ingest.rmdir()
+    root, _ = captured(output / 'blobs/sha256' / digest.split(':')[1])
+    require('sha256:' + evidence.sha256(root) == digest, 'registry download parent index differs from its requested digest')
+    parent = oci.oci_document(root, digest)
+    require(parent.get('mediaType') in oci.INDEX_TYPES and isinstance(parent.get('manifests'), list)
+            and len(parent['manifests']) == 2, 'registry download requires its exact executable parent index')
+    subject = {'mediaType': parent['mediaType'], 'digest': digest, 'size': len(root)}
+    allowed = {digest: subject}
+    for row in parent['manifests']:
+        oci.descriptor(row, media_types=oci.MANIFEST_TYPES)
+        require(row['digest'] not in allowed, 'registry download parent has repeated descriptors')
+        allowed[row['digest']] = row
+    raw, state = captured(output / 'index.json'); index = oci.document(raw)
+    rows = index.get('manifests')
+    require(set(index) <= {'schemaVersion', 'mediaType', 'manifests'} and index.get('schemaVersion') == 2
+            and index.get('mediaType') in (None, 'application/vnd.oci.image.index.v1+json')
+            and isinstance(rows, list) and 1 <= len(rows) <= 3,
+            'registry transport index has unsupported metadata or population')
+    seen = set()
+    for row in rows:
+        oci.descriptor(row, media_types=oci.INDEX_TYPES | oci.MANIFEST_TYPES)
+        expected = allowed.get(row['digest'])
+        require(expected is not None and row['digest'] not in seen,
+                'registry transport index contains a foreign or repeated descriptor')
+        if row['digest'] == digest:
+            require('annotations' not in row or evidence.equal(row['annotations'],
+                    {'org.opencontainers.image.ref.name': 'subject'}),
+                    'registry transport parent has unrecognized annotations')
+        compared = {key: value for key, value in row.items() if key != 'annotations'} if row['digest'] == digest else row
+        require(evidence.equal(compared, expected),
+                'registry transport descriptor differs from its complete authenticated parent')
+        seen.add(row['digest'])
+    require(digest in seen, 'registry transport index omits its independently requested parent')
+    wrapper = evidence.canonical({'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.index.v1+json',
+                                  'manifests': [subject]})
+    with os.fdopen(os.open(output / 'index.json', os.O_WRONLY | os.O_NOFOLLOW), 'wb') as stream:
+        info = os.fstat(stream.fileno())
+        require(state == (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns),
+                'registry transport index changed before normalization')
+        stream.write(wrapper);stream.truncate();stream.flush();os.fsync(stream.fileno())
+    return output
 
 
 def require(condition, message):
@@ -104,6 +199,7 @@ class Registry:
             stream.write(b'{"auths":{}}\n')
         self._authenticated = False;self._unknown = False;self._content_attempted = False;self._version_attempted = False
         self._records = []
+        self._copy_state = None
         if token is not None:
             try:
                 _, _, status = self._command('login', ['login', '--registry-config', str(self.config), '--username', actor,
@@ -133,6 +229,8 @@ class Registry:
         environment.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / 'config'))
         started = time.monotonic()
         try:
+            if name in {'copy-content', 'copy-version'}:
+                self._copy_state.update(stage='copy-command', command_started=True)
             result = self._runner([str(self.executable), *arguments], cwd=self.home, env=environment,
                                   timeout=TIMEOUT, input_bytes=input_bytes)
             require(isinstance(result, tuple) and len(result) == 3 and isinstance(result[0], bytes)
@@ -183,7 +281,7 @@ class Registry:
         _, _, status = self._command('copy-from-registry', ['cp', '--from-registry-config', str(self.config),
             '--to-oci-layout', self.package + '@' + digest, str(output) + ':subject'])
         require(status == 0, 'complete immutable registry image is unavailable')
-        return self._graph(output, digest)
+        return self._graph(complete_download(output, digest), digest)
 
     def _read(self, output, *, private=False):
         output = self._fresh(output, private=private);fact = self._fact()
@@ -245,17 +343,35 @@ class Registry:
         intent = {'schema_version': 1, 'state': 'intent', 'operation': operation,
                   'descriptor': descriptor, 'retry_allowed': False}
         path = self.home / (operation + '.json');path.write_bytes(evidence.canonical(intent))
+        self._copy_state = {'operation': operation, 'stage': 'transport-projection', 'command_started': False,
+                            'outcome': 'not-attempted', 'error_kind': None}
         def final_admission():
+            self._copy_state['stage'] = 'copy-layout-recheck'
             fresh = self._graph(directory, digest)
             require(evidence.sha256(evidence.canonical(fresh)) == descriptor['graph_sha256'],
                     'verified local image layout changed before the protected copy')
+            require(evidence.equal(self._graph(transport, digest), projected),
+                    'registry transport projection changed before the protected copy')
+            self._copy_state['stage'] = 'copy-source-admission'
             return authorize(evidence.decode(evidence.canonical(descriptor)))
         try:
+            transport = transport_layout(directory, digest, self._graph(directory, digest),
+                self.home / (operation + '-layout'))
+            projected = self._graph(transport, digest)
+            self._copy_state['stage'] = 'local-source-resolution'
+            resolved = self.home / (operation + '-resolved.json')
+            _, _, resolved_status = self._command('resolve-local-source',
+                ['manifest', 'fetch', '--oci-layout', '--output', str(resolved), str(transport) + '@' + digest])
+            require(resolved_status == 0 and 'sha256:' + evidence.sha256(captured(resolved)[0]) == digest,
+                    'approved registry tool cannot resolve the exact local publication subject')
+            self._copy_state['stage'] = 'copy-tool-qualification'
             _, _, status = self._command(operation, ['cp', '--from-oci-layout', '--to-registry-config', str(self.config),
-                str(directory) + '@' + digest, target], authorize=final_admission)
+                str(transport) + '@' + digest, target], authorize=final_admission)
             require(status == 0, 'protected registry copy completion is unconfirmed')
             return path, intent
         except BaseException as error:
+            self._copy_state.update(outcome='unknown' if self._copy_state['command_started'] else 'not-attempted',
+                error_kind=self.error_kind(error))
             self._unknown = True;path.write_bytes(evidence.canonical({**intent, 'state': 'unknown', 'error_kind': type(error).__name__}))
             if isinstance(error, (KeyboardInterrupt, SystemExit)):raise
             raise ValueError('protected registry copy outcome is unconfirmed; automatic retry is refused') from None
@@ -269,9 +385,11 @@ class Registry:
         self._content_attempted = True
         path, intent = self._copy('copy-content', directory, digest, self.package + '@' + digest, descriptor, authorize)
         try:
+            self._copy_state['stage'] = 'copy-readback'
             self._pull(self.home / ('content-readback-' + uuid.uuid4().hex), digest)
             path.write_bytes(evidence.canonical({**intent, 'state': 'verified', 'version_tag_written': False}));return True
         except BaseException as error:
+            self._copy_state.update(outcome='unknown', error_kind=self.error_kind(error))
             self._unknown = True;path.write_bytes(evidence.canonical({**intent, 'state': 'unknown', 'error_kind': type(error).__name__}))
             raise
 
@@ -290,3 +408,26 @@ class Registry:
         path, intent = self._copy('copy-version', directory, digest, target, descriptor, authorize)
         path.write_bytes(evidence.canonical({**intent, 'state': 'command-completed', 'registry_acceptance': False}))
         return True  # The promotion reducer MUST perform a fresh complete registry readback.
+
+    @staticmethod
+    def error_kind(error):
+        kind = type(error).__name__
+        return kind if kind in {'ValueError', 'ConsumerError', 'OSError', 'TimeoutError', 'TimeoutExpired',
+                                'KeyboardInterrupt', 'SystemExit'} else 'Exception'
+
+    def failure_diagnostics(self, error):
+        """Publish only finite status fields; reflected provider text stays private."""
+        state = self._copy_state or {'operation': 'publication', 'stage': 'publication-admission',
+                                    'command_started': False, 'outcome': 'not-attempted', 'error_kind': None}
+        failure = {'schema_version': 1, 'status': 'blocked', **state,
+            'scope': 'last-copy-operation',
+            'outcome': 'unknown' if state['command_started'] else 'not-attempted',
+            'error_kind': state['error_kind'] or self.error_kind(error),
+            'request_sha256': contracts.request_sha256(self.request), 'image_digest': self.request['image_digest'],
+            'retry_authorized': False}
+        commands = []
+        for row in self._records:
+            record = {key: row[key] for key in ('operation', 'exit_status', 'seconds', 'stdout_bytes', 'stderr_bytes') if key in row}
+            record['tool'] = {key: row['oras'][key] for key in ('executable_sha256', 'archive_sha256', 'version', 'platform') if key in row['oras']}
+            commands.append(record)
+        return failure, {'schema_version': 1, 'commands': commands}

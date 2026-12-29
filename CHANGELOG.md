@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#115](https://github.com/bijux/bijux-iac/pull/115) — complete independent review label census
+
+- Adopt the accepted Std review policy that checks independently collected label-event IDs despite sparse GitHub timeline nodes.
+- Refresh accepted Std source and regenerate IaC producer packets and immutable caller pins from the committed source.
+
 ### [#111](https://github.com/bijux/bijux-iac/pull/111) — owned foundation trust output
 
 - Create a fresh physical controller directory before invoking the accepted trust materializer, preserving pinned bytes, exclusive read-only output and refusal of existing evidence.

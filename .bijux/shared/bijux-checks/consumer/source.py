@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -170,6 +171,35 @@ def inventory(source: Path, revision: str) -> dict[str, list[str]]:
     if set(contract) != set(CAPABILITIES) or any(not paths or len(set(paths)) != len(paths) for paths in contract.values()):
         raise ConsumerError('source capability contract is incomplete or incompatible')
     return contract
+
+
+def component_directories(source: Path, revision: str) -> set[str]:
+    """Read the package inventory independently of legacy capability groupings."""
+    path = 'shared/bijux-checks/bijux-std-checks.yml'
+    files = tree_files(source, revision, path)
+    if set(files) != {path}:
+        raise ConsumerError('source has no supported package inventory')
+    directories = []
+    active = False
+    for line in files[path][0].decode().splitlines():
+        if line == 'directories:':
+            if active or directories:
+                raise ConsumerError('duplicate package inventory')
+            active = True
+        elif active and line and not line.startswith(' '):
+            active = False
+        elif active and line.startswith('  - '):
+            directory = line[4:]
+            if not re.fullmatch(r'shared/bijux-[a-z0-9][a-z0-9-]*', directory):
+                raise ConsumerError('package inventory path is outside shared ownership')
+            directories.append(directory)
+        elif active and line.strip():
+            raise ConsumerError('unsupported package inventory syntax')
+    declared = set(directories)
+    broad = {directory for paths in inventory(source, revision).values() for directory in paths}
+    if not directories or len(declared) != len(directories) or not broad <= declared:
+        raise ConsumerError('package inventory is incomplete or contains duplicates')
+    return declared
 
 
 def payload(source: Path, revision: str, capabilities: list[str]) -> tuple[dict, list[str]]:

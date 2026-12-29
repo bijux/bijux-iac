@@ -320,7 +320,7 @@
         "id-token": "write",
         "attestations": "write"
       },
-      "uses": "bijux/bijux-iac/.github/workflows/infrastructure-origin.yml@36a248e06cce9517560b19b34b3ee534f6fe049c",
+      "uses": "bijux/bijux-iac/.github/workflows/infrastructure-origin.yml@b2c64c8e138fb92e764a02db024fcb7a94633661",
       "with": {
         "tested-source-revision": "${{ github.sha }}"
       },

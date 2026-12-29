@@ -181,9 +181,16 @@ def promote(root,shared,environment,*,guarded,session):
             'release_key':{'repository_id':request['repository_id'],'destination':request['destination'],'release_tag':request['release_tag']},
             'image_request_sha256':contracts.request_sha256(request),'acknowledged_run_ids':[guarded['publisher_run_id']]}
     client=registry.Registry(request,tool(root),output/'private-registry',token=environment.get('GH_TOKEN'),actor=environment.get('GITHUB_ACTOR'))
-    return promote_verified(request,candidate,image,registry_client=client,admit=authorize,history=history,
-        claim_sha256=verified['claim_sha256'],publisher=promotion.publisher(request,guarded['publisher_run_id'],guarded['publisher_attempt']),
-        output=output/'promotion')
+    try:
+        return promote_verified(request,candidate,image,registry_client=client,admit=authorize,history=history,
+            claim_sha256=verified['claim_sha256'],publisher=promotion.publisher(request,guarded['publisher_run_id'],guarded['publisher_attempt']),
+            output=output/'promotion')
+    except BaseException as error:
+        failure,commands=client.failure_diagnostics(error)
+        diagnostics=layout.fresh_directory(output/'publication-diagnostics')
+        store(diagnostics/'promotion-failure.json',failure)
+        store(diagnostics/'commands-status.json',commands)
+        raise
 
 
 def execute(command,root,shared,environment):

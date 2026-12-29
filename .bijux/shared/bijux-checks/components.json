@@ -110,6 +110,16 @@
       "validation": [
         "Cargo and rustfmt; set BIJUX_MAKE_COMPONENTS=rust and run fmt. Other gates require their documented tools/configuration."
       ]
+    },
+    "readme": {
+      "version": 1,
+      "dependencies": [],
+      "directories": [
+        "shared/bijux-readme"
+      ],
+      "validation": [
+        "Python 3.11 or newer; explicitly plan and review repository presentation before applying it."
+      ]
     }
   }
 }
