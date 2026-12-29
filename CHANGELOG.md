@@ -3,6 +3,10 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#128](https://github.com/bijux/bijux-iac/pull/128) — accepted source checkout for common report
+
+- Check out the exact tested source in the common report job, satisfying the maintained source-proof contract without changing the verifier.
+
 ### [#126](https://github.com/bijux/bijux-iac/pull/126) — offline governance consumer image
 
 - Provide an unprivileged offline interface for profile validation and sanitized snapshot comparison.
