@@ -273,6 +273,17 @@ class ConsumerTests(unittest.TestCase):
         for name in ("__init__.py", "protection.py"):
             shutil.copyfile(ROOT / "scripts/github" / name, isolated / "scripts/github" / name)
         shutil.copytree(ROOT / "images", isolated / "images")
+        lock_path = isolated / "images/consumer/runtime.lock.json"
+        lock = json.loads(lock_path.read_text())
+        for platform, row in lock["platforms"].items():
+            cache = isolated / "artifacts/consumer-image/apks" / platform
+            cache.mkdir(parents=True, exist_ok=True)
+            for package in row["packages"]:
+                body = package["filename"].encode()
+                package["size"] = len(body)
+                package["sha256"] = hashlib.sha256(body).hexdigest()
+                (cache / package["filename"]).write_bytes(body)
+        lock_path.write_text(json.dumps(lock, indent=2) + "\n")
         shutil.copyfile(ROOT / "LICENSE", isolated / "LICENSE")
         (isolated / "inventory").mkdir()
         (isolated / "inventory/private.json").write_text('{"restricted":"excluded fixture"}')
@@ -292,13 +303,25 @@ class ConsumerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         with tarfile.open(output) as bundle:
             names = {item.name for item in bundle.getmembers() if item.isfile()}
+            dockerfile = bundle.extractfile('Dockerfile').read().decode()
+        self.assertIn('org.opencontainers.image.revision="' + git('rev-parse', 'HEAD') + '"', dockerfile)
+        self.assertIn('io.bijux.interface="1"', dockerfile)
         self.assertNotIn("inventory/private.json", names)
         self.assertIn("scripts/consumer/resources/manifest.json", names)
-        self.assertIn("images/consumer/Dockerfile", names)
+        self.assertIn("Dockerfile", names)
         manifest = json.loads((isolated / "scripts/consumer/resources/manifest.json").read_text())
         self.assertEqual(names, {"scripts/" + name for name in manifest["files"]}
-                         | {"scripts/consumer/resources/manifest.json", "scripts/__init__.py", "images/consumer/Dockerfile", "LICENSE"})
+                         | {"scripts/consumer/resources/manifest.json", "scripts/__init__.py", "Dockerfile",
+                            "runtime.lock.json", "verify_runtime.py", "LICENSE"}
+                         | {"apks/" + platform + "/" + package["filename"]
+                            for platform, row in lock["platforms"].items() for package in row["packages"]})
         output.unlink()
+        cached = isolated / 'artifacts/consumer-image/apks/amd64' / lock['platforms']['amd64']['packages'][0]['filename']
+        cached.write_bytes(b'poisoned')
+        refused_cache = archive()
+        self.assertNotEqual(refused_cache.returncode, 0)
+        self.assertFalse(output.exists())
+        cached.write_bytes(cached.name.encode())
         (isolated / "scripts/consumer/private.json").write_text('{"restricted":"excluded fixture"}')
         git("add", "scripts/consumer/private.json")
         git("commit", "-m", "test: add unmanifested package fixture")

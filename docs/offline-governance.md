@@ -101,8 +101,7 @@ excludes inventory, providers, credentials, state, plans and local evidence:
 revision=$(git rev-parse HEAD)
 python3 -m scripts.images.consumer_manifest --revision "$revision" \
   --archive artifacts/consumer-image/context.tar
-docker build --file images/consumer/Dockerfile \
-  --label "org.opencontainers.image.revision=$revision" \
+docker build --network=none --file Dockerfile \
   --tag bijux-iac-consumer:local - < artifacts/consumer-image/context.tar
 docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --user 65532:65532 \
@@ -113,7 +112,8 @@ docker run --rm --network none --read-only --cap-drop ALL \
 ```
 
 Create `artifacts/consumer-image/` and its input directory before building.
-The archive command refuses unmanifested package content and source differences
+The archive command verifies and caches locked Alpine package bytes before the
+network-disabled build, and refuses unmanifested package content and source differences
 from the selected committed revision. It refuses an existing output file.
 The container starts in `/work`, requires no writable checkout or output mount,
 and writes its report to standard output. Pass no credentials, host socket or
