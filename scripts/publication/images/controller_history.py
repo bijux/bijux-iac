@@ -67,6 +67,45 @@ def receipt_archive(body, *, run, attempt, caller, artifacts, reserve):
     return final
 
 
+# This accepted source ran the pinned verifier before entering its only publisher.
+# Other revisions must establish their own proof before omitting receipt custody.
+VERIFIER_CANCELLATION_SOURCE = '4575b295cb120024ec68c94c77922513bc63ffea'
+
+
+def cancelled_before_operation(frame, caller):
+    """Recognize a provider-observed stop before the accepted publisher step."""
+    if frame.get('head_sha') != VERIFIER_CANCELLATION_SOURCE:
+        return False
+    repository = frame.get('repository', {})
+    actors = (frame.get('actor', {}), frame.get('triggering_actor', {}))
+    if not (frame.get('status') == 'completed' and frame.get('conclusion') == 'cancelled'
+            and repository.get('id') == CONTROLLER['repository_id']
+            and repository.get('full_name') == CONTROLLER['repository']
+            and repository.get('owner', {}).get('id') == CONTROLLER['owner_id']
+            and all(actor.get('id') == CONTROLLER['owner_id'] and actor.get('login') == 'bijux'
+                    for actor in actors)
+            and caller.get('conclusion') == 'cancelled'):
+        return False
+    steps = caller.get('steps')
+    if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+        return False
+    expected = {
+        2: ('Checkout accepted controller source and history', 'success'),
+        3: ('Require maintained proof verifier', 'cancelled'),
+        4: ('Execute the selected operation through the exclusive controller', 'skipped'),
+        5: ('Attest exact retained foundation publication claim', 'skipped'),
+        6: ('Retain maintained foundation claim bundle', 'skipped'),
+        7: ('Retain exact public foundation claim members', 'skipped'),
+    }
+    by_number = {step.get('number'): step for step in steps}
+    if len(by_number) != len(steps):
+        return False
+    return all(number in by_number and by_number[number].get('name') == name
+               and by_number[number].get('status') == 'completed'
+               and by_number[number].get('conclusion') == conclusion
+               for number, (name, conclusion) in expected.items())
+
+
 class History:
     """Cache immutable artifact bytes; recapture the complete run census each call."""
     def __init__(self, *, api, controller, source_bytes, parser, artifacts, source_filter=None):
@@ -114,6 +153,10 @@ class History:
                 require(caller.get('run_id') == run['id'] and caller.get('run_attempt') == attempt
                         and caller.get('head_sha') == sha and caller.get('status') == 'completed',
                         'Current earlier controller is active or its native ownership differs')
+                if cancelled_before_operation(frame, caller):
+                    legacy.append({'run_id': run['id'], 'source_revision': sha,
+                                   'receipt_observation': 'provider-confirmed stop before publisher execution'})
+                    continue
                 if caller.get('started_at') is None:
                     require(caller.get('conclusion') == 'skipped',
                             'An unstarted controller cannot imply that a possible write was absent')

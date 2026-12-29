@@ -130,3 +130,56 @@ class ControllerHistoryTests(unittest.TestCase):
                     wrong = copy.deepcopy(self.receipt); wrong['dispatch']['workflow_run_id'] = 42
                     self.body = self.archive(self.receipt, wrong)
                 with self.assertRaises(ValueError): self.history()
+
+
+class CancelledBeforeOperationTests(unittest.TestCase):
+    def setUp(self):
+        self.frame = {'head_sha': controller_history.VERIFIER_CANCELLATION_SOURCE,
+                      'status': 'completed', 'conclusion': 'cancelled',
+                      'repository': {'id': 1223469411, 'full_name': 'bijux/bijux-iac',
+                                     'owner': {'id': 222414480}},
+                      'actor': {'id': 222414480, 'login': 'bijux'},
+                      'triggering_actor': {'id': 222414480, 'login': 'bijux'}}
+        self.caller = {'conclusion': 'cancelled', 'steps': [
+            {'number': number, 'name': name, 'status': 'completed', 'conclusion': conclusion}
+            for number, name, conclusion in (
+                (2, 'Checkout accepted controller source and history', 'success'),
+                (3, 'Require maintained proof verifier', 'cancelled'),
+                (4, 'Execute the selected operation through the exclusive controller', 'skipped'),
+                (5, 'Attest exact retained foundation publication claim', 'skipped'),
+                (6, 'Retain maintained foundation claim bundle', 'skipped'),
+                (7, 'Retain exact public foundation claim members', 'skipped'))]}
+
+    def test_exact_cancelled_verifier_never_entered_the_publisher(self):
+        self.assertTrue(controller_history.cancelled_before_operation(self.frame, self.caller))
+
+    def test_census_records_stop_without_inventing_a_receipt(self):
+        fixture = ControllerHistoryTests()
+        fixture.setUp()
+        sha = controller_history.VERIFIER_CANCELLATION_SOURCE
+        fixture.run['head_sha'] = sha
+        fixture.rows = [copy.deepcopy(fixture.run)]
+        fixture.caller.update(copy.deepcopy(self.caller), head_sha=sha)
+        fixture.sources[sha] = fixture.sources['a' * 40]
+        original = fixture.request
+        fixture.history.api = SimpleNamespace(
+            pages=fixture.pages,
+            request=lambda route: {**original(route), **copy.deepcopy(self.frame)},
+            artifact=fixture.artifact, reserve_expansion=fixture.reserve_expansion)
+        fixture.meta = None
+        self.assertEqual(fixture.history(), {'complete': True, 'executions': []})
+        self.assertEqual(fixture.downloads, 0)
+        self.assertEqual(fixture.history.observation()['legacy_controller_runs'][0]['receipt_observation'],
+                         'provider-confirmed stop before publisher execution')
+
+    def test_other_revisions_actors_and_executed_publishers_require_custody(self):
+        for corruption in ('source', 'actor', 'publisher', 'attestation', 'duplicate', 'step-name'):
+            with self.subTest(corruption=corruption):
+                frame, caller = copy.deepcopy(self.frame), copy.deepcopy(self.caller)
+                if corruption == 'source': frame['head_sha'] = 'b' * 40
+                elif corruption == 'actor': frame['triggering_actor']['id'] = 1
+                elif corruption == 'publisher': caller['steps'][2]['conclusion'] = 'success'
+                elif corruption == 'attestation': caller['steps'][3]['conclusion'] = 'success'
+                elif corruption == 'duplicate': caller['steps'].append(copy.deepcopy(caller['steps'][2]))
+                else: caller['steps'][2]['name'] = 'another operation'
+                self.assertFalse(controller_history.cancelled_before_operation(frame, caller))
