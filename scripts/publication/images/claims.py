@@ -11,6 +11,7 @@ from scripts.publication.images.request import ImageRequest, canonical
 
 KIND = 'foundation-image-publication-claim'
 MAX_LIFETIME = 300
+MAPPING_REPAIR_LIFETIME = 600
 CONTROLLER = {'repository': 'bijux/bijux-iac', 'repository_id': 1223469411,
               'owner_id': 222414480, 'workflow': '.github/workflows/publication-control.yml'}
 NATIVE_FIELDS = {'repository', 'repository_id', 'owner_id', 'workflow', 'source_revision',
@@ -40,8 +41,10 @@ def controller(value):
 
 def publisher(value, subject, contract):
     owned = contract.profile(subject['repository'], subject['repository_id'], subject['owner_id'])
+    code = publisher_revision(subject)
     require(isinstance(value, dict) and set(value) == PUBLISHER_FIELDS
-            and all(value.get(key) == subject[key] for key in ('repository', 'repository_id', 'owner_id', 'source_revision'))
+            and all(value.get(key) == subject[key] for key in ('repository', 'repository_id', 'owner_id'))
+            and value.get('source_revision') == code
             and value.get('workflow') == owned['workflow']
             and all(positive(value.get(key)) for key in ('repository_id', 'owner_id', 'run_id', 'attempt')),
             'Claim publisher differs from the exact independently acknowledged target')
@@ -49,12 +52,19 @@ def publisher(value, subject, contract):
     return copy.deepcopy(value)
 
 
+def publisher_revision(subject):
+    code = subject.get('signer_revision') if subject.get('operation') == 'repair-mapping' else subject.get('source_revision')
+    revision(code)
+    return code
+
+
 def intent(image, contract):
     subject = image.subject(contract=contract)
-    value = Request('dispatch', image.repository, contract.WORKFLOW, subject['source_revision'],
+    code = publisher_revision(subject)
+    value = Request('dispatch', image.repository, contract.WORKFLOW, code,
                     subject['release_tag'], str(subject.get('candidate_run', '')))
     return requests.operation_identity(value, {'repository': image.repository,
-        'commit': subject['source_revision'], 'path': None})
+        'commit': code, 'path': None})
 
 
 def create(image, *, contract, controller_identity, publisher_identity, issued_at, expires_at):
@@ -65,9 +75,10 @@ def create(image, *, contract, controller_identity, publisher_identity, issued_a
     """
     require(isinstance(image, ImageRequest), 'Bound image request required for claim creation')
     subject = image.subject(contract=contract)
-    require(subject['operation'] in {'bootstrap', 'promote'}, 'Read-only candidates do not acquire publication claims')
-    require(positive(issued_at) and positive(expires_at) and 0 < expires_at - issued_at <= MAX_LIFETIME,
-            'Claim admission lifetime must be positive and at most 300 seconds')
+    require(subject['operation'] in {'bootstrap', 'promote', 'repair-mapping'}, 'Read-only candidates do not acquire publication claims')
+    maximum = MAPPING_REPAIR_LIFETIME if subject['operation'] == 'repair-mapping' else MAX_LIFETIME
+    require(positive(issued_at) and positive(expires_at) and 0 < expires_at - issued_at <= maximum,
+            'Claim admission lifetime exceeds its operation-specific source-owned bound')
     identity = image.identity(contract=contract)
     return {'schema_version': 1, 'kind': KIND, 'request': identity['request'],
         'request_sha256': identity['sha256'], 'release_key': image.release_key(contract=contract),
@@ -77,7 +88,8 @@ def create(image, *, contract, controller_identity, publisher_identity, issued_a
 
 
 def validate(value, *, image, contract, expected_controller, expected_publisher, now,
-             purpose='copy', verify_promotion=None, verify_pre_copy=None, verify_bootstrap=None):
+             purpose='copy', verify_promotion=None, verify_pre_copy=None, verify_bootstrap=None,
+             verify_mapping_repair=None):
     """Interpret authenticated claim bytes; this alone verifies no signature.
 
     Expiry ends copy admission. It never releases the package's durable exclusion
@@ -90,9 +102,18 @@ def validate(value, *, image, contract, expected_controller, expected_publisher,
         publisher_identity=expected_publisher, issued_at=value['issued_at'], expires_at=value['expires_at'])
     require(canonical(value) == canonical(expected),
             'Claim request, source, target, native invocation or intent differs from independent observations')
-    require(purpose in {'copy', 'release-receipt', 'pre-copy-refusal', 'bootstrap-receipt'}
+    subject = image.subject(contract=contract)
+    require(purpose in {'copy', 'release-receipt', 'pre-copy-refusal', 'bootstrap-receipt', 'mapping-repair'}
             and positive(now) and value['issued_at'] <= now,
             'Image publication claim purpose or time is invalid; exclusion remains unresolved')
+    require((purpose == 'mapping-repair') == (subject['operation'] == 'repair-mapping'),
+            'Mapping-only repair cannot grant copy or ordinary publication authority')
+    if purpose == 'mapping-repair':
+        from scripts.publication.images import mapping_recovery
+        require(now < value['expires_at'] and callable(verify_mapping_repair),
+                'Mapping repair requires its unexpired claim and live original promotion proof')
+        mapping_recovery.report(verify_mapping_repair(copy.deepcopy(expected)), subject, expected['request_sha256'])
+        return copy.deepcopy(expected)
     if purpose == 'copy':
         require(now < value['expires_at'],
                 'Image publication claim is expired; exclusion remains unresolved')

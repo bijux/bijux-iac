@@ -15,12 +15,13 @@ JOBS = ('image / prepare', 'image / build / linux-amd64', 'image / build / linux
 def current_run(api, subject, run_id):
     """Bind an acknowledged new dispatch without waiting for claim-consuming jobs."""
     require(claims.positive(run_id), 'Exact acknowledged publisher run required')
+    code = claims.publisher_revision(subject)
     run = api.request('/actions/runs/' + str(run_id))
     workflow = api.request('/actions/workflows/release-foundation-image.yml')
     require(run.get('id') == run_id and type(run.get('id')) is int
             and type(run.get('run_attempt')) is int and run['run_attempt'] == 1
             and run.get('repository', {}).get('id') == subject['repository_id']
-            and run.get('head_sha') == subject['source_revision'] and run.get('head_branch') == 'main'
+            and run.get('head_sha') == code and run.get('head_branch') == 'main'
             and run.get('event') == 'workflow_dispatch' and run.get('path') == workflow.get('path')
             == '.github/workflows/release-foundation-image.yml'
             and run.get('workflow_id') == workflow.get('id') and claims.positive(workflow.get('id'))
@@ -30,10 +31,10 @@ def current_run(api, subject, run_id):
             and all(run.get(key, {}).get('id') == ACTOR_ID for key in ('actor', 'triggering_actor'))
             and run.get('actor', {}).get('login') == ACTOR,
             'Acknowledged target differs from its exact new App-dispatched native invocation')
-    require(api.request('/commits/main').get('sha') == subject['source_revision']
+    require(api.request('/commits/main').get('sha') == code
             and api.request('/branches/main').get('protected') is True,
             'Acknowledged publisher source advanced or lost its protected main custody')
-    return {**{key: subject[key] for key in ('repository', 'repository_id', 'owner_id', 'source_revision')},
+    return {**{key: subject[key] for key in ('repository', 'repository_id', 'owner_id')}, 'source_revision': code,
             'workflow': workflow['path'], 'run_id': run_id, 'attempt': 1}
 
 
@@ -51,8 +52,12 @@ def observe(frame, subject, *, contract, run_id, attempt, purpose):
     This does not replace independent candidate origin verification or admit a
     missing dependency as success. All physical observations remain current.
     """
-    require(purpose in {'copy', 'release-receipt'} and claims.positive(run_id)
+    require(purpose in {'copy', 'release-receipt', 'mapping-repair'} and claims.positive(run_id)
             and claims.positive(attempt), 'Exact publisher stage, run and attempt required')
+    repair = purpose == 'mapping-repair'
+    require(repair == (subject.get('operation') == 'repair-mapping'),
+            'Mapping-only repair cannot borrow an ordinary publisher stage')
+    code = claims.publisher_revision(subject)
     require(isinstance(frame, dict) and all(isinstance(frame.get(key), dict)
             for key in ('repository', 'run', 'attempt', 'jobs', 'checks')), 'Complete current target frame required')
     owned = contract.profile(subject['repository'], subject['repository_id'], subject['owner_id'])
@@ -65,7 +70,7 @@ def observe(frame, subject, *, contract, run_id, attempt, purpose):
     require(type(run.get('id')) is int and run['id'] == run_id
             and type(run.get('run_attempt')) is int and run['run_attempt'] == attempt
             and run.get('repository', {}).get('id') == subject['repository_id']
-            and run.get('head_sha') == subject['source_revision'] and run.get('head_branch') == 'main'
+            and run.get('head_sha') == code and run.get('head_branch') == 'main'
             and run.get('event') == 'workflow_dispatch' and run.get('path') == owned['workflow']
             and claims.positive(run.get('workflow_id')) and claims.positive(run.get('check_suite_id'))
             and run.get('status') == 'in_progress' and run.get('conclusion') is None
@@ -93,7 +98,7 @@ def observe(frame, subject, *, contract, run_id, attempt, purpose):
         url = row.get('url')
         require(isinstance(url, str) and re.fullmatch(re.escape(prefix) + r'[1-9][0-9]*', url)
                 and int(url[len(prefix):]) == row['id'] and url not in by_url
-                and row.get('head_sha') == subject['source_revision']
+                and row.get('head_sha') == code
                 and row.get('check_suite', {}).get('id') == run['check_suite_id']
                 and row.get('name') in JOBS
                 and row.get('app', {}).get('id') == 15368 and row.get('app', {}).get('slug') == 'github-actions',
@@ -103,7 +108,7 @@ def observe(frame, subject, *, contract, run_id, attempt, purpose):
         name = row['name']
         require(type(row.get('run_id')) is int and row['run_id'] == run_id
                 and type(row.get('run_attempt')) is int and row['run_attempt'] == attempt
-                and row.get('head_sha') == subject['source_revision'], 'Publisher physical owner differs from current attempt')
+                and row.get('head_sha') == code, 'Publisher physical owner differs from current attempt')
         downstream = purpose == 'copy' and name == JOBS[-1]
         if downstream:
             require(row.get('status') == 'queued' and row.get('conclusion') is None
@@ -119,7 +124,7 @@ def observe(frame, subject, *, contract, run_id, attempt, purpose):
                 'Publisher exact physical job/check lifecycle differs')
         if downstream:
             continue
-        if name in JOBS[1:5]:
+        if name in JOBS[1:5] or repair and name == JOBS[5]:
             require(row.get('status') == 'completed' and row.get('conclusion') == 'skipped',
                     'Candidate-only publisher owner must be positively skipped, never omitted or executed')
         elif name == JOBS[0] or purpose == 'release-receipt' and name == JOBS[5]:
@@ -137,7 +142,7 @@ def observe(frame, subject, *, contract, run_id, attempt, purpose):
                     and timestamp(native_attempt.get('run_started_at')) <= timestamp(row.get('started_at')),
                     'Active publisher owner was projected from an earlier native attempt')
     return claims.publisher({'repository': subject['repository'], 'repository_id': subject['repository_id'],
-        'owner_id': subject['owner_id'], 'workflow': owned['workflow'], 'source_revision': subject['source_revision'],
+        'owner_id': subject['owner_id'], 'workflow': owned['workflow'], 'source_revision': code,
         'run_id': run_id, 'attempt': attempt}, subject, contract)
 
 

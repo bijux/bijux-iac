@@ -10,6 +10,7 @@ from scripts.publication.images.request import ImageRequest, canonical
 from tests.publication import test_image_bootstrap as bootstrap_fixtures
 from tests.publication import test_image_claims as claim_fixtures
 from tests.publication import test_image_control as control_fixtures
+from tests.publication import test_image_publisher as publisher_fixtures
 
 
 class MappingRepairRequestTests(unittest.TestCase):
@@ -46,7 +47,7 @@ class MappingRepairRequestTests(unittest.TestCase):
     def test_control_requires_separately_supplied_context_and_keeps_raw_input_width(self):
         fixture = control_fixtures.ImageControlRequestTests(); fixture.setUp()
         env = {**fixture.environment, control.FIELD: json.dumps(self.inputs),
-               'PUBLICATION_TARGET_COMMIT': self.inputs['accepted_commit']}
+               'PUBLICATION_TARGET_COMMIT': self.code}
         with self.assertRaises(ValueError): control.ControlRequest.from_environment(env, contract=self.contract)
         request = control.ControlRequest.from_environment(env, contract=self.contract, signer_revision=self.code)
         self.assertEqual(request.image.signer_revision, self.code)
@@ -122,3 +123,103 @@ class MappingRecoveryNativeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             publisher.terminal(self.frame, self.subject, contract=self.contract,
                                expected=self.claim['publisher'], conclusion='failure')
+
+
+class MappingRepairClaimTests(unittest.TestCase):
+    def setUp(self):
+        fixture = claim_fixtures.ImageClaimTests(); fixture.setUp()
+        self.fixture = fixture; self.contract = fixture.contract; self.code = 'f' * 40
+        raw = {**fixture.image.inputs(), 'operation': 'repair-mapping',
+               'accepted_commit': mapping_recovery.ORIGINAL_IMAGE_SOURCE,
+               'image_digest': mapping_recovery.ORIGINAL_IMAGE_DIGEST}
+        self.image = ImageRequest.bind('bijux-std', raw, contract=self.contract, signer_revision=self.code)
+        self.publisher = {**fixture.publisher, 'source_revision': self.code}
+        self.subject = self.image.subject(contract=self.contract)
+
+    def create(self, lifetime=600):
+        return claims.create(self.image, contract=self.contract, controller_identity=self.fixture.controller,
+            publisher_identity=self.publisher, issued_at=self.fixture.now, expires_at=self.fixture.now + lifetime)
+
+    def observe(self, claim):
+        return {'schema_version': 1, 'status': 'verified', 'request_sha256': claim['request_sha256'],
+            'original_publisher': copy.deepcopy(mapping_recovery.ORIGINAL_PUBLISHER),
+            'original_claim_sha256': mapping_recovery.ORIGINAL_CLAIM,
+            'original_promotion_receipt_sha256': mapping_recovery.ORIGINAL_PROMOTION_RECEIPT,
+            'mapping_sha256': mapping_recovery.ORIGINAL_MAPPING,
+            'image_source_revision': mapping_recovery.ORIGINAL_IMAGE_SOURCE,
+            'signer_source_revision': self.code, 'image_digest': mapping_recovery.ORIGINAL_IMAGE_DIGEST}
+
+    def validate(self, value, **changes):
+        options = dict(image=self.image, contract=self.contract, expected_controller=self.fixture.controller,
+            expected_publisher=self.publisher, now=self.fixture.now + 599, purpose='mapping-repair',
+            verify_mapping_repair=self.observe)
+        options.update(changes)
+        return claims.validate(value, **options)
+
+    def test_repair_only_window_binds_new_signer_and_original_image(self):
+        value = self.create()
+        self.assertEqual(self.validate(value), value)
+        self.assertEqual(value['publisher']['source_revision'], self.code)
+        self.assertEqual(value['request']['subject']['source_revision'], mapping_recovery.ORIGINAL_IMAGE_SOURCE)
+        self.assertEqual(claims.intent(self.image, self.contract)['intent']['source_commit'], self.code)
+        self.assertEqual(claims.MAX_LIFETIME, 300)
+        for lifetime in (0, 601):
+            with self.subTest(lifetime=lifetime), self.assertRaises(ValueError): self.create(lifetime)
+        for now in (self.fixture.now + 600, self.fixture.now - 1):
+            with self.subTest(now=now), self.assertRaises(ValueError): self.validate(value, now=now)
+
+    def test_repair_never_grants_copy_or_expired_receipt_purposes(self):
+        value = self.create()
+        for purpose in ('copy', 'release-receipt', 'pre-copy-refusal', 'bootstrap-receipt'):
+            with self.subTest(purpose=purpose), self.assertRaisesRegex(ValueError, 'cannot grant copy'):
+                self.validate(value, purpose=purpose)
+        normal = self.fixture.create()
+        with self.assertRaisesRegex(ValueError, 'cannot grant copy'):
+            self.fixture.validate(normal, purpose='mapping-repair', verify_mapping_repair=self.observe)
+
+    def test_saved_or_changed_original_proof_refuses(self):
+        value = self.create()
+        for callback in (None, self.observe(value), True):
+            with self.subTest(callback=type(callback).__name__), self.assertRaises(ValueError):
+                self.validate(value, verify_mapping_repair=callback)
+        for key, body in (('schema_version', True), ('mapping_sha256', 'a' * 64),
+                ('signer_source_revision', 'e' * 40), ('original_claim_sha256', 'a' * 64),
+                ('original_publisher', {**mapping_recovery.ORIGINAL_PUBLISHER, 'attempt': 2}),
+                ('writer_grants', True)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.validate(value, verify_mapping_repair=lambda claim: {**self.observe(claim), key: body})
+
+
+class MappingRepairPublisherTests(unittest.TestCase):
+    def setUp(self):
+        fixture = publisher_fixtures.PublisherClaimStageTests(); fixture.setUp()
+        self.contract = fixture.contract; self.frame = fixture.receipt()
+        self.subject = {**fixture.subject, 'operation': 'repair-mapping', 'signer_revision': 'f' * 40}
+        for key in ('run', 'attempt'): self.frame[key]['head_sha'] = 'f' * 40
+        for row in self.frame['jobs']['jobs'] + self.frame['checks']['check_runs']:
+            row['head_sha'] = 'f' * 40
+            if row['name'] == publisher.JOBS[5]:
+                row.update(status='completed', conclusion='skipped')
+
+    def invoke(self):
+        return publisher.observe(self.frame, self.subject, contract=self.contract,
+                                 run_id=71, attempt=1, purpose='mapping-repair')
+
+    def test_current_repair_owner_runs_new_code_and_never_runs_copy(self):
+        self.assertEqual(self.invoke()['source_revision'], 'f' * 40)
+        for mode in ('missing', 'copy', 'image-source', 'owner', 'app', 'attempt'):
+            original = copy.deepcopy(self.frame)
+            if mode == 'missing': self.frame['jobs']['jobs'].pop(); self.frame['jobs']['total_count'] -= 1
+            elif mode == 'copy':
+                self.frame['jobs']['jobs'][5]['conclusion'] = 'success'
+                self.frame['checks']['check_runs'][5]['conclusion'] = 'success'
+            elif mode == 'image-source': self.frame['run']['head_sha'] = self.subject['source_revision']
+            elif mode == 'owner': self.frame['jobs']['jobs'][-1]['status'] = 'completed'
+            elif mode == 'app': self.frame['checks']['check_runs'][-1]['app']['id'] = 1
+            else: self.frame['jobs']['jobs'][-1]['run_attempt'] = 2
+            with self.subTest(mode=mode), self.assertRaises(ValueError): self.invoke()
+            self.frame = original
+
+    def test_repair_stage_cannot_validate_ordinary_promotion(self):
+        self.subject.pop('signer_revision'); self.subject['operation'] = 'promote'
+        with self.assertRaises(ValueError): self.invoke()

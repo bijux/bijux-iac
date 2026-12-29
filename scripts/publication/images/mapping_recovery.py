@@ -8,6 +8,27 @@ from scripts.publication.images.request import canonical
 ORIGINAL_CONTROLLER = '7c8463d4e47eb9a1b8b1691ae53841fcf9b3264a'
 ORIGINAL_CLAIM = '8633ed24ade747dc7194c9d5cd1ea9c6db61d2c2876882d1213caf4d42419986'
 ORIGINAL_MAPPING = 'dab3bda24eac86f6aeda9e56cfe3b056fb00ae15da6b8dfc0a4195cdaf93262d'
+ORIGINAL_PROMOTION_RECEIPT = '1323ced45a8a601d15058126f7648ece96d10ae98fb028bcce1122d0f570c448'
+ORIGINAL_IMAGE_SOURCE = '18213ee31fded2d67b63036736b4fd30694bf708'
+ORIGINAL_IMAGE_DIGEST = 'sha256:01bb0ddba92e996b6a1c8bf384ba1c6d3f77ce6f78bfceb45e969c911f2a2245'
+ORIGINAL_PUBLISHER = {'repository': 'bijux/bijux-std', 'repository_id': 1212849789,
+    'owner_id': 222414480, 'workflow': '.github/workflows/release-foundation-image.yml',
+    'source_revision': ORIGINAL_IMAGE_SOURCE, 'run_id': 52502302334, 'attempt': 1}
+
+
+def report(value, subject, request_sha256):
+    """Compare an owning live repair observation with its independently fixed scope."""
+    expected = {'schema_version': 1, 'status': 'verified', 'request_sha256': request_sha256,
+        'original_publisher': ORIGINAL_PUBLISHER, 'original_claim_sha256': ORIGINAL_CLAIM,
+        'original_promotion_receipt_sha256': ORIGINAL_PROMOTION_RECEIPT,
+        'mapping_sha256': ORIGINAL_MAPPING, 'image_source_revision': ORIGINAL_IMAGE_SOURCE,
+        'signer_source_revision': subject['signer_revision'], 'image_digest': ORIGINAL_IMAGE_DIGEST}
+    require(subject.get('operation') == 'repair-mapping'
+            and subject.get('source_revision') == ORIGINAL_IMAGE_SOURCE
+            and subject.get('image_digest') == ORIGINAL_IMAGE_DIGEST
+            and isinstance(value, dict) and canonical(value) == canonical(expected),
+            'Live mapping repair proof differs from the recorded image, promotion or exact mapping')
+    return expected
 
 
 def prior_publisher(frame, *, claim, subject, contract):

@@ -6,6 +6,7 @@ import re
 
 from scripts.io.json import strict_json
 from scripts.publication.credentials import require
+from scripts.publication.images.claims import publisher_revision
 from scripts.publication.images.request import ImageRequest
 
 FIELD = 'PUBLICATION_FOUNDATION_IMAGE_REQUEST'
@@ -42,7 +43,7 @@ class ControlRequest:
         subject = image.subject(contract=contract)
         require(subject['operation'] in {'bootstrap', 'promote', 'repair-mapping'},
                 'Image candidates use the separate read-only producer; protected control admits only digest bootstrap, promotion or mapping repair')
-        require(environment.get('PUBLICATION_TARGET_COMMIT') == subject['source_revision']
+        require(environment.get('PUBLICATION_TARGET_COMMIT') == publisher_revision(subject)
                 and environment.get('PUBLICATION_TARGET_TAG') == subject['release_tag']
                 and not environment.get('PUBLICATION_TARGET_CANDIDATE_RUN')
                 and not environment.get('PUBLICATION_TARGET_PIPELINE_ID'),
