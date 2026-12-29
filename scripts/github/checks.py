@@ -6,6 +6,7 @@ import copy
 import json
 import re
 import subprocess
+import time
 
 from scripts.github.api import gh_api_json
 from scripts.github.audit import STATUS_APP_ID
@@ -132,6 +133,27 @@ def latest_producers(commit: str, runs: list[dict]) -> dict[str, dict]:
     return latest
 
 
+def associated_pulls(repository: str, commit: str) -> list[dict]:
+    """Enumerate the full bounded association before choosing a unique merge."""
+    deadline = time.monotonic() + 60
+    rows, numbers = [], set()
+    for page in range(1, MAX_CHECK_PAGES + 1):
+        if time.monotonic() >= deadline:
+            raise ValueError('accepted PR association exceeded its time budget')
+        response = gh_api_json(f'repos/bijux/{repository}/commits/{commit}/pulls?per_page=100&page={page}')
+        if time.monotonic() >= deadline:
+            raise ValueError('accepted PR association exceeded its time budget')
+        if not isinstance(response, list) or len(response) > 100:
+            raise ValueError('malformed accepted PR association page')
+        for pr in response:
+            if not isinstance(pr, dict) or type(pr.get('number')) is not int or pr['number'] <= 0 or pr['number'] in numbers:
+                raise ValueError('malformed or duplicate accepted PR association')
+            numbers.add(pr['number']); rows.append(pr)
+        if len(response) < 100:
+            return rows
+    raise ValueError('accepted PR association exceeded its page budget')
+
+
 def accepted_merge(repository: str, main: dict, prs: list[dict]) -> dict:
     """Bind PR evidence to this exact main merge, never an older accepted head."""
     matches = [pr for pr in prs if pr.get("merged_at") and pr.get("merge_commit_sha") == main["sha"]]
@@ -199,9 +221,7 @@ def producer_evidence(inventory: dict, *, transition=None) -> dict:
             main_runs = [] if accepted_only else check_runs(name, commit, required_contexts=set(contexts) - PR_ONLY_CHECKS)
             main = latest_producers(commit, main_runs)
             observation['observed_checks'] = check_identities(main_runs)
-            prs = gh_api_json(f"repos/bijux/{name}/commits/{commit}/pulls?per_page=100")
-            if not isinstance(prs, list) or not all(isinstance(pr, dict) for pr in prs):
-                raise ValueError("malformed accepted PR response")
+            prs = associated_pulls(name, commit)
             merged = accepted_merge(name, main_commit, prs)
             declaration = verify_remote_execution(name, commit, execution)
             directory = gh_api_json(f'repos/bijux/{name}/contents/.github/workflows?ref={commit}')
