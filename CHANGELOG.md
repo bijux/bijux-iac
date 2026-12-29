@@ -6,6 +6,7 @@ Live governance applications and publications have separate execution receipts.
 ### [#136](https://github.com/bijux/bijux-iac/pull/136) — Cancelled publication verifier custody
 
 - Recognize the provider-confirmed stop before publisher execution for the accepted controller source.
+- Bind the recorded Core preflight to its exact native execution and retained fallback without asserting admission.
 - Keep unrelated and ambiguous publication history subject to original receipt checks.
 
 ### [#135](https://github.com/bijux/bijux-iac/pull/135) — Native publication refusal custody

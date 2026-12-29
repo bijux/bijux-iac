@@ -183,3 +183,79 @@ class CancelledBeforeOperationTests(unittest.TestCase):
                 elif corruption == 'duplicate': caller['steps'].append(copy.deepcopy(caller['steps'][2]))
                 else: caller['steps'][2]['name'] = 'another operation'
                 self.assertFalse(controller_history.cancelled_before_operation(frame, caller))
+
+
+class RecordedPreflightTests(unittest.TestCase):
+    def setUp(self):
+        record = controller_history.OBSERVED_CORE_PREFLIGHT
+        self.record = record
+        self.frame = {'id': record['run_id'], 'run_attempt': record['attempt'],
+                      'head_sha': record['source'], 'status': 'completed', 'conclusion': 'failure',
+                      'repository': {'id': 1223469411, 'full_name': 'bijux/bijux-iac',
+                                     'owner': {'id': 222414480}},
+                      'actor': {'id': 222414480, 'login': 'bijux'},
+                      'triggering_actor': {'id': 222414480, 'login': 'bijux'}}
+        self.caller = {'id': record['job_id'], 'status': 'completed', 'conclusion': 'failure',
+                       'steps': [{'number': number, 'name': name, 'status': 'completed', 'conclusion': conclusion}
+                                 for number, name, conclusion in (
+                                     (2, 'Checkout accepted controller source and history', 'success'),
+                                     (3, 'Require maintained proof verifier', 'success'),
+                                     (4, 'Execute the selected operation through the exclusive controller', 'failure'),
+                                     (5, 'Attest exact retained foundation publication claim', 'skipped'),
+                                     (6, 'Retain maintained foundation claim bundle', 'skipped'),
+                                     (7, 'Retain exact public foundation claim members', 'skipped'),
+                                     (8, 'Retain physical controller receipt without credentials', 'success'))]}
+        self.meta = {'id': record['artifact_id'], 'expired': False}
+        self.raw = (json.dumps({'version': 1, 'authority': 'manual-publication-request',
+                                'status': 'blocked', 'error_type': 'ValueError'}, indent=2) + '\n').encode()
+        self.body = zip_files({record['member']: self.raw})
+        self.artifacts = modules()[3]
+
+    def check(self, frame, caller, meta, body):
+        return controller_history.recorded_preflight(frame, caller, meta, body,
+            artifacts=self.artifacts, reserve=lambda size: None)
+
+    def test_exact_observed_preflight_retains_no_admission_claim(self):
+        self.assertEqual(hashlib.sha256(self.raw).hexdigest(), self.record['sha256'])
+        self.assertTrue(self.check(self.frame, self.caller, self.meta, self.body))
+
+    def test_history_keeps_the_observed_invocation_without_fabricating_receipt(self):
+        record = self.record
+        run = {**self.frame, 'event': 'workflow_dispatch', 'head_branch': 'main',
+               'path': controller_history.CONTROLLER['workflow']}
+        caller = {**self.caller, 'run_id': record['run_id'], 'run_attempt': record['attempt'],
+                  'head_sha': record['source'], 'name': 'publication / control',
+                  'started_at': '2026-12-29T16:30:02Z'}
+        meta = {**self.meta, 'name': f"publication-control-{record['run_id']}-{record['attempt']}"}
+        api = SimpleNamespace(
+            pages=lambda route, collection: {collection: ([run] if collection == 'workflow_runs'
+                else [caller] if collection == 'jobs' else [meta])},
+            request=lambda route: copy.deepcopy(run),
+            artifact=lambda *args, **kwargs: (meta, self.body), reserve_expansion=lambda size: None)
+        workflow = json.dumps({'env': {'PUBLICATION_FOUNDATION_IMAGE_REQUEST':
+                                       '${{ inputs.foundation_image_request }}'}}).encode()
+        history = controller_history.History(api=api,
+            controller={'workflow_id': 41, 'run_id': 999, 'attempt': 1},
+            source_bytes=lambda *args: workflow, parser=json.loads, artifacts=self.artifacts)
+        self.assertEqual(history(), {'complete': True, 'executions': []})
+        self.assertEqual(history.observation()['legacy_controller_runs'][0]['receipt_observation'],
+                         'recorded preflight; admission not established')
+
+    def test_any_other_run_or_changed_custody_is_not_recognized(self):
+        for corruption in ('run', 'attempt', 'source', 'job', 'actor', 'artifact',
+                           'expired', 'step', 'body', 'member', 'extra'):
+            with self.subTest(corruption=corruption):
+                frame, caller, meta = copy.deepcopy(self.frame), copy.deepcopy(self.caller), copy.deepcopy(self.meta)
+                body = self.body
+                if corruption == 'run': frame['id'] += 1
+                elif corruption == 'attempt': frame['run_attempt'] += 1
+                elif corruption == 'source': frame['head_sha'] = 'a' * 40
+                elif corruption == 'job': caller['id'] += 1
+                elif corruption == 'actor': frame['actor']['id'] += 1
+                elif corruption == 'artifact': meta['id'] += 1
+                elif corruption == 'expired': meta['expired'] = True
+                elif corruption == 'step': caller['steps'][2]['conclusion'] = 'success'
+                elif corruption == 'body': body = zip_files({self.record['member']: self.raw + b' '})
+                elif corruption == 'member': body = zip_files({'other.json': self.raw})
+                else: body = zip_files({self.record['member']: self.raw, 'other.json': b'{}'})
+                self.assertFalse(self.check(frame, caller, meta, body))
