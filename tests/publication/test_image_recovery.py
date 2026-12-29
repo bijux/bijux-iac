@@ -203,12 +203,18 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
         name = claims.artifact_name(self.image, contract=self.contract)
         self.rows = [{'id': 81, 'name': name}]
         self.layout_rows = [{'id': 91, 'name': 'foundation-image-layout-7-2'}]
-        self.controller_api = SimpleNamespace(snapshot=lambda _: copy.deepcopy(self.frame),
+        self.snapshots = []
+        def controller_snapshot(_):
+            self.snapshots.append('controller')
+            return copy.deepcopy(self.frame)
+        def target_snapshot(run):
+            self.snapshots.append('publisher' if run == 71 else 'candidate')
+            return copy.deepcopy(self.target_frame if run == 71 else self.candidate_frame)
+        self.controller_api = SimpleNamespace(snapshot=controller_snapshot,
             pages=lambda *args: {'artifacts': copy.deepcopy(self.rows)}, reserve_expansion=lambda _: None,
             artifact=lambda *args, **kwargs: ({}, zip_files({name: path.read_bytes()
                 for name, path in fixture.paths.items()})), metadata=lambda _: {})
-        self.target_api = SimpleNamespace(snapshot=lambda run: copy.deepcopy(
-            self.target_frame if run == 71 else self.candidate_frame),
+        self.target_api = SimpleNamespace(snapshot=target_snapshot,
             pages=lambda *args: {'artifacts': copy.deepcopy(self.layout_rows)})
         technical = {'status': 'pre-copy-refusal', 'reason': 'unaddressable-parent-index',
             'request_sha256': self.claim['request_sha256'], 'claim_sha256': claims.digest(self.claim),
@@ -256,8 +262,10 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
         graph = {'nodes': [{'kind': 'root', 'repository': claims.CONTROLLER['repository'],
             'revision': 'c' * 40, 'path': claims.CONTROLLER['workflow'],
             'sha256': hashlib.sha256(body).hexdigest()}]}
+        captured = lambda *args: body
+        captured.many = lambda keys: self.events.append('source-batch')
         self.patches = [patch.object(recovery, 'CONTROLLER_REVISION', 'c' * 40),
-            patch.object(recovery, 'Sources', side_effect=lambda _: lambda *args: body),
+            patch.object(recovery, 'Sources', return_value=captured),
             patch.object(recovery, 'committed_inputs', return_value=fixture.inputs),
             patch.object(recovery, 'git', return_value=body),
             patch.object(recovery.claim_reads, 'source_closure', return_value=(graph, lambda *args: body))]
@@ -266,8 +274,10 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
     def test_real_claim_consumer_runs_before_classifier_then_reuses_only_immutable_work(self):
         first = self.verifier(self.row)
         self.assertEqual(first['completion'], 'pre-copy-refusal')
-        self.assertEqual(self.events[:3], ['candidate-native', 'binary', 'classify'])
-        self.assertEqual(self.events.count('classify'), 3)
+        self.assertEqual(self.events[:4], ['candidate-native', 'binary', 'source-batch', 'classify'])
+        self.assertEqual(self.events.count('classify'), 2)
+        self.assertEqual({kind: self.snapshots.count(kind) for kind in set(self.snapshots)},
+                         {'controller': 4, 'publisher': 2, 'candidate': 2})
         self.assertEqual(len(self.fixture.origins), 1)
         self.assertEqual(self.verifier(self.row), first)
         duplicate = copy.deepcopy(self.row); duplicate['execution'] = 'github:2:1'
@@ -291,6 +301,21 @@ class HistoricalRecoveryAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'maintained refusal'): self.verifier(self.row)
         self.assertEqual(self.events, [])
         self.assertEqual(self.verifier.cache, {})
+
+    def test_slow_registry_read_must_precede_complete_final_original_frames(self):
+        self.verifier(self.row)
+        for surface, value in ((self.frame, 'controller'), (self.target_frame, 'publisher'),
+                               (self.candidate_frame, 'candidate')):
+            original = copy.deepcopy(surface)
+            def read(_):
+                self.snapshots.clear()
+                surface['run']['run_attempt'] += 1
+                return copy.deepcopy(self.registry)
+            self.verifier.read_registry = read
+            with self.subTest(surface=value), self.assertRaises(ValueError):
+                self.verifier(self.row)
+            self.assertTrue(self.snapshots)
+            surface.clear(); surface.update(original)
 
     def test_another_historical_controller_source_or_receipt_owner_refuses_before_signature(self):
         with patch.object(recovery, 'CONTROLLER_REVISION', 'd' * 40), self.assertRaisesRegex(ValueError, 'affected controller revision'):

@@ -218,7 +218,6 @@ class Verifier:
         if key not in self.cache:
             self.cache[key] = self.prepare(image, claim, row)
         proof, fresh = self.cache[key]
-        fresh()
         registry = self.read_registry(subject)
         fresh()
         self.remaining()
@@ -252,10 +251,9 @@ class Verifier:
             path = directory / member
             with path.open('xb') as stream: stream.write(body)
             paths[member] = path
-        source_bytes = Sources(api)
         graph, closure_sources = claim_reads.source_closure(api, self.parser,
             repository=claims.CONTROLLER['repository'], revision=revision, path=claims.CONTROLLER['workflow'])
-        root_body = source_bytes(claims.CONTROLLER['repository'], revision, claims.CONTROLLER['workflow'])
+        root_body = closure_sources(claims.CONTROLLER['repository'], revision, claims.CONTROLLER['workflow'])
         require(root_body == git(self.root, 'show', revision + ':' + claims.CONTROLLER['workflow'],
                                  binary=True, timeout=min(60, self.remaining())),
                 'Historical signed controller root differs from its retained accepted ancestor')
@@ -263,11 +261,15 @@ class Verifier:
                                capability.trust.ROOT_SHA256, root_body=root_body)
         expected_inputs = committed_inputs(self.root, revision, remaining=self.remaining)
         retained_layout = {}
-        def fresh():
+        def controller_fresh():
             require(stable_frame(api.snapshot(run_id)) == controller_frame
-                    and stable_frame(target.snapshot(expected['run_id'])) == target_frame
                     and api.pages('/actions/runs/' + str(run_id) + '/artifacts', 'artifacts')['artifacts'] == claim_rows,
-                    'Original controller, failed publisher, highest attempt or claim artifact changed')
+                    'Original controller highest attempt or claim artifact changed')
+            return controller_frame
+        def fresh():
+            controller_fresh()
+            require(stable_frame(target.snapshot(expected['run_id'])) == target_frame,
+                    'Original controller or failed publisher highest attempt changed')
             failed_publisher(target_frame, subject, contract=contract, expected=expected)
             if retained_layout:
                 require(stable_frame(target.snapshot(subject['candidate_run'])) == retained_layout['candidate']
@@ -293,13 +295,12 @@ class Verifier:
                 names={'layout.tar'}, output=directory / 'image')
             layout = capability.recovery.extract_layout(directory / 'image/layout.tar', directory / 'layout')
             sources = Sources(target)
+            sources.many([(subject['repository'], subject['source_revision'], path)
+                          for path in capability.recovery.SOURCE_FILES])
             source_files = {path: sources(subject['repository'], subject['source_revision'], path)
                             for path in capability.recovery.SOURCE_FILES}
             result = capability.recovery.pre_copy_refusal(subject, claim=authenticated, native=native,
                 layout_root=layout, source_files=source_files)
-            require(stable_frame(target.snapshot(candidate_id)) == stable_frame(candidate_frame)
-                    and target.pages('/actions/runs/' + str(candidate_id) + '/artifacts', 'artifacts')['artifacts'] == rows,
-                    'Original candidate highest attempt or complete layout artifact census changed')
             technical.update(result)
             retained_layout.update(candidate=stable_frame(candidate_frame), artifacts=copy.deepcopy(rows),
                                    root=layout, source_files=source_files)
@@ -309,7 +310,7 @@ class Verifier:
             population=self.modules[2].population,
             verify_origin=lambda *args, **kwargs: self.processes.maintained(self.modules[1], *args, **kwargs),
             source_bytes=closure_sources, metadata=api.metadata, trusted_root=self.trusted_root,
-            reobserve=fresh, now=lambda: int(time.time()), purpose='pre-copy-refusal',
+            reobserve=controller_fresh, now=lambda: int(time.time()), purpose='pre-copy-refusal',
             verify_pre_copy=classify, parser=self.parser)
         require(verified['claim'] == claim, 'Historical maintained verifier returned a different original claim')
         return {'claim': verified, 'technical': technical}, fresh
