@@ -37,7 +37,7 @@ def prepare(image, *, capability, api, binary, source_root, sources, parser, mod
     workflow_id = source.workflow(api, path)
     run_id, attempt = subject['candidate_run'], subject['candidate_attempt']
     frame = source.frame(api, subject['repository'], subject['source_revision'], run_id, attempt,
-                         path, workflow_id, {'workflow_dispatch'})
+                         path, workflow_id, {'workflow_dispatch'}, image_candidate=True)
     output = claim_reads.fresh_directory(output)
     rows = api.pages('/actions/runs/' + str(run_id) + '/artifacts', 'artifacts')['artifacts']
     name = capability.contracts.artifact_names(run_id, attempt)['evidence']
@@ -81,7 +81,7 @@ def prepare(image, *, capability, api, binary, source_root, sources, parser, mod
         require(api.pages('/actions/runs/' + str(run_id) + '/artifacts', 'artifacts')['artifacts'] == rows,
                 'Complete candidate artifact population changed')
         return source.frame(api, subject['repository'], subject['source_revision'], run_id, attempt,
-                             path, workflow_id, {'workflow_dispatch'})
+                             path, workflow_id, {'workflow_dispatch'}, image_candidate=True)
     result = capability.verification.candidate(subject, policy=policy, native=frame,
         evidence_files=files, origin_paths=paths, expected_source_inputs=expected_inputs,
         verify_origin=lambda *args, **kwargs: processes.maintained(modules[1], *args, **kwargs),

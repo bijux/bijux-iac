@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#125](https://github.com/bijux/bijux-iac/pull/125) — verified bootstrap candidate continuation
+
+- Keep candidate freshness independent of positively identified App publisher runs in the shared image workflow while newer pending, failed or unknown-actor candidates still supersede.
+- Preserve only the exact recorded successful bootstrap claim across controller source maintenance, with accepted ancestry, unchanged workflow/Std pin and all maintained origin, native and live registry checks.
+- Retain the original bootstrap acknowledgment and package exclusion. Actual public fullgraph verification and version promotion remain separate execution obligations.
+
 ### [#123](https://github.com/bijux/bijux-iac/pull/123) — shared controller request allocation
 
 - Align the owning image-controller reader with the existing aggregate 512-call invocation ceiling for combined current and historical proof work.

@@ -55,7 +55,8 @@ def workflow(api, path):
     return value['id']
 
 
-def latest(api, workflow_id, sha, events):
+def latest(api, workflow_id, sha, events, *, image_candidate=False):
+    require(type(image_candidate) is bool, 'Explicit candidate role selection required')
     rows = api.pages('/actions/workflows/' + str(workflow_id) + '/runs', 'workflow_runs')['workflow_runs']
     require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows),
             'Complete source role population is unavailable')
@@ -64,10 +65,29 @@ def latest(api, workflow_id, sha, events):
     require(matching and all(positive(row.get('id')) and positive(row.get('run_number')) for row in matching)
             and len({row['id'] for row in matching}) == len(matching),
             'Unique current source role executions are unavailable')
+    if image_candidate:
+        from scripts.publication.credentials import ACTOR, ACTOR_ID
+        candidates = []
+        for row in matching:
+            if row.get('actor', {}).get('id') == ACTOR_ID:
+                require(all(type(row.get(key, {}).get('id')) is int and row[key]['id'] == ACTOR_ID
+                            and row[key].get('login') == ACTOR and row[key].get('type') == 'Bot'
+                            for key in ('actor', 'triggering_actor'))
+                        and row.get('workflow_id') == workflow_id
+                        and row.get('repository', {}).get('id') == REPOSITORIES[api.repository.split('/')[1]]
+                        and row.get('path') == '.github/workflows/release-foundation-image.yml',
+                        'Candidate catalogue has ambiguous publication App identity')
+                continue
+            candidates.append(row)
+        matching = candidates
+    require(matching, 'Unique current source role executions are unavailable')
     return max(matching, key=lambda row: (row['run_number'], row['id']))
 
 
-def frame(api, repository, sha, run_id, attempt, path, workflow_id, events):
+def frame(api, repository, sha, run_id, attempt, path, workflow_id, events, *, image_candidate=False):
+    require(type(image_candidate) is bool and (not image_candidate or
+            path == '.github/workflows/release-foundation-image.yml' and events == {'workflow_dispatch'}),
+            'Candidate role selection requires its exact source-owned manual workflow')
     value = api.snapshot(run_id); repo = value['repository']; run = value['run']
     name = repository.split('/')[1]
     require(repo.get('full_name') == repository and type(repo.get('id')) is int
@@ -87,7 +107,7 @@ def frame(api, repository, sha, run_id, attempt, path, workflow_id, events):
         require(run.get('actor', {}).get('id') == OWNER
                 and run.get('triggering_actor', {}).get('id') == OWNER,
                 'Manual source proof requires its actual owning operator')
-    require(latest(api, workflow_id, sha, events)['id'] == run_id,
+    require(latest(api, workflow_id, sha, events, image_candidate=image_candidate)['id'] == run_id,
             'A newer source execution supersedes the selected role, including failure')
     return value
 

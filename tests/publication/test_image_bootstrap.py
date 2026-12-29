@@ -2,12 +2,15 @@
 import copy
 import hashlib
 import json
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from scripts.publication.images import bootstrap, claims, control, exclusion, history, publisher
 from scripts.publication.images.request import ImageRequest, canonical
+from scripts.standards.source import git
 from tests.publication import test_image_claims as claim_fixtures
 from tests.publication import test_image_history as history_fixtures
 from tests.publication import test_image_lifecycle as lifecycle_fixtures
@@ -183,6 +186,59 @@ class BootstrapSettlementTests(unittest.TestCase):
                     verify_bootstrap=lambda _: {**self.effect, key: value})
 
 
+class BootstrapControllerSourceTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(dir=Path('artifacts')); self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).absolute(); git(self.root, 'init', '--quiet')
+        (self.root / 'owned').write_text('initial')
+        self.initial = self.commit()
+        workflow = self.root / claims.CONTROLLER['workflow']; workflow.parent.mkdir(parents=True)
+        workflow.write_text('source-owned bootstrap workflow\n')
+        pin = self.root / '.github/standards/bijux-std.sha'; pin.parent.mkdir(parents=True)
+        pin.write_text('a' * 40 + '\n')
+        self.previous = self.commit()
+        (self.root / 'owned').write_text('current source maintenance')
+        self.current = self.commit()
+        fixture = BootstrapAdmissionTests(); fixture.setUp()
+        self.claim = claims.create(fixture.image, contract=fixture.contract,
+            controller_identity={**fixture.fixture.controller, 'source_revision': self.previous},
+            publisher_identity=fixture.fixture.publisher, issued_at=fixture.fixture.now,
+            expires_at=fixture.fixture.now + 300)
+        self.enterContext(patch.object(bootstrap, 'RETAINED_CONTROLLER', self.previous))
+        self.enterContext(patch.object(bootstrap, 'RETAINED_CLAIM', claims.digest(self.claim)))
+
+    def commit(self):
+        git(self.root, 'add', '--', '.')
+        git(self.root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '--quiet', '-m', 'record owned bootstrap source')
+        return git(self.root, 'rev-parse', 'HEAD')
+
+    def check(self, *, claim=None, current=None, remaining=lambda: 12):
+        bootstrap.controller_source(self.root, claim or self.claim, current or self.current, remaining)
+
+    def test_exact_recorded_claim_uses_real_git_ancestor_with_unchanged_workflow_and_pin(self):
+        self.check()
+        self.check(current=self.previous)
+
+    def test_arbitrary_historical_claim_and_unrelated_revision_refuse_before_git(self):
+        for field in ('issued_at', 'source_revision'):
+            value = copy.deepcopy(self.claim)
+            if field == 'issued_at': value[field] += 1
+            else: value['controller'][field] = 'f' * 40
+            with self.subTest(field=field), patch.object(bootstrap, 'git') as transport:
+                with self.assertRaisesRegex(ValueError, 'recorded'): self.check(claim=value)
+                transport.assert_not_called()
+
+    def test_changed_workflow_or_pin_nonancestor_and_exhausted_deadline_refuse(self):
+        with self.assertRaises(ValueError): self.check(current=self.initial)
+        with self.assertRaises(ValueError): self.check(remaining=lambda: 0)
+        for name in (claims.CONTROLLER['workflow'], '.github/standards/bijux-std.sha'):
+            path = self.root / name; original = path.read_bytes(); path.write_bytes(b'changed source\n')
+            changed = self.commit()
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'source changed'): self.check(current=changed)
+            path.write_bytes(original); self.commit()
+
+
 class TerminalBootstrapNativeTests(unittest.TestCase):
     def setUp(self):
         fixture = native_fixtures.PublisherClaimStageTests(); fixture.setUp()
@@ -293,7 +349,7 @@ class BootstrapOriginAdapterTests(unittest.TestCase):
             self.native.clear(); self.native.update(native)
             self.target_rows[:] = rows
         self.verifier.controller_revision = 'd' * 40; self.verifier.cache.clear()
-        with self.assertRaisesRegex(ValueError, 'installed current controller'): self.verifier(self.row)
+        with self.assertRaisesRegex(ValueError, 'independently recorded controller'): self.verifier(self.row)
         self.assertEqual(len(self.origin.origins), 1)
 
 
