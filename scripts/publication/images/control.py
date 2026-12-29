@@ -25,7 +25,7 @@ class ControlRequest:
     source_run_attempt: int
 
     @classmethod
-    def from_environment(cls, environment, *, contract):
+    def from_environment(cls, environment, *, contract, signer_revision=None):
         operation = environment.get('PUBLICATION_OPERATION', 'preflight')
         require(operation in {'verify-credential', 'preflight', 'dispatch'},
                 'Explicit image controller operation is unsupported')
@@ -35,10 +35,13 @@ class ControlRequest:
         require(isinstance(raw, str) and 0 < len(raw.encode()) <= 16384,
                 'Complete bounded owning image input JSON required')
         repository = environment.get('PUBLICATION_TARGET_REPOSITORY', '')
-        image = ImageRequest.bind(repository, strict_json(raw, max_bytes=16384), contract=contract)
+        inputs = strict_json(raw, max_bytes=16384)
+        require(isinstance(inputs, dict), 'Explicit owning image dispatch inputs are required')
+        image = ImageRequest.bind(repository, inputs, contract=contract,
+            signer_revision=signer_revision if inputs.get('operation') == 'repair-mapping' else None)
         subject = image.subject(contract=contract)
-        require(subject['operation'] in {'bootstrap', 'promote'},
-                'Image candidates use the separate read-only producer; protected control admits only digest bootstrap or promotion')
+        require(subject['operation'] in {'bootstrap', 'promote', 'repair-mapping'},
+                'Image candidates use the separate read-only producer; protected control admits only digest bootstrap, promotion or mapping repair')
         require(environment.get('PUBLICATION_TARGET_COMMIT') == subject['source_revision']
                 and environment.get('PUBLICATION_TARGET_TAG') == subject['release_tag']
                 and not environment.get('PUBLICATION_TARGET_CANDIDATE_RUN')

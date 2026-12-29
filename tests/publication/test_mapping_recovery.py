@@ -1,11 +1,57 @@
 """Original promotion evidence cannot grant a registry or asset writer."""
 import copy
+import json
 import unittest
 from unittest.mock import patch
 
 from scripts.publication.images import claims, mapping_recovery, publisher
+from scripts.publication.images import control
+from scripts.publication.images.request import ImageRequest, canonical
 from tests.publication import test_image_bootstrap as bootstrap_fixtures
 from tests.publication import test_image_claims as claim_fixtures
+from tests.publication import test_image_control as control_fixtures
+
+
+class MappingRepairRequestTests(unittest.TestCase):
+    def setUp(self):
+        fixture = claim_fixtures.ImageClaimTests(); fixture.setUp()
+        self.fixture = fixture; self.contract = fixture.contract
+        self.inputs = {**fixture.image.inputs(), 'operation': 'repair-mapping'}
+        self.code = 'f' * 40
+
+    def bind(self, signer=None):
+        return ImageRequest.bind('bijux-std', self.inputs, contract=self.contract, signer_revision=signer)
+
+    def test_same_eight_inputs_bind_image_and_independently_selected_repair_signer(self):
+        image = self.bind(self.code)
+        self.assertEqual(len(image.inputs()), 8)
+        self.assertNotIn('signer_revision', image.inputs())
+        subject = image.subject(contract=self.contract)
+        self.assertEqual(subject['source_revision'], self.inputs['accepted_commit'])
+        self.assertEqual(subject['signer_revision'], self.code)
+        self.assertEqual(ImageRequest.from_identity(image.identity(contract=self.contract), contract=self.contract), image)
+        other = self.bind('e' * 40)
+        self.assertNotEqual(other.identity(contract=self.contract), image.identity(contract=self.contract))
+        self.assertEqual(other.release_key(contract=self.contract), image.release_key(contract=self.contract))
+
+    def test_missing_or_untyped_signer_and_normal_operation_context_injection_refuse(self):
+        for value in (None, '', True, 'main', 'a' * 39):
+            with self.subTest(value=value), self.assertRaises(ValueError): self.bind(value)
+        with self.assertRaises(ValueError):
+            ImageRequest.bind('bijux-std', self.fixture.image.inputs(), contract=self.contract, signer_revision=self.code)
+        identity = self.bind(self.code).identity(contract=self.contract)
+        identity['request']['subject']['signer_revision'] = 'e' * 40
+        with self.assertRaises(ValueError): ImageRequest.from_identity(identity, contract=self.contract)
+
+    def test_control_requires_separately_supplied_context_and_keeps_raw_input_width(self):
+        fixture = control_fixtures.ImageControlRequestTests(); fixture.setUp()
+        env = {**fixture.environment, control.FIELD: json.dumps(self.inputs),
+               'PUBLICATION_TARGET_COMMIT': self.inputs['accepted_commit']}
+        with self.assertRaises(ValueError): control.ControlRequest.from_environment(env, contract=self.contract)
+        request = control.ControlRequest.from_environment(env, contract=self.contract, signer_revision=self.code)
+        self.assertEqual(request.image.signer_revision, self.code)
+        self.assertEqual(len(request.image.inputs()), 8)
+        self.assertEqual(canonical(request.image.inputs()), request.image.payload)
 
 
 class MappingRecoveryNativeTests(unittest.TestCase):
