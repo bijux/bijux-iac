@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#117](https://github.com/bijux/bijux-iac/pull/117) — digest bootstrap and verified public continuation
+
+- Bind digest-only bootstrap requests to retained signed claims and the same package/version exclusion as promotion.
+- Require the exact successful native bootstrap, its provider-bound receipt, live public fullgraph readability and authenticated version-tag absence before matching promotion.
+- Preserve original acknowledgments, unknown outcomes and expiry holds. This source capability does not claim a registry write or public release.
+
 ### [#113](https://github.com/bijux/bijux-iac/pull/113) — authenticated pre-copy image settlement
 
 - Preserve the original publisher acknowledgment and signed package claim while verifying the exact historical source, failed native population and unaddressable OCI parent index.
