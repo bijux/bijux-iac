@@ -6,7 +6,7 @@ Live governance applications and publications have separate execution receipts.
 ### [#113](https://github.com/bijux/bijux-iac/pull/113) — authenticated pre-copy image settlement
 
 - Preserve the original publisher acknowledgment and signed package claim while verifying the exact historical source, failed native population and unaddressable OCI parent index.
-- Require live maintained claim proof, complete original artifact/layout custody and fresh authenticated registry observations before a different request can proceed; identical requests still deduplicate.
+- Require live maintained claim proof, complete original artifact/layout custody and fresh authenticated registry observations before a corrected request for the same version can proceed; identical requests still deduplicate.
 - Keep expired claims read-only, arbitrary failures unresolved and saved settlement reports non-authoritative; no repeat dispatch or successful registry publication is claimed.
 
 ### [#115](https://github.com/bijux/bijux-iac/pull/115) — complete independent review label census

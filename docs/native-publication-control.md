@@ -201,6 +201,9 @@ history. It records `pre-copy-refusal` separately from successful publication;
 the technical fact explicitly grants no provider authority or lease release.
 The same acknowledged request still deduplicates. A different request requires
 fresh current source/candidate admission and a new actual owner invocation.
+This settlement is limited to that same package/version. Publishing after an
+earlier successful version remains blocked until the separate live
+completed-publication verifier is installed in the controller.
 Expired claims may be read for this historical proof but cannot renew copy
 authority. Unknown dispatches, other failures, missing signatures, conflicting
 tags and changed original native custody remain blocked. Saved settlement JSON
