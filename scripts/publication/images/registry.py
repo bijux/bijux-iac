@@ -44,7 +44,8 @@ def open_reader(capability, subject, *, broker, output, token, actor):
         remaining()
         return b''.join(pieces)
     executable = capability.registry_reader.install_tool(output / 'oras-supply', fetch=fetch)
-    result = capability.registry_reader.open(subject, executable, output / 'registry-private',
+    result = capability.registry_reader.open(subject, executable,
+        output / ('registry-private' if token is not None else 'registry-anonymous'),
         token=token, actor=actor, run_command=command, execute=version)
     remaining()
     return result

@@ -53,7 +53,7 @@ A matching Hub head, new run ID or repeated command cannot clear that uncertaint
 ## Foundation image publication
 
 Foundation executable requests have their own immutable typed value. The owning
-Std image contract interprets candidate and promotion strings; IaC binds the
+Std image contract interprets candidate, digest-bootstrap and promotion strings; IaC binds the
 result to the exact foundation repository, numeric identity and source-owned
 package destination. Equivalent platform JSON maps have one canonical request
 identity. Candidate digest, attempt and evidence changes remain distinct request
@@ -67,7 +67,7 @@ JSON value. Its repository, source revision and release tag must agree with the
 separate controller headers. The source-validation run and attempt identify the
 foundation's native validation, independently of the candidate run and attempt
 inside the image request. Product candidate fields and GitLab pipeline selectors
-cannot substitute for either identity. Protected image control admits promotion;
+cannot substitute for either identity. Protected image control admits explicit digest bootstrap and promotion;
 candidate construction remains a separate read-only producer operation.
 
 The image history reducer requires the provider's complete, physically bound
@@ -116,6 +116,42 @@ acknowledged request deduplicates without issuing another claim. Earlier image o
 ORAS publishers of the same package, including a different version, require live
 verified completion before another dispatch. Missing or unknown dispatch results
 cannot be cleared by the completion callback or by claim expiry.
+
+Digest bootstrap is a separate terminal operation. Its publisher copies only
+an immutable tested digest, leaves the version and release mapping unwritten,
+and emits `foundation-image-bootstrap-RUN-ATTEMPT` with exactly `bootstrap.json`.
+Its `awaiting-public-visibility` result does not assert public access or release
+success. The owner can change visibility after the native run finishes; no claim
+window or expiry releases the retained package exclusion.
+
+A later promotion must match every bootstrap source, candidate, platform, digest,
+evidence and version field except the operation. The controller authenticates
+the original maintained signed claim, both successful controller owners, and
+all seven terminal publisher jobs/checks: prepare and promote succeeded, all
+candidate owners and release origin were positively skipped. It verifies the
+provider-bound receipt against the accepted shared API, rereads authenticated
+complete version-tag absence, and downloads the exact complete OCI graph with
+no credentials. A private digest, partial graph, unavailable tag catalogue,
+unknown dispatch or missing receipt keeps the claim held. The internal read-only
+`bootstrap-receipt` purpose permits interpretation after the copy window only
+through those live observations; it is not exposed as a publisher copy purpose.
+
+The original acknowledgment and claim stay in complete history. Duplicate rows
+for the same typed request and run share one verification with exact typed
+custody. Bootstrap and promotion retain distinct typed request identities even
+when their older product dispatch intent is identical; contradictory runs for
+one typed request still refuse. The supported continuation uses the same current
+installed controller revision. Settlement across a later controller revision,
+failed bootstrap recovery and an existing version remain unavailable.
+
+Promotion admission also requires fresh public fullgraph readability and complete
+authenticated tag absence before issuing its own claim. Both registry transports
+use the accepted read-only API and pinned tool. The public reader receives no
+token or actor. Slow public and authenticated reads precede the final source,
+controller and candidate checks. Immutable signature and source work can be reused
+within the invocation, while original native frames, complete artifact catalogues
+and registry observations are refreshed. Source proof, captured binary evidence
+and OCI graph limits remain separate; their shared deadline remains 300 seconds.
 
 The publisher's supported read-only entrypoint is
 `python3 -E -s -B -m scripts.publication.github.claims`. It requires the installed

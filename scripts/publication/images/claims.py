@@ -77,7 +77,7 @@ def create(image, *, contract, controller_identity, publisher_identity, issued_a
 
 
 def validate(value, *, image, contract, expected_controller, expected_publisher, now,
-             purpose='copy', verify_promotion=None, verify_pre_copy=None):
+             purpose='copy', verify_promotion=None, verify_pre_copy=None, verify_bootstrap=None):
     """Interpret authenticated claim bytes; this alone verifies no signature.
 
     Expiry ends copy admission. It never releases the package's durable exclusion
@@ -90,7 +90,8 @@ def validate(value, *, image, contract, expected_controller, expected_publisher,
         publisher_identity=expected_publisher, issued_at=value['issued_at'], expires_at=value['expires_at'])
     require(canonical(value) == canonical(expected),
             'Claim request, source, target, native invocation or intent differs from independent observations')
-    require(purpose in {'copy', 'release-receipt', 'pre-copy-refusal'} and positive(now) and value['issued_at'] <= now,
+    require(purpose in {'copy', 'release-receipt', 'pre-copy-refusal', 'bootstrap-receipt'}
+            and positive(now) and value['issued_at'] <= now,
             'Image publication claim purpose or time is invalid; exclusion remains unresolved')
     if purpose == 'copy':
         require(now < value['expires_at'],
@@ -113,6 +114,24 @@ def validate(value, *, image, contract, expected_controller, expected_publisher,
             and len(observed['promotion_receipt_sha256']) == 64
             and all(char in '0123456789abcdef' for char in observed['promotion_receipt_sha256']),
             'Live promotion readback differs from the exact claim, native publisher or registry digest')
+    elif purpose == 'bootstrap-receipt':
+        require(image.subject(contract=contract)['operation'] == 'bootstrap'
+                and callable(verify_bootstrap),
+                'Bootstrap receipt requires live terminal and public digest verification')
+        observed = verify_bootstrap(copy.deepcopy(expected))
+        require(isinstance(observed, dict) and set(observed) == {
+            'status', 'request_sha256', 'claim_sha256', 'publisher', 'image_digest',
+            'bootstrap_job_id', 'bootstrap_check_id', 'bootstrap_receipt_sha256', 'public_graph_sha256'}
+            and observed['status'] == 'verified'
+            and observed['request_sha256'] == expected['request_sha256']
+            and observed['claim_sha256'] == digest(expected)
+            and canonical(observed['publisher']) == canonical(expected['publisher'])
+            and observed['image_digest'] == image.subject(contract=contract)['image_digest']
+            and positive(observed['bootstrap_job_id']) and positive(observed['bootstrap_check_id'])
+            and all(isinstance(observed[key], str) and len(observed[key]) == 64
+                    and all(char in '0123456789abcdef' for char in observed[key])
+                    for key in ('bootstrap_receipt_sha256', 'public_graph_sha256')),
+                'Live bootstrap completion differs from its claim, terminal native owner or public graph')
     else:
         # Historical origin verification does not renew the expired copy window.
         # Only the owning live recovery adapter can supply this narrow proof.

@@ -1,14 +1,18 @@
 """Digest-only publication retains its own typed claim and durable exclusion."""
+import copy
 import json
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
-from scripts.publication.images import claims, control, history
+from scripts.publication.images import bootstrap, claims, control, exclusion, history, publisher
 from scripts.publication.images.request import ImageRequest
 from tests.publication import test_image_claims as claim_fixtures
 from tests.publication import test_image_history as history_fixtures
 from tests.publication import test_image_lifecycle as lifecycle_fixtures
 from tests.publication import test_image_control as control_fixtures
 from tests.publication import test_image_client as client_fixtures
+from tests.publication import test_image_publisher as native_fixtures
 
 
 class BootstrapAdmissionTests(unittest.TestCase):
@@ -69,6 +73,145 @@ class BootstrapAdmissionTests(unittest.TestCase):
             with self.subTest(operation=image.inputs()['operation']), self.assertRaises(ValueError):
                 history.reconcile(image, {'complete': True,
                     'executions': [fixture.row(self.image, outcome='unknown')]}, contract=self.contract)
+
+
+class BootstrapSettlementTests(unittest.TestCase):
+    def setUp(self):
+        fixture = BootstrapAdmissionTests(); fixture.setUp()
+        self.fixture = fixture; self.contract = fixture.contract
+        self.bootstrap = fixture.image; self.promote = fixture.fixture.image
+        self.claim = claims.create(self.bootstrap, contract=self.contract,
+            controller_identity=fixture.fixture.controller, publisher_identity=fixture.fixture.publisher,
+            issued_at=fixture.fixture.now, expires_at=fixture.fixture.now + 300)
+        history_fixture = history_fixtures.ImageHistoryTests(); history_fixture.setUp()
+        self.row = history_fixture.row(self.bootstrap)
+        self.row['receipt'].update(publication_claim=copy.deepcopy(self.claim),
+            publication_claim_sha256=claims.digest(self.claim), package_exclusion='retained',
+            controller={'provider': 'github', 'commit_sha': self.claim['controller']['source_revision'],
+                **{key: self.claim['controller'][key] for key in ('run_id', 'attempt', 'job_id')}},
+            dispatch={'workflow_run_id': self.claim['publisher']['run_id']})
+        self.effect = {'status': 'verified', 'request_sha256': self.claim['request_sha256'],
+            'claim_sha256': claims.digest(self.claim), 'publisher': copy.deepcopy(self.claim['publisher']),
+            'image_digest': self.bootstrap.subject(contract=self.contract)['image_digest'],
+            'bootstrap_job_id': 201, 'bootstrap_check_id': 101,
+            'bootstrap_receipt_sha256': 'f' * 64, 'public_graph_sha256': 'e' * 64}
+        self.origin = {'status': 'verified', 'purpose': 'bootstrap-receipt', 'writer_grants': False,
+            'claim': copy.deepcopy(self.claim), 'claim_sha256': claims.digest(self.claim),
+            'origin': {'subject_sha256': 'd' * 64}}
+        self.capability = SimpleNamespace(contracts=self.contract)
+
+    def settle(self, row):
+        return bootstrap.settlement(row, image=self.promote, capability=self.capability,
+            verify=lambda _: {'claim': copy.deepcopy(self.origin), 'effect': copy.deepcopy(self.effect)})
+
+    def available(self, *rows, **options):
+        return exclusion.available(self.promote, {'complete': True, 'executions': list(rows or [self.row])},
+            contract=self.contract, **{'verify_bootstrap': self.settle, **options})
+
+    def test_live_terminal_public_bootstrap_allows_only_matching_promote_and_preserves_custody(self):
+        original = copy.deepcopy(self.row)
+        result = self.available()
+        self.assertTrue(result['decision']['dispatch_allowed'])
+        self.assertEqual(result['settled_publishers'][0]['completion'], 'public-bootstrap')
+        self.assertEqual(self.row, original)
+        for key, value in [('accepted_commit', 'f' * 40), ('candidate_run', '8'),
+                           ('image_digest', 'sha256:' + 'f' * 64), ('candidate_evidence_sha256', 'f' * 64)]:
+            changed = ImageRequest.bind('bijux-std', {**self.promote.inputs(), key: value}, contract=self.contract)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                bootstrap.settlement(self.row, image=changed, capability=self.capability,
+                    verify=lambda _: self.fail('A different candidate cannot use bootstrap completion'))
+
+    def test_missing_live_proof_or_changed_claim_and_unknown_write_never_settles(self):
+        with self.assertRaises(ValueError): self.available(verify_bootstrap=None)
+        for key, value in [('remote_writes', None), ('remote_write_attempted', False),
+                           ('package_exclusion', 'released'), ('publication_claim_sha256', 'f' * 64)]:
+            row = copy.deepcopy(self.row); row['receipt'][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError): self.available(row)
+        for key, value in [('purpose', 'copy'), ('writer_grants', True), ('claim_sha256', 'f' * 64)]:
+            original = self.origin; self.origin = {**original, key: value}
+            with self.subTest(key=key), self.assertRaises(ValueError): self.available()
+            self.origin = original
+
+    def test_distinct_bootstrap_and_promote_ack_can_share_legacy_intent_but_not_typed_request(self):
+        fixture = history_fixtures.ImageHistoryTests(); fixture.setUp()
+        promoted = fixture.row(self.promote, execution='github:2:1')
+        promoted['receipt']['dispatch']['workflow_run_id'] = 72
+        self.assertEqual(self.row['receipt']['operation_identity'], promoted['receipt']['operation_identity'])
+        result = self.available(self.row, promoted)
+        self.assertEqual(result['decision']['status'], 'already-dispatched')
+        self.assertEqual(result['decision']['acknowledged_run_ids'], [72])
+        self.assertFalse(result['decision']['dispatch_allowed'])
+
+    def test_duplicate_bootstrap_custody_verifies_once_and_contradictory_runs_refuse(self):
+        duplicate = copy.deepcopy(self.row); duplicate['execution'] = 'github:2:1'; calls = []
+        def observe(row):
+            calls.append(row)
+            return self.settle(row)
+        result = self.available(self.row, duplicate, verify_bootstrap=observe)
+        self.assertTrue(result['decision']['dispatch_allowed']); self.assertEqual(len(calls), 1)
+        duplicate['receipt']['dispatch']['workflow_run_id'] = 72
+        with self.assertRaisesRegex(ValueError, 'Multiple downstream'):
+            self.available(self.row, duplicate)
+
+    def test_session_reuses_signature_work_but_refreshes_completion_at_every_boundary(self):
+        verifier = object.__new__(bootstrap.Verifier)
+        verifier.cache = {}; verifier.remaining = Mock(return_value=200)
+        fresh = Mock(return_value=copy.deepcopy(self.effect))
+        verifier.prepare = Mock(return_value=(copy.deepcopy(self.origin), fresh, copy.deepcopy(self.effect)))
+        first = verifier.observe(self.row)
+        self.assertEqual(first['effect'], self.effect)
+        verifier.prepare.assert_called_once_with(self.row)
+        fresh.assert_not_called()
+        verifier.observe(self.row)
+        fresh.assert_called_once_with(self.claim)
+        fresh.side_effect = ValueError('represented later public or native unavailability')
+        with self.assertRaises(ValueError): verifier.observe(self.row)
+        self.assertEqual(verifier.prepare.call_count, 1)
+
+    def test_expired_claim_has_only_readonly_terminal_purpose_with_positive_effect(self):
+        arguments = dict(image=self.bootstrap, contract=self.contract,
+            expected_controller=self.claim['controller'], expected_publisher=self.claim['publisher'],
+            now=self.claim['expires_at'] + 100)
+        with self.assertRaises(ValueError): claims.validate(self.claim, **arguments, purpose='copy')
+        with self.assertRaises(ValueError): claims.validate(self.claim, **arguments, purpose='bootstrap-receipt')
+        claims.validate(self.claim, **arguments, purpose='bootstrap-receipt', verify_bootstrap=lambda _: self.effect)
+        for key, value in [('bootstrap_job_id', True), ('bootstrap_check_id', 0),
+                           ('public_graph_sha256', 'g' * 64), ('claim_sha256', 'f' * 64)]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                claims.validate(self.claim, **arguments, purpose='bootstrap-receipt',
+                    verify_bootstrap=lambda _: {**self.effect, key: value})
+
+
+class TerminalBootstrapNativeTests(unittest.TestCase):
+    def setUp(self):
+        fixture = native_fixtures.PublisherClaimStageTests(); fixture.setUp()
+        fixture.queued(fixture.frame, check=True)
+        self.fixture = fixture; self.frame = fixture.frame
+        for key in ('run', 'attempt'): self.frame[key].update(status='completed', conclusion='success')
+        for kind, member in (('jobs', 'jobs'), ('checks', 'check_runs')):
+            for row in self.frame[kind][member]:
+                row.update(status='completed', conclusion='success' if row['name'] in
+                    ('image / prepare', 'image / promote') else 'skipped')
+                if row['conclusion'] == 'success': row['completed_at'] = '2026-12-28T19:00:05Z'
+        self.expected = {key: fixture.subject[key] for key in
+                        ('repository', 'repository_id', 'owner_id', 'source_revision')}
+        self.expected.update(workflow='.github/workflows/release-foundation-image.yml', run_id=71, attempt=1)
+
+    def invoke(self):
+        return publisher.terminal(self.frame, self.fixture.subject, contract=self.fixture.contract,
+                                  expected=self.expected, conclusion='success')
+
+    def test_terminal_bootstrap_requires_prepare_and_copy_success_and_positive_other_skips(self):
+        self.assertEqual(self.invoke()['conclusion'], 'success')
+        for mode in ('missing', 'failure', 'release-started', 'app', 'attempt'):
+            original = copy.deepcopy(self.frame)
+            if mode == 'missing': self.frame['jobs']['jobs'].pop()
+            elif mode == 'failure': self.frame['run']['conclusion'] = 'failure'
+            elif mode == 'release-started': self.frame['jobs']['jobs'][-1]['conclusion'] = 'success'
+            elif mode == 'app': self.frame['checks']['check_runs'][0]['app']['id'] = 1
+            else: self.frame['jobs']['jobs'][0]['run_attempt'] = True
+            with self.subTest(mode=mode), self.assertRaises(ValueError): self.invoke()
+            self.frame = original
 
 
 if __name__ == '__main__':

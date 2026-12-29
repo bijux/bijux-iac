@@ -16,7 +16,7 @@ def _outcome(row, operation):
     return result
 
 
-def reconcile(image_request, history, *, contract, verify_pre_copy=None):
+def reconcile(image_request, history, *, contract, verify_pre_copy=None, verify_bootstrap=None):
     """Reduce provider-authenticated receipts; this is not publication authority.
 
     The provider reader owns completeness and physical artifact provenance.
@@ -29,7 +29,7 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
     identity = image_request.identity(contract=contract)
     key = image_request.release_key(contract=contract)
     members = requests.refusal_members(history)
-    acknowledgements = set(); settled = []; settled_publishers = {}; acknowledged_runs = {}
+    acknowledgements = set(); settled = []; bootstraps = []; settled_publishers = {}; acknowledged_runs = {}
     for row in history['executions']:
         require(isinstance(row, dict) and set(row) == {'execution', 'receipt'}
                 and isinstance(row['execution'], str) and row['execution']
@@ -69,16 +69,20 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
                 'Uncertain image publisher outcome requires independent readback before another promotion')
         if not acknowledged or subject['operation'] not in {'bootstrap', 'promote'}:
             continue
-        original = operation['sha256']; target_run = result['workflow_run_id']
+        # The retained product intent predates typed image operations. Bootstrap
+        # and promotion deliberately share it; only the full image identity
+        # distinguishes their two independently acknowledged invocations.
+        original = (operation['sha256'], previous.identity(contract=contract)['sha256'])
+        target_run = result['workflow_run_id']
         require(original not in acknowledged_runs or acknowledged_runs[original] == target_run,
                 'Multiple downstream runs contradict the original acknowledged publication operation')
         acknowledged_runs[original] = target_run
-        # A different accepted source may replace a publisher only after a
-        # live owning verifier proves that its protected copy was unreachable.
-        # The original dispatch ACK remains in the complete provider history.
-        if previous.release_key(contract=contract) == key \
-                and previous.identity(contract=contract) != identity and callable(verify_pre_copy):
-            publisher_key = (operation['sha256'], result['workflow_run_id'])
+        # Each owning settlement retains the original acknowledged custody.
+        # A bootstrap continuation proves public completion; replacement of a
+        # failed promotion proves the narrower pre-copy impossibility case.
+        different = previous.release_key(contract=contract) == key and previous.identity(contract=contract) != identity
+        if different and (subject['operation'] == 'bootstrap' or callable(verify_pre_copy)):
+            publisher_key = (previous.identity(contract=contract)['sha256'], result['workflow_run_id'])
             claim = receipt.get('publication_claim')
             require(isinstance(claim, dict) and hashlib.sha256(canonical(claim)).hexdigest()
                     == receipt.get('publication_claim_sha256'),
@@ -90,6 +94,35 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
             if publisher_key in settled_publishers:
                 require(settled_publishers[publisher_key] == custody,
                         'Duplicate acknowledged publisher has conflicting original claim custody')
+                continue
+            if subject['operation'] == 'bootstrap':
+                from scripts.publication.images.bootstrap import continuation
+                continuation(previous, image_request, contract=contract)
+                require(callable(verify_bootstrap),
+                        'Bootstrap requires live terminal receipt and public digest before continuation')
+                observed = verify_bootstrap(copy.deepcopy(row))
+                require(isinstance(observed, dict) and set(observed) == {
+                    'status', 'completion', 'operation_sha256', 'workflow_run_id', 'request_sha256',
+                    'claim_sha256', 'publisher', 'origin_subject_sha256', 'bootstrap_receipt_sha256',
+                    'public_graph_sha256'}
+                    and observed['status'] == 'verified' and observed['completion'] == 'public-bootstrap'
+                    and observed['operation_sha256'] == operation['sha256']
+                    and type(observed['workflow_run_id']) is int
+                    and observed['workflow_run_id'] == result['workflow_run_id']
+                    and observed['request_sha256'] == previous.identity(contract=contract)['sha256']
+                    and canonical(observed['publisher']) == canonical({
+                        **{name: subject[name] for name in
+                            ('repository', 'repository_id', 'owner_id', 'source_revision')},
+                        'workflow': '.github/workflows/' + contract.WORKFLOW + '.yml',
+                        'run_id': result['workflow_run_id'], 'attempt': 1})
+                    and canonical(observed['publisher']) == canonical(claim.get('publisher'))
+                    and observed['claim_sha256'] == receipt['publication_claim_sha256']
+                    and all(isinstance(observed[name], str) and len(observed[name]) == 64
+                        and all(char in '0123456789abcdef' for char in observed[name]) for name in
+                        ('origin_subject_sha256', 'bootstrap_receipt_sha256', 'public_graph_sha256')),
+                    'Live bootstrap continuation differs from its original acknowledged custody')
+                bootstraps.append(observed)
+                settled_publishers[publisher_key] = custody
                 continue
             observed = verify_pre_copy(copy.deepcopy(row))
             require(isinstance(observed, dict) and set(observed) == {
@@ -127,4 +160,6 @@ def reconcile(image_request, history, *, contract, verify_pre_copy=None):
             'acknowledged_run_ids': sorted(acknowledgements)}
     if settled:
         value['pre_copy_settlements'] = settled
+    if bootstraps:
+        value['bootstrap_settlements'] = bootstraps
     return value

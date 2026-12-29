@@ -42,7 +42,7 @@ class ImageApplicationTests(unittest.TestCase):
         request = self.target.request
         self.target.request = lambda route: copy.deepcopy(self.publishing) if route == '/actions/runs/71' else request(route)
         self.value = {'schema_version': 1, 'target': 'ghcr.io/bijux/bijux-std:v0.1.0',
-            'authenticated': True, 'complete': False, 'state': 'unavailable', 'digest': None, 'media_type': None, 'body': None}
+            'authenticated': True, 'complete': True, 'state': 'absent', 'digest': None, 'media_type': None, 'body': None}
         self.proof = SimpleNamespace(summary=lambda: copy.deepcopy(fixture.source),
             result={'status': 'represented-maintained-proof'}, fresh=lambda: self.record('source', fixture.source))
         self.candidate = SimpleNamespace(summary=lambda: {'status': 'verified-candidate', 'workflow_id': 71},
@@ -58,10 +58,12 @@ class ImageApplicationTests(unittest.TestCase):
             self.posts.append(image); return {'workflow_run_id': 71}
         self.app = SimpleNamespace(repository='bijux-std', _api=SimpleNamespace(_token='represented-scoped-app-token'),
             read=read, dispatch_image=dispatch)
-        self.registry = SimpleNamespace(read=lambda path: self.record('registry', self.value))
+        self.registry = SimpleNamespace(read=lambda path: self.record('registry', self.value),
+            public_pull=lambda path, digest: self.record('public', {'graph': {'image_digest': digest}}))
         context.capability = SimpleNamespace(contracts=fixture.contract,
             trust=SimpleNamespace(ROOT_SHA256='f' * 64, materialize=lambda path: path),
-            promotion=SimpleNamespace(registry_fact=lambda value, subject: value))
+            promotion=SimpleNamespace(registry_fact=lambda value, subject: value),
+            bootstrap=SimpleNamespace(verify_public_digest=lambda value, subject: value))
         self.history = SimpleNamespace(observation=lambda: {'legacy_history': 'unavailable'})
         class History:
             def __call__(_self): return {'complete': True, 'executions': []}
@@ -80,7 +82,7 @@ class ImageApplicationTests(unittest.TestCase):
             stack.enter_context(patch.object(application.source, 'prepare', return_value=self.proof))
             stack.enter_context(patch.object(application.candidate, 'prepare', return_value=self.candidate))
             self.binary_reader = stack.enter_context(patch.object(application.artifacts, 'CandidateArtifacts', return_value=SimpleNamespace()))
-            stack.enter_context(patch.object(application.registry, 'open_reader', return_value=self.registry))
+            self.registry_factory = stack.enter_context(patch.object(application.registry, 'open_reader', return_value=self.registry))
             stack.enter_context(patch.object(application.controller_history, 'History', return_value=self.history))
             stack.enter_context(patch.object(application.controller, 'admit',
                 side_effect=lambda *args, **kwargs: self.record('controller', context.initial)))
@@ -95,7 +97,7 @@ class ImageApplicationTests(unittest.TestCase):
         self.assertEqual(self.proof_broker.call_args.kwargs['token'], 'represented-owning-read-token')
         self.assertEqual(self.binary_reader.call_args.args[1], 'represented-owning-read-token')
         last_registry = len(self.events) - 1 - self.events[::-1].index('registry')
-        self.assertEqual(self.events[last_registry + 1:], ['source', 'controller', 'candidate'])
+        self.assertEqual(self.events[last_registry + 1:], ['public', 'source', 'controller', 'candidate'])
         self.assertEqual(self.events.count('candidate'), 1)
         states = [json.loads(path.read_bytes()) for path in (self.fixture.path.parent / 'receipt-history').glob('*.json')]
         self.assertIn('operation-not-completed', {state['status'] for state in states})
@@ -112,6 +114,41 @@ class ImageApplicationTests(unittest.TestCase):
                         (self.target if changed == 'source' else self.context.controller_api).head = 'f' * 40
                     return copy.deepcopy(self.value)
                 self.registry.read = registry
+                with self.assertRaises(lifecycle.Failure): self.run_control()
+                self.assertEqual(self.posts, []); self.assertEqual(self.issued, [])
+
+    def test_promotion_requires_public_fullgraph_before_any_post_with_no_credential_fallback(self):
+        def unavailable(path, digest):
+            raise ValueError('represented private namespace; no public graph')
+        self.registry.public_pull = unavailable
+        with self.assertRaises(lifecycle.Failure): self.run_control()
+        self.assertEqual(self.posts, []); self.assertEqual(self.issued, [])
+        calls = self.registry_factory.call_args_list
+        self.assertEqual(calls[0].kwargs['token'], 'represented-owning-read-token')
+        self.assertIsNone(calls[1].kwargs['token']); self.assertIsNone(calls[1].kwargs['actor'])
+
+    def test_digest_bootstrap_can_start_with_unavailable_namespace_without_public_claim(self):
+        from scripts.publication.images.request import ImageRequest
+        image = ImageRequest.bind('bijux-std', {**self.fixture.image.inputs(), 'operation': 'bootstrap'},
+                                  contract=self.fixture.contract)
+        self.context.request = control.ControlRequest('dispatch', image, 10, 1)
+        self.value.update(state='unavailable', complete=False)
+        result = self.run_control()
+        self.assertEqual(result['status'], 'claim-issued')
+        self.assertEqual(result['publication_claim']['request']['subject']['operation'], 'bootstrap')
+        self.assertNotIn('public', self.events)
+        self.assertEqual(self.registry_factory.call_count, 1)
+
+    def test_public_graph_latency_cannot_borrow_source_or_controller_before_post(self):
+        for changed in ('source', 'controller'):
+            with self.subTest(changed=changed):
+                self.setUp(); reads = []
+                def public(path, digest):
+                    reads.append(path)
+                    if len(reads) == 2:
+                        (self.target if changed == 'source' else self.context.controller_api).head = 'f' * 40
+                    return {'graph': {'image_digest': digest}}
+                self.registry.public_pull = public
                 with self.assertRaises(lifecycle.Failure): self.run_control()
                 self.assertEqual(self.posts, []); self.assertEqual(self.issued, [])
 
