@@ -82,6 +82,11 @@ class CommonProducerTests(unittest.TestCase):
         from scripts.validation.github.contracts import SCOPE_TRANSITIONS
         baseline, accepted = SCOPE_TRANSITIONS
         config = contracts.signer_configuration(baseline['standard'], mode='production-qualification-only')
+        for row in (baseline, accepted):
+            self.assertEqual(contracts.signer_configuration(
+                row['standard'], mode='production-qualification-only')['standard'], row['standard'])
+        with self.assertRaises(ValueError):
+            contracts.signer_configuration('0' * 40, mode='production-qualification-only')
         def inputs(row):
             return {'.github/standards/bijux-std.sha': row['standard_pin_sha256'],
                     'inventory/repositories.json': row['inventory_sha256']}
