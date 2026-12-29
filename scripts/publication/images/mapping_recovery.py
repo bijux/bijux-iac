@@ -27,7 +27,7 @@ SETTLED_CLAIMS = frozenset({
 def report(value, subject, request_sha256):
     """Compare an owning live repair observation with its independently fixed scope."""
     expected = {'schema_version': 1, 'status': 'verified', 'request_sha256': request_sha256,
-        'original_publisher': ORIGINAL_PUBLISHER, 'original_claim_sha256': ORIGINAL_CLAIM,
+        'original_publisher': copy.deepcopy(ORIGINAL_PUBLISHER), 'original_claim_sha256': ORIGINAL_CLAIM,
         'original_promotion_receipt_sha256': ORIGINAL_PROMOTION_RECEIPT,
         'mapping_sha256': ORIGINAL_MAPPING, 'image_source_revision': ORIGINAL_IMAGE_SOURCE,
         'signer_source_revision': subject['signer_revision'], 'image_digest': ORIGINAL_IMAGE_DIGEST}
