@@ -222,10 +222,25 @@ PREPARATION_SOURCE_HASHES = {'.github/workflows/publication-control.yml': '5a4a5
  'scripts/publication/images/lifecycle.py': 'e7f8d9a4a169aa8cd9b2d0e15f86c61c6f1c9567e5a77001f72dffd25cf62554'}
 
 
+PREPARATION_DIAGNOSTICS_SOURCE_HASHES = {'.github/workflows/publication-control.yml': '5a4a5086d24f95eabd0696d444fff6f763b56d349e72f03135bb8268e197640c',
+ 'scripts/execution/receipts.py': 'c82f7a32af81b6f53a3a3ce16818f8b6eedec7878d76ee5c40f713f4a5097be0',
+ 'scripts/publication/__main__.py': '17ef6dee83211ee41ec2bce2d9407744cd947a9d58ab2676a90b8028beff9605',
+ 'scripts/publication/authority.py': '31457b62f719b5015c5689757944ad90d39f9db5c02078fc294fedf6bfae68da',
+ 'scripts/publication/controller.py': '2c81da7520bb0456cf546af98958a45ccf45a128477cae4958151bfe7f5405e8',
+ 'scripts/publication/credentials.py': 'ed2d444a46aebf2274d55aa10bdd58977c64d546a3ac0e56b0b8f8d12dd43c44',
+ 'scripts/publication/diagnostics.py': 'eb58f491ced56e2c8360a369faa77198632203b162811bac483031807312eb70',
+ 'scripts/publication/github/claim_reads.py': '7ab8c424f44fff8eafa49d3c90747580a26a3927e44b4828ee2e25073bce46ed',
+ 'scripts/publication/github/credentials.py': '530e3eca93485729400f07b68af6ad54465e20034f92188c0aa5244af829b2f3',
+ 'scripts/publication/github/general.py': '2c39a9cbf883e54322972811498655b53c468b805da42d1c1373d0efcc1958a3',
+ 'scripts/publication/images/application.py': '8933b5586aa2f7e4e53a99cfb66c05b4f9c983e2c17dc2741e20b2f628b0d815',
+ 'scripts/publication/images/controller.py': '17c814c3ac992f96d8cc054c66aa4d242a28b41901e73910ee574a637a03d1fc',
+ 'scripts/publication/images/lifecycle.py': 'e7f8d9a4a169aa8cd9b2d0e15f86c61c6f1c9567e5a77001f72dffd25cf62554'}
+
+
 def trusted_preparation_source(source_bytes, sha):
-    return bool(PREPARATION_SOURCE_HASHES) and all(
-        hashlib.sha256(source_bytes(CONTROLLER['repository'], sha, path)).hexdigest() == digest
-        for path, digest in PREPARATION_SOURCE_HASHES.items())
+    contracts = (PREPARATION_SOURCE_HASHES, PREPARATION_DIAGNOSTICS_SOURCE_HASHES)
+    return any(all(hashlib.sha256(source_bytes(CONTROLLER['repository'], sha, path)).hexdigest() == digest
+                   for path, digest in contract.items()) for contract in contracts)
 
 
 class History:

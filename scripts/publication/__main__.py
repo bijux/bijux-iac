@@ -75,6 +75,7 @@ def main(context=None):
                     "dispatch",
                     "receipt_retention_failed",
                     "failed_stage",
+                    "failed_guard",
                 )
                 if key in error.receipt
             }
