@@ -20,7 +20,7 @@ class ObservationJsonTests(unittest.TestCase):
     def test_authenticated_observation_rejects_ambiguous_or_nonfinite_response(self):
         for payload in self.invalid:
             with self.subTest(payload=payload), patch.dict('os.environ', {}, clear=True), \
-                    patch.object(api.subprocess, 'check_output', return_value=payload.decode()):
+                    patch.object(api, 'bounded_gh_output', return_value=payload):
                 with self.assertRaises(ValueError):
                     api.gh_api_json('repos/bijux/bijux-iac')
 
@@ -57,5 +57,5 @@ class ObservationJsonTests(unittest.TestCase):
         payload = b'{"integer":42,"float":0.25,"empty":[],"unknown":null,"visible":true}'
         expected = {'integer': 42, 'float': 0.25, 'empty': [], 'unknown': None, 'visible': True}
         self.assertEqual(public_reads.strict_json(payload), expected)
-        with patch.dict('os.environ', {}, clear=True), patch.object(api.subprocess, 'check_output', return_value=payload.decode()):
+        with patch.dict('os.environ', {}, clear=True), patch.object(api, 'bounded_gh_output', return_value=payload):
             self.assertEqual(api.gh_api_json('repos/bijux/bijux-iac'), expected)
