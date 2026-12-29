@@ -24,7 +24,7 @@ class Journal:
     """Fsync complete append-only states before a provider request can start."""
     def __init__(self, path):
         self.path = Path(path).absolute()
-        require_sequence_capacity(self.path, 8)
+        require_sequence_capacity(self.path, 10)
 
     def __call__(self, value):
         persist_receipt(self.path, copy.deepcopy(value))
