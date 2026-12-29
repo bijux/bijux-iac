@@ -112,6 +112,9 @@ def derive_workflow_allowlist(repo_name: str, release_env: list[dict], wrappers:
     known = workflow_ids(inventory)
     allow: set[str] = {"github-policy", "pr-approval-policy", "deploy-docs"}
 
+    if repo_name in {"bijux-std", "bijux-iac"}:
+        allow.add("release-foundation-image")
+
     if policy and policy.get("dependency_pull_requests") == "notification-only":
         allow.add("dependency-notice")
 

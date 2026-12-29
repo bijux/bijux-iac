@@ -30,7 +30,7 @@ def validate(repository: dict) -> dict | None:
     if {'pr-approval-policy','github-policy'} & set(repository.get('workflow_allowlist', [])):
         raise ValueError('Std native family replaces both standalone legacy policy runtimes')
     authority = repository.get('foundation_authority', {})
-    if authority.get('schema') != 2:
+    if authority.get('schema') not in (2, 3):
         raise ValueError('Std native roots require the versioned native authority contract')
     return value
 

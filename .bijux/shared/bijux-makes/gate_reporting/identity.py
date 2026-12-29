@@ -72,13 +72,29 @@ def artifact_context(*, source_identity, lockfiles, compiler, target, features, 
             "target": target, "features": sorted(features), "configuration": configuration}
 
 
-def artifact_receipt(paths, context):
-    require(isinstance(paths, list) and paths and len(paths) == len(set(map(str, paths))), "Reusable artifact population must be nonempty and distinct")
-    members = {}
-    for path in paths:
-        path = Path(path).absolute()
+def artifact_population(paths):
+    require(isinstance(paths, list) and paths, "Reusable artifact population must be nonempty and distinct")
+    population, names, physical = [], set(), set()
+    for submitted in paths:
+        require(isinstance(submitted, (str, os.PathLike)), "Reusable artifact path must be a filesystem name")
+        name = os.fspath(submitted)
+        require(isinstance(name, str) and name, "Reusable artifact path must be a nonempty filesystem name")
+        path = Path(name).absolute()
         require(path.is_file() and not path.is_symlink(), "Reusable artifact must be a regular file")
-        members[str(path)] = {"sha256": file_digest(path), "size": path.stat().st_size}
+        path = path.resolve()
+        identity = path.stat()
+        key = (identity.st_dev, identity.st_ino)
+        require(str(path) not in names and key not in physical, "Reusable artifact population contains path or physical aliases")
+        names.add(str(path))
+        physical.add(key)
+        population.append((name, path))
+    return population
+
+
+def artifact_receipt(paths, context):
+    population = artifact_population(paths)
+    members = {str(path): {"sha256": file_digest(path), "size": path.stat().st_size} for _, path in population}
+    require(len(members) == len(paths), "Reusable artifact population differs from its submitted members")
     return {"schema_version": 1, "context": context, "context_sha256": digest(context), "members": members}
 
 
@@ -86,9 +102,15 @@ def verify_artifacts(receipt, context):
     require(isinstance(receipt, dict) and set(receipt) == {"schema_version", "context", "context_sha256", "members"}
             and type(receipt["schema_version"]) is int and receipt["schema_version"] == 1,
             "Unsupported or incomplete reusable artifact receipt")
-    require(receipt["context"] == context and receipt["context_sha256"] == digest(context), "Reusable artifact source, locks, compiler, target, features or configuration differ")
+    require(receipt["context_sha256"] == digest(receipt["context"]) == digest(context),
+            "Reusable artifact source, locks, compiler, target, features or configuration differ")
     require(isinstance(receipt["members"], dict) and receipt["members"], "Reusable artifact members are unavailable")
-    for name, expected in receipt["members"].items():
-        path = Path(name)
-        require(path.is_file() and not path.is_symlink() and expected == {"sha256": file_digest(path), "size": path.stat().st_size}, "Reusable artifact bytes differ from their producer receipt")
-    return sorted(receipt["members"])
+    require(all(isinstance(name, str) and Path(name).is_absolute() for name in receipt["members"]),
+            "Recorded reusable artifact names must be absolute filesystem paths")
+    population = artifact_population(list(receipt["members"]))
+    for name, path in population:
+        expected = receipt["members"][name]
+        require(isinstance(expected, dict) and type(expected.get("size")) is int
+                and expected == {"sha256": file_digest(path), "size": path.stat().st_size},
+                "Reusable artifact bytes differ from their producer receipt")
+    return sorted(str(path) for _, path in population)

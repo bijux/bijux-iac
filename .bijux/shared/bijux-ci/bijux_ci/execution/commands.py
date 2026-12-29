@@ -1,7 +1,7 @@
 """Select exact owned operation commands without provider administration."""
 from __future__ import annotations
 from ..contracts.discovery import require
-from ..contracts.partitioning import PARTITION_COUNT as CONTRACT_PARTITION_COUNT
+from ..contracts.partitioning import configured_partitions
 
 
 def operation_commands(root, contract, *, artifact_root, node_executable, catalogue_python=None, provider_commands=None):
@@ -17,15 +17,16 @@ def operation_commands(root, contract, *, artifact_root, node_executable, catalo
         require(isinstance(selected,list) and selected,'Provider policy commands are unavailable')
         return selected
     if operation == 'contracts':
+        partition_count=configured_partitions()
         require(isinstance(args, list) and len(args) == 1 and type(args[0]) is int
-                and 0 <= args[0] < CONTRACT_PARTITION_COUNT,
+                and 0 <= args[0] < partition_count,
                 'Contract operation requires its source-owned partition index')
         require(isinstance(artifact_root,str) and artifact_root.startswith('artifacts/')
                 and not any(part in {'','.','..'} for part in artifact_root.split('/')),
                 'Contract artifacts require a bounded native owner path')
         return [['make', 'contract-tests' if args[0] == 0 else 'contract-unit-tests',
                  'CONTRACT_UNIT_PARTITION=' + str(args[0]),
-                 'CONTRACT_UNIT_PARTITION_COUNT=' + str(CONTRACT_PARTITION_COUNT),
+                 'CONTRACT_UNIT_PARTITION_COUNT=' + str(partition_count),
                  'CONTRACT_ARTIFACT_ROOT=' + artifact_root]]
     if operation == 'catalogue':
         require(catalogue_python is not None, 'Catalogue commands require the owned CPython recipe')

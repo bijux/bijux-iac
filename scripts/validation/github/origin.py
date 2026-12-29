@@ -107,7 +107,7 @@ def source_inputs(root=None):
         'scripts/execution/__init__.py','scripts/execution/inputs.py']
     result={name:(root/name).read_bytes() for name in local}
     checkout,*_=load_ci(root)
-    paths=['__init__.py','contracts/__init__.py','contracts/discovery.py','contracts/coverage.py','contracts/partitioning.py',
+    paths=['__init__.py','contracts/__init__.py','contracts/discovery.py','contracts/population.py','contracts/coverage.py','contracts/partitioning.py',
         'contracts/layout.json','execution/__init__.py','execution/graph.py','reporting/__init__.py','reporting/artifacts.py','reporting/family.py']
     result.update({'bijux_ci/'+name:(checkout/'shared/bijux-ci/bijux_ci'/name).read_bytes() for name in paths})
     result['native.py']=(checkout/'shared/bijux-gh/ci/native.py').read_bytes()

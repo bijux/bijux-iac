@@ -12,7 +12,8 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'shared/bijux-ci'))
-from bijux_ci.reporting.family import native_owners
+from bijux_ci.reporting.family import native_owners, OWNING_SHORT_JOB_TIMEOUT_SECONDS
+from bijux_ci.contracts import partitioning
 from bijux_ci.runtime.toolchain import PLAYWRIGHT_BASE_IMAGE
 
 CHECKOUT='actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -52,6 +53,7 @@ def compose(*,repository="bijux/bijux-std",repository_id=1212849789,owner_id=222
         raise ValueError('An isolated workload requires an explicit immutable Std source checkout')
     if repository=='bijux/bijux-std' and source_revision is not None:
         raise ValueError('Foundation validation uses its actual current event checkout')
+    partition_count=partitioning.configured_partitions()
     renderer=runpy.run_path(str(ROOT/'.github/scripts/render_repo_configs.py'))
     policy=renderer['WORKFLOW_EXECUTION']
     value=policy.parse_workflow((ROOT/'.github/standards/workflow-sources/bijux-std.yml').read_bytes(),'accepted frontend source')
@@ -122,7 +124,7 @@ PY_PLAN
         jobs['github-policy']['permissions']['pull-requests']='read'
     checks=jobs['checks'];checks['name']='${{ matrix.owner }}';checks['timeout-minutes']="${{ matrix.check == 'contracts' && 30 || 20 }}"
     checks['strategy']={'fail-fast':False,'matrix':{'include':[{'check':'standard','partition':0,'owner':'std / standard'}]+[
-        {'check':'contracts','partition':index,'owner':'std / contracts'+(' / partition '+str(index+1) if index else '')} for index in range(6)]}}
+        {'check':'contracts','partition':index,'owner':'std / contracts'+(' / partition '+str(index+1) if index else '')} for index in range(partition_count)]}}
     checks['steps']=[{'name':'Checkout exact candidate source','uses':CHECKOUT,'with':{'fetch-depth':0,'persist-credentials':False}},bootstrap(),
         {'name':'Prepare exact isolated contract dependencies','if':"${{ matrix.check == 'contracts' }}",
          'run':'PYTHONPATH=shared/bijux-ci python3 -B -m bijux_ci.execution.bootstrap_contracts'},
@@ -132,7 +134,6 @@ if [[ "$CONTRACT_OPERATION" == standard ]]; then
   sha256sum --check .github/bijux-std-shared.sha256
   python3 .github/scripts/check_pinned_actions.py --manifest-managed .github/standards/repo-config.manifest.json --profile source .github/workflows
   make bijux-std-checks
-  python3 -B shared/bijux-gitlab/pipeline.py --check
   python3 -B shared/bijux-gh/ci/compose.py --check
 else
   python3 - <<'PY_CONTRACT'
@@ -140,10 +141,10 @@ import os,subprocess
 index=int(os.environ['CONTRACT_PARTITION'])
 env={key:value for key,value in os.environ.items() if key not in {'GH_TOKEN','GITHUB_TOKEN','ACTIONS_RUNTIME_TOKEN','ACTIONS_ID_TOKEN_REQUEST_TOKEN','GITLAB_CI'} and not key.startswith(('CI_','GITHUB_'))}
 subprocess.run(['make','contract-tests' if index==0 else 'contract-unit-tests','CONTRACT_UNIT_PARTITION='+str(index),
-    'CONTRACT_UNIT_PARTITION_COUNT=6','CONTRACT_ARTIFACT_ROOT=artifacts/ci/partition-'+str(index)],env=env,check=True)
+    'CONTRACT_UNIT_PARTITION_COUNT=__CONTRACT_PARTITION_COUNT__','CONTRACT_ARTIFACT_ROOT=artifacts/ci/partition-'+str(index)],env=env,check=True)
 PY_CONTRACT
 fi
-'''},
+'''.replace('__CONTRACT_PARTITION_COUNT__',str(partition_count))},
         {'name':'Retain actual complete partition cases','if':"${{ always() && matrix.check == 'contracts' }}",'uses':UPLOAD,
          'with':{'name':'contracts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.partition }}',
                  'path':'artifacts/ci/partition-${{ matrix.partition }}/unit-results.json','if-no-files-found':'error','retention-days':14}}]
@@ -160,6 +161,10 @@ env['PYTHONPATH']=str(Path('shared/bijux-ci').resolve())
 subprocess.run(['python3','-B','-m','bijux_ci.contracts.cli','discover','--output','artifacts/ci/discovery.json'],env=env,check=True)
 PY_DISCOVERY
 '''},upload('contract-discovery','artifacts/ci/discovery.json')]}
+    if include_github_policy:
+        checks['steps'][3]['env']['CONTRACT_UNIT_COMPACT']='1'
+        discovery['steps'][3]['run']=discovery['steps'][3]['run'].replace(
+            "'discover','--output'", "'discover','--compact','--output'")
     jobs['contract-discovery']=discovery
     jobs['diagram-dependency']={'name':'std / diagram dependency qualification','needs':'input-plan','runs-on':'ubuntu-24.04',
         'timeout-minutes':3,'container':{'image':PLAYWRIGHT_BASE_IMAGE},'permissions':{'contents':'read'},'steps':[
@@ -238,6 +243,35 @@ PYTHONPATH=shared/bijux-ci python3 -B -m bijux_ci.runtime.bootstrap --root \"$GI
                     'uses':'actions/cache/save@'+CACHE_REVISION,'with':{'path':'artifacts/ci/runtime/supply','key':cache_key}})
             else:steps.append(step)
         if 'steps' in job:job['steps']=steps
+    if include_github_policy:
+        for job in jobs.values():
+            if job.get('timeout-minutes') == 3:
+                job['timeout-minutes'] = OWNING_SHORT_JOB_TIMEOUT_SECONDS // 60
+        first_supply=next(index for index,step in enumerate(checks['steps'])
+                          if step.get('id')=='runtime-supply-restore')
+        checks['steps'].insert(first_supply,{
+            'name':'Prove retired GitLab services unavailable before bootstrap',
+            'if':"${{ matrix.check == 'standard' }}",
+            'run':'PYTHONPATH=shared/bijux-ci python3 -B -m bijux_ci.runtime.isolation --root "$GITHUB_WORKSPACE"'})
+        checks['steps'].insert(-1,{'name':'Verify real retained IaC consumer without GitLab',
+            'if':"${{ matrix.check == 'standard' }}",'run':"""set -euo pipefail
+PYTHONPATH=shared/bijux-ci python3 -B -m bijux_ci.execution.bootstrap_contracts
+python3 - <<'PY_COMPATIBILITY'
+from pathlib import Path
+import os,subprocess
+root=Path.cwd()
+environment=dict(os.environ,PATH=str(root/'artifacts/ci/contracts/python/bin')+os.pathsep+os.environ['PATH'],
+    PYTHONPATH=str(root/'shared/bijux-ci'))
+subprocess.run(['python3','-B','-m','bijux_ci.runtime.compatibility','--root',str(root)],env=environment,check=True)
+PY_COMPATIBILITY
+"""})
+        checks['steps'].append({'name':'Observe cross-repository artifact read using the job token',
+            'if':"${{ matrix.check == 'standard' }}",'env':{'GH_TOKEN':'${{ github.token }}'},
+            'run':'PYTHONPATH=shared/bijux-ci python3 -B -m bijux_ci.runtime.artifact_access --root "$GITHUB_WORKSPACE"'})
+        receipt=upload('provider-independent-bootstrap',
+            'artifacts/ci/runtime/gitlab-unavailable.json\nartifacts/ci/runtime/installed.json\nartifacts/ci/runtime/package-inventories.json\nartifacts/ci/runtime/contracts.json\nartifacts/ci/runtime/cross-repository-artifact-read.json\nartifacts/ci/consumer-compatibility/*.log\nartifacts/ci/consumer-compatibility/receipt.json')
+        receipt['if']="${{ always() && matrix.check == 'standard' }}"
+        checks['steps'].append(receipt)
     if source_revision is not None:
         for job in jobs.values():
             for step in job.get('steps',[]):

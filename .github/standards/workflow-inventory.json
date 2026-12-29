@@ -32,6 +32,11 @@
       "consumer_runtime": ".github/workflows/release-ghcr.yml"
     },
     {
+      "id": "release-foundation-image",
+      "source": "shared/bijux-gh/workflows/release-foundation-image.yml",
+      "consumer_runtime": ".github/workflows/release-foundation-image.yml"
+    },
+    {
       "id": "release-github",
       "source": "shared/bijux-gh/workflows/release-github.yml",
       "consumer_runtime": ".github/workflows/release-github.yml"

@@ -68,6 +68,16 @@ preserve_unselected="${BIJUX_STD_UPDATE_PRESERVE_UNSELECTED:-0}"
 all_directories="$(read_directories)"
 selected_directories="$(read_selected_directories)"
 
+case "${std_git_url}" in
+  https://gitlab.com/*|git@gitlab.com:*|ssh://git@gitlab.com/*|ssh://git@gitlab.com:22/*)
+    [[ "${update_channel}" == 'branch' ]] || {
+      echo 'ERROR: historical GitLab replay requires the branch update channel with an exact commit SHA; tag selection is unavailable' >&2; exit 1;
+    }
+    [[ "${BIJUX_STD_HISTORICAL_GITLAB_SOURCE:-0}" == '1' && "${std_ref}" =~ ^[a-f0-9]{40}$ ]] || {
+      echo 'ERROR: GitLab source is historical replay only; require BIJUX_STD_HISTORICAL_GITLAB_SOURCE=1 and an exact BIJUX_STD_REF' >&2; exit 1;
+    } ;;
+esac
+
 resolve_ref() {
   if [[ "${update_channel}" == "tag" ]]; then
     local latest_tag
@@ -216,7 +226,7 @@ if [[ "${BIJUX_STD_ALLOW_LOCAL_SOURCE:-0}" != "1" ]]; then
     https://gitlab.com/bijux-oss/bijux-std|https://gitlab.com/bijux-oss/bijux-std.git) ;;
     git@gitlab.com:bijux-oss/bijux-std|git@gitlab.com:bijux-oss/bijux-std.git) ;;
     ssh://git@gitlab.com/bijux-oss/bijux-std.git|ssh://git@gitlab.com:22/bijux-oss/bijux-std.git) ;;
-    *) echo "ERROR: source verification requires canonical bijux-std GitHub source or explicitly selected GitLab source; local verification must be explicit" >&2; exit 1 ;;
+    *) echo "ERROR: source verification requires canonical bijux-std GitHub source or explicitly selected historical GitLab replay; local verification must be explicit" >&2; exit 1 ;;
   esac
 fi
 expected_sha=""
@@ -399,6 +409,7 @@ if sys.argv[2] in {
     "ssh://git@gitlab.com/bijux-oss/bijux-std.git", "ssh://git@gitlab.com:22/bijux-oss/bijux-std.git",
 }:
     # Project identity names the configured canonical origin; acceptance is separate.
+    record["historical_replay"] = True
     record["source_project"] = dict(host="gitlab.com", path="bijux-oss/bijux-std", id=88948041,
                                     identity_basis="configured-canonical-origin")
 Path(sys.argv[1]).write_text(json.dumps(record,indent=2)+'\n')

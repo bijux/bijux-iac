@@ -34,6 +34,11 @@
         "consumer_runtime": ".github/workflows/release-ghcr.yml"
       },
       {
+        "id": "release-foundation-image",
+        "source": "shared/bijux-gh/workflows/release-foundation-image.yml",
+        "consumer_runtime": ".github/workflows/release-foundation-image.yml"
+      },
+      {
         "id": "release-github",
         "source": "shared/bijux-gh/workflows/release-github.yml",
         "consumer_runtime": ".github/workflows/release-github.yml"
@@ -2092,7 +2097,7 @@
                 },
                 {
                   "name": "Install the pinned test executor",
-                  "uses": "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a",
+                  "uses": "taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908",
                   "with": {
                     "tool": "cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}",
                     "checksum": "true",
@@ -2582,7 +2587,7 @@
                 },
                 {
                   "name": "Install Rust audit tools",
-                  "uses": "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a",
+                  "uses": "taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908",
                   "with": {
                     "tool": "cargo-deny@${{ env.CARGO_DENY_VERSION }},cargo-audit@${{ env.CARGO_AUDIT_VERSION }}",
                     "checksum": "true",
@@ -2634,7 +2639,7 @@
                 },
                 {
                   "name": "Install the pinned test executor",
-                  "uses": "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a",
+                  "uses": "taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908",
                   "with": {
                     "tool": "cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}",
                     "checksum": "true",
@@ -2740,7 +2745,7 @@
                 },
                 {
                   "name": "Install the pinned test executor",
-                  "uses": "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a",
+                  "uses": "taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908",
                   "with": {
                     "tool": "cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}",
                     "checksum": "true",
@@ -4966,7 +4971,8 @@
       },
       "workflow_allowlist": [
         "dependency-notice",
-        "deploy-docs"
+        "deploy-docs",
+        "release-foundation-image"
       ],
       "pinned_std_sha": "5da4225aedcfc2af92bb431875243fa2db2b0ce9",
       "workflow_execution_policy": {
@@ -4980,6 +4986,10 @@
               "repository": "bijux.github.io",
               "path": "/standards/"
             }
+          },
+          "release-foundation-image": {
+            "mode": "manual-only",
+            "controller": "iac"
           }
         },
         "dependency_pull_requests": "notification-only",
@@ -4987,22 +4997,22 @@
         "main_verification": "accepted-pull-request"
       },
       "foundation_authority": {
-        "schema": 2,
-        "default_profile": "gitlab-owned",
+        "schema": 3,
+        "default_profile": "github-owned",
         "identities": {
           "github": {
             "host": "github.com",
             "path": "bijux/bijux-std",
             "id": 1212849789,
             "execution_provider": "github-actions",
-            "role": "publication-mirror-until-qualified-handover"
+            "role": "development-and-integration-owner"
           },
           "gitlab": {
             "host": "gitlab.com",
             "path": "bijux-oss/bijux-std",
             "id": 88948041,
             "execution_provider": "gitlab-ci",
-            "role": "development-owner-until-qualified-handover"
+            "role": "nonexecuting-historical-source"
           },
           "personal_gitlab": {
             "host": "gitlab.com",
@@ -5057,7 +5067,7 @@
           "github-owned": {
             "development_owner": "github",
             "integration_writer": "github",
-            "publication_writer": "github",
+            "publication_writer": "none",
             "github_execution": "prospective",
             "required_contexts": [
               "policy / github",
@@ -5126,10 +5136,6 @@
             "qualification": "unverified"
           }
         },
-        "current_publication_app": {
-          "id": 5768636,
-          "context": "gitlab / validation"
-        },
         "source_requirements": {
           "repository": "bijux/bijux-std",
           "host": "github.com",
@@ -5194,6 +5200,21 @@
             "original-complete-case-or-review-inputs",
             "final-successful-signer"
           ]
+        },
+        "historical_publication_app": {
+          "id": 5768636,
+          "context": "gitlab / validation"
+        },
+        "publication": {
+          "desired_owner": "github",
+          "active_writer": "none",
+          "activation": "separate-qualified-publication-control"
+        },
+        "validation_bootstrap": {
+          "source": "https://github.com/bijux/bijux-std.git",
+          "runtime": "shared/bijux-ci/bijux_ci/runtime",
+          "gitlab": "historical-replay-only",
+          "provider_settings": "independent-live-readback-required"
         }
       },
       "repository_owned_workflows": [
@@ -5202,8 +5223,8 @@
       ],
       "native_workflows": {
         "schema": 1,
-        "signer_revision": "5991ae658bd42e3ec60b123e08cf38d9ea3e5280",
-        "signer_sha256": "d7cbf5d310f6243aa1b4e84c4a7b7bcdf268fdeefe7fe1ac567f1816eebd752e"
+        "signer_revision": "56c83554395a1b3786460590aad24d83852f2623",
+        "signer_sha256": "28ecd105650a85873df4f7f10b354d7045da039eea267c80d077a3c703edf50a"
       },
       "additional_required_status_checks": [
         {
@@ -5802,7 +5823,8 @@
         "dependency-notice",
         "deploy-docs",
         "github-policy",
-        "pr-approval-policy"
+        "pr-approval-policy",
+        "release-foundation-image"
       ],
       "additional_required_status_checks": [
         {
@@ -5829,6 +5851,10 @@
               "repository": "bijux.github.io",
               "path": "/infrastructure/"
             }
+          },
+          "release-foundation-image": {
+            "mode": "manual-only",
+            "controller": "iac"
           }
         },
         "dependency_pull_requests": "notification-only",
@@ -5840,22 +5866,22 @@
         "gitlab"
       ],
       "foundation_authority": {
-        "schema": 2,
-        "default_profile": "gitlab-owned",
+        "schema": 3,
+        "default_profile": "github-owned",
         "identities": {
           "github": {
             "host": "github.com",
             "path": "bijux/bijux-iac",
             "id": 1223469411,
             "execution_provider": "github-actions",
-            "role": "publication-mirror-until-qualified-handover"
+            "role": "development-and-integration-owner"
           },
           "gitlab": {
             "host": "gitlab.com",
             "path": "bijux-oss/bijux-iac",
             "id": 88949971,
             "execution_provider": "gitlab-ci",
-            "role": "development-owner-until-qualified-handover"
+            "role": "nonexecuting-historical-source"
           },
           "personal_gitlab": {
             "host": "gitlab.com",
@@ -5914,7 +5940,7 @@
           "github-owned": {
             "development_owner": "github",
             "integration_writer": "github",
-            "publication_writer": "github",
+            "publication_writer": "none",
             "github_execution": "prospective",
             "required_contexts": [
               "policy / github",
@@ -6008,10 +6034,6 @@
             "qualification": "unverified"
           }
         },
-        "current_publication_app": {
-          "id": 5768636,
-          "context": "gitlab / validation"
-        },
         "source_requirements": {
           "repository": "bijux/bijux-std",
           "host": "github.com",
@@ -6083,6 +6105,21 @@
             "original-complete-case-or-review-inputs",
             "final-successful-signer"
           ]
+        },
+        "historical_publication_app": {
+          "id": 5768636,
+          "context": "gitlab / validation"
+        },
+        "publication": {
+          "desired_owner": "github",
+          "active_writer": "none",
+          "activation": "separate-qualified-publication-control"
+        },
+        "validation_bootstrap": {
+          "source": "https://github.com/bijux/bijux-std.git",
+          "runtime": "shared/bijux-ci/bijux_ci/runtime",
+          "gitlab": "historical-replay-only",
+          "provider_settings": "independent-live-readback-required"
         }
       }
     }

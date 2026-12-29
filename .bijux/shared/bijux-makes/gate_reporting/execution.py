@@ -25,12 +25,11 @@ def write_json(path, value):
 
 def shell(arguments):
     """Delegate the original shell invocation; never interpret recipe text ourselves."""
-    target, directory, separator, *flags = arguments
-    require(separator == "--" and target.startswith("--target=") and directory.startswith("--directory="),
-            "Malformed native Make shell observation")
+    target = os.environ.get("BIJUX_GATE_TARGET", "")
+    directory = os.environ.get("BIJUX_GATE_DIRECTORY", "")
+    require(directory, "Missing native Make shell directory")
     config = json.loads(Path(os.environ["BIJUX_GATE_OBSERVER"]).read_text())
-    command = [config["shell"], *flags]
-    target, directory = target.removeprefix("--target="), directory.removeprefix("--directory=")
+    command = [config["shell"], *arguments]
     if not target:
         os.execvpe(command[0], command, os.environ)
     identifier = uuid.uuid4().hex
@@ -109,7 +108,8 @@ def run(graph, output, *, policy="fail-fast", jobs=1, timeout=None):
     events, logs = output / "events", output / "recipes"
     events.mkdir()
     logs.mkdir()
-    selected = {name: {**row, "directory": graph["directory"]} for name, row in graph["targets"].items()}
+    selected = {name: {**row, "directory": graph["directory"], "one_shell": graph["one_shell"]}
+                for name, row in graph["targets"].items()}
     physical_ids = {(graph["directory"], name): name for name in graph["targets"]}
     for child in graph["children"]:
         for name, row in child["graph"]["targets"].items():
@@ -117,6 +117,7 @@ def run(graph, output, *, policy="fail-fast", jobs=1, timeout=None):
             require((child["graph"]["directory"], name) not in physical_ids, "Ambiguous physical child Make membership")
             physical_ids[(child["graph"]["directory"], name)] = identifier
             selected[identifier] = {**row, "directory": child["graph"]["directory"],
+                "one_shell": child["graph"]["one_shell"],
                 "prerequisites": [child["id"] + "/" + value for value in row["prerequisites"]],
                 "order_only": [child["id"] + "/" + value for value in row["order_only"]]}
     scope = {"kind": "selected-targets"}
@@ -129,7 +130,7 @@ def run(graph, output, *, policy="fail-fast", jobs=1, timeout=None):
                      {"id": name, "prerequisites": row["prerequisites"], "order_only": row["order_only"]}
                      for name, row in selected.items()], "exclusions": graph["exclusions"],
                  "tools": [graph["make"]], "native_configuration": graph["configuration"],
-                 "entrypoint": graph["entrypoint"], "goals": graph["goals"],
+                 "entrypoint": graph["entrypoint"], "goals": graph["goals"], "assignments": graph["assignments"],
                  "native_required_population": expected_native(graph),
                  "policy": {"failure": policy, "jobs": jobs}}
     selection_hash = digest(selection)
@@ -138,12 +139,22 @@ def run(graph, output, *, policy="fail-fast", jobs=1, timeout=None):
     write_json(observer, {"shell": graph["configuration"]["shell"], "events": str(events), "logs": str(logs),
                           "selection_sha256": selection_hash})
     wrapper = Path(__file__).resolve().parents[1] / "scripts/gate_shell.py"
+    # GNU Make treats .ONESHELL prefixes according to the shell basename. Keep
+    # that native identity while the launcher delegates to the source observer.
+    launcher_directory = output / "shell"
+    launcher_directory.mkdir()
+    launcher = launcher_directory / Path(graph["configuration"]["shell"]).name
+    require(launcher.name not in {"", ".", ".."}, "Missing native Make shell identity")
+    launcher.write_text("#!/usr/bin/env python3\nimport os, sys\n"
+                        + "os.execv(sys.executable, [sys.executable, " + repr(str(wrapper)) + ", *sys.argv[1:]])\n")
+    launcher.chmod(0o755)
     shell_flags = graph["configuration"]["shell_flags"]
     require(shell_flags and "$" not in shell_flags, "Dynamic shell flags need a product-owned receipt adapter")
     command = [graph["make"]["path"], "--no-print-directory", "-j", str(jobs),
                *( ["-k"] if policy == "collect-all" else []), "-f", str(root / graph["entrypoint"]),
-               *graph["assignments"], "SHELL=" + str(wrapper),
-               ".SHELLFLAGS=--target=$@ --directory=$(CURDIR) -- " + shell_flags, *graph["goals"]]
+               *graph["assignments"], "SHELL=" + str(launcher), ".SHELLFLAGS=" + shell_flags,
+               "--eval=export BIJUX_GATE_TARGET = $@",
+               "--eval=export BIJUX_GATE_DIRECTORY = $(CURDIR)", *graph["goals"]]
     environment = dict(os.environ, BIJUX_GATE_OBSERVER=str(observer), LANG="C", LC_ALL="C",
                        BIJUX_GATE_SOURCE_ROOT=str(root), BIJUX_GATE_REPORT_DIR=str(output / "native"),
                        BIJUX_GATE_SELECTION_SHA256=selection_hash)
@@ -170,18 +181,21 @@ def run(graph, output, *, policy="fail-fast", jobs=1, timeout=None):
                     "Required recipe log is missing or changed")
         rows.append(row)
     require(all(row["selection_sha256"] == selection_hash for row in rows), "Unbound native recipe observation")
-    unexpected = [row for row in rows if (row["directory"], row["target"]) not in physical_ids]
-    receipts, by_target = [], {}
+    unexpected, by_target = [], {}
     for row in rows:
-        if row not in unexpected:
-            by_target.setdefault(physical_ids[(row["directory"], row["target"])], []).append(row)
+        identifier = physical_ids.get((row["directory"], row["target"]))
+        if identifier is None:
+            unexpected.append(row)
+        else:
+            by_target.setdefault(identifier, []).append(row)
+    receipts = []
     for name, target in selected.items():
         physical = by_target.get(name, [])
         failed = any(row["status"] == "failed" for row in physical)
         running = any(row["status"] == "running" for row in physical)
         dependencies = target["prerequisites"] + target["order_only"]
         dependency_failed = any(row["id"] in dependencies and row["status"] != "passed" for row in receipts)
-        expected = recipe_count(target, graph.get("one_shell", False))
+        expected = recipe_count(target, target["one_shell"])
         expected *= graph["utility_counts"].get(name, 1)
         dynamic = any("$(" in recipe or "${" in recipe for recipe in target["recipes"])
         reason = "Native Make completed the selected recipe population"
@@ -213,9 +227,11 @@ def run(graph, output, *, policy="fail-fast", jobs=1, timeout=None):
         result.update(complete_required_decision=False, complete_workspace=False)
     result.update(native_make_exit_code=code, cancelled=cancelled, elapsed_seconds=time.monotonic() - started,
                   unsupported_recursive_recipes=unexpected)
-    if code != 0 or unexpected or source(root) != graph["source"]:
+    terminal_source = source(root)
+    source_unchanged = terminal_source == graph["source"]
+    if code != 0 or cancelled or unexpected or not source_unchanged:
         result.update(selected_gate_passed=False, complete_required_decision=False, complete_workspace=False)
-    result["source_unchanged"] = source(root) == graph["source"]
+    result["source_unchanged"] = source_unchanged
     write_json(output / "receipts.json", receipts)
     write_json(output / "decision.json", result)
     return result

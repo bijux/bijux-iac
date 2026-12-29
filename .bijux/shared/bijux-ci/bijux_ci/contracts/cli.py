@@ -5,9 +5,10 @@ from pathlib import Path
 import subprocess
 import sys
 from .discovery import require, discover
-from .partitioning import PARTITION_COUNT
+from .partitioning import configured_partitions
 from .execution import run_partition
 from .coverage import verify_coverage
+from .receipts import publish_receipt,read_receipt
 import argparse
 ROOT=Path(__file__).resolve().parents[4]
 
@@ -27,18 +28,20 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     subparsers=parser.add_subparsers(dest='operation',required=True)
     run=subparsers.add_parser('run')
+    run.add_argument('--compact',action='store_true',help='retain universe digest/count instead of repeated full IDs')
     run.add_argument('--root',type=Path,default=ROOT)
     run.add_argument('--partition-index',type=int,required=True)
-    run.add_argument('--partition-count',type=int,default=PARTITION_COUNT)
+    run.add_argument('--partition-count',type=int,default=configured_partitions())
     run.add_argument('--output',type=Path,required=True)
     discovery=subparsers.add_parser('discover')
+    discovery.add_argument('--compact',action='store_true',help='admit the compact contract evidence budget')
     discovery.add_argument('--root',type=Path,default=ROOT)
     discovery.add_argument('--output',type=Path,required=True)
     verify=subparsers.add_parser('verify')
     verify.add_argument('--discovery',type=Path,required=True)
     verify.add_argument('--source',required=True)
     verify.add_argument('--receipt',type=Path,action='append',required=True)
-    verify.add_argument('--partition-count',type=int,default=PARTITION_COUNT)
+    verify.add_argument('--partition-count',type=int,default=configured_partitions())
     verify.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
     owner=args.root if args.operation in {'run','discover'} else ROOT
@@ -49,17 +52,17 @@ def main():
         return 1
     try:
         if args.operation=='run':
-            receipt=run_partition(args.root,partition_index=args.partition_index,partition_count=args.partition_count)
+            receipt=run_partition(args.root,partition_index=args.partition_index,partition_count=args.partition_count,compact=args.compact)
         elif args.operation=='discover':
-            receipt=discover(args.root)
+            receipt=discover(args.root,compact=args.compact)
         else:
-            receipt=verify_coverage([json.loads(path.read_bytes()) for path in args.receipt],args.source,args.partition_count,discovery=json.loads(args.discovery.read_bytes()))
+            receipt=verify_coverage([read_receipt(path) for path in args.receipt],args.source,args.partition_count,discovery=read_receipt(args.discovery))
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         receipt={'schema_version':1,'status':'failed','error':str(error)}
     artifact_output(output,owner)
     output.parent.mkdir(parents=True,exist_ok=True)
     artifact_output(output,owner)
-    with output.open('x') as stream:stream.write(json.dumps(receipt,indent=2)+'\n')
+    publish_receipt(output,receipt)
     return 0 if receipt['status']=='passed' else 1
 
 if __name__=='__main__':raise SystemExit(main())

@@ -6,11 +6,7 @@ import re
 import subprocess
 import sys
 import unittest
-MAX_CASES=100000
-
-
-def require(condition,message):
-    if not condition:raise ValueError(message)
+from .population import MAX_CASES,require,cases as bounded_cases
 
 
 def source_head(root):
@@ -30,13 +26,15 @@ def flatten(suite):
             yield value
 
 
-def discover_cases(root):
+def discover_cases(root,*,compact=False):
     root=Path(root).resolve(); head=source_head(root)
     previous_path=list(sys.path); previous_directory=Path.cwd()
     try:
         os.chdir(root); sys.path[:0]=[str(root),str(root/'tests')]
         loader=unittest.TestLoader()
-        cases=list(flatten(loader.discover(start_dir=str(root/'tests'),pattern='test_*.py')))
+        from .partitioning import configured_partitions
+        cases=bounded_cases(flatten(loader.discover(start_dir=str(root/'tests'),pattern='test_*.py')),
+                            configured_partitions(),maximum=MAX_CASES,compact=compact)
         require(not loader.errors,'Independent discovery contains import errors')
         identifiers=[case.id() for case in cases]
         require(0<len(identifiers)<=MAX_CASES and len(set(identifiers))==len(identifiers),
@@ -47,7 +45,7 @@ def discover_cases(root):
         sys.path[:]=previous_path; os.chdir(previous_directory)
 
 
-def discover(root):
+def discover(root,*,compact=False):
     from .coverage import discovery_record
-    head,cases=discover_cases(root)
-    return discovery_record([case.id() for case in cases],head)
+    head,cases=discover_cases(root,compact=compact)
+    return discovery_record([case.id() for case in cases],head,compact=compact)

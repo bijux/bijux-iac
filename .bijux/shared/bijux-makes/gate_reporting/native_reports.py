@@ -3,9 +3,42 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 
 from .identity import require
 from .membership import aggregate
+
+
+def pytest_reference(recipe):
+    """Keep Make references in shell data, excluding only unquoted shell comments."""
+    visible, quote, escaped, boundary, comment = [], None, False, True, False
+    for character in recipe.lstrip("@+-"):
+        if comment:
+            if character != "\n":
+                continue
+            comment = False
+        if escaped:
+            visible.append(character)
+            escaped, boundary = False, False
+            continue
+        if character == "\\" and quote != "'":
+            visible.append(character)
+            escaped = True
+            continue
+        if quote:
+            visible.append(character)
+            if character == quote:
+                quote = None
+            boundary = False
+            continue
+        if character in "\"'":
+            quote = character
+        elif character == "#" and boundary:
+            comment = True
+            continue
+        visible.append(character)
+        boundary = character.isspace() or character in ";|&()<>"
+    return bool(re.search(r"\$\(PYTEST\)|\$\{PYTEST\}", "".join(visible)))
 
 
 def expected(graph):
@@ -15,7 +48,7 @@ def expected(graph):
     for name, row in graph["targets"].items():
         if name in rust:
             required.append({"id": "nextest:" + name, "component": "nextest", "target": name})
-        if any("$(PYTEST)" in recipe for recipe in row["recipes"]):
+        if any(pytest_reference(recipe) for recipe in row["recipes"]):
             required.append({"id": "pytest:" + name, "component": "pytest", "target": name})
     catalog = configuration["packages"].split()
     require(len(catalog) == len(set(catalog)), "Native package catalog contains duplicate membership")

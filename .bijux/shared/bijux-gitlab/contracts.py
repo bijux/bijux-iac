@@ -7,9 +7,10 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'bijux-ci'))
 from bijux_ci.contracts.discovery import MAX_CASES, require, source_head, flatten, discover
-from bijux_ci.contracts.partitioning import PARTITION_COUNT, partition_number, measured_layout, assigned_partition, universe_digest
+from bijux_ci.contracts.partitioning import PARTITION_COUNT, configured_partitions, partition_number, measured_layout, assigned_partition, universe_digest
 from bijux_ci.contracts.execution import CaseResult, run_partition
 from bijux_ci.contracts.cli import artifact_output
+from bijux_ci.contracts.receipts import publish_receipt,read_receipt
 from bijux_ci.contracts.coverage import verify_coverage as independent_coverage
 import re
 import argparse
@@ -64,12 +65,12 @@ def main():
     run=subparsers.add_parser('run')
     run.add_argument('--root',type=Path,default=ROOT)
     run.add_argument('--partition-index',type=int,required=True)
-    run.add_argument('--partition-count',type=int,default=PARTITION_COUNT)
+    run.add_argument('--partition-count',type=int,default=configured_partitions())
     run.add_argument('--output',type=Path,required=True)
     verify=subparsers.add_parser('verify')
     verify.add_argument('--source',required=True)
     verify.add_argument('--receipt',type=Path,action='append',required=True)
-    verify.add_argument('--partition-count',type=int,default=PARTITION_COUNT)
+    verify.add_argument('--partition-count',type=int,default=configured_partitions())
     verify.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
     owner=args.root if args.operation=='run' else ROOT
@@ -82,13 +83,13 @@ def main():
         if args.operation=='run':
             receipt=run_partition(args.root,partition_index=args.partition_index,partition_count=args.partition_count)
         else:
-            receipt=verify_coverage([json.loads(path.read_bytes()) for path in args.receipt],args.source,args.partition_count)
+            receipt=verify_coverage([read_receipt(path) for path in args.receipt],args.source,args.partition_count)
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         receipt={'schema_version':1,'status':'failed','error':str(error)}
     artifact_output(output,owner)
     output.parent.mkdir(parents=True,exist_ok=True)
     artifact_output(output,owner)
-    with output.open('x') as stream:stream.write(json.dumps(receipt,indent=2)+'\n')
+    publish_receipt(output,receipt)
     return 0 if receipt['status']=='passed' else 1
 
 

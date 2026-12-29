@@ -7,6 +7,14 @@ from .identity import digest, require
 STATES = {"passed", "failed", "cancelled", "not-run-policy", "skipped-dependency", "unavailable", "disabled", "unsupported"}
 
 
+def native_test_population(values, *, required):
+    require(isinstance(values, list) and (values or not required)
+            and all(isinstance(value, str) and value.strip() for value in values)
+            and len(values) == len(set(values)),
+            "Native test identities must be nonempty strings with distinct membership")
+    return values
+
+
 def aggregate(selection, receipts):
     require(isinstance(selection, dict) and type(selection.get("schema_version")) is int and selection["schema_version"] == 1
             and isinstance(selection.get("obligations"), list) and isinstance(selection.get("exclusions"), list),
@@ -15,6 +23,8 @@ def aggregate(selection, receipts):
     for row in selection["obligations"]:
         require(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] and row["id"] not in expected,
                 "Required obligation membership is missing or duplicated")
+        if "tests" in row:
+            native_test_population(row["tests"], required=True)
         expected[row["id"]] = row
     require(expected, "No required checks selected")
     require(all(isinstance(row, dict) and isinstance(row.get("reason"), str) and row["reason"]
@@ -24,9 +34,13 @@ def aggregate(selection, receipts):
             "Required tools must be an explicit array")
     observed = {}
     for receipt in receipts:
-        require(isinstance(receipt, dict) and receipt.get("selection_sha256") == digest(selection)
+        require(isinstance(receipt, dict) and isinstance(receipt.get("id"), str)
+                and receipt.get("selection_sha256") == digest(selection)
                 and receipt.get("id") in expected and receipt["id"] not in observed
-                and receipt.get("status") in STATES, "Duplicate, unselected or unbound execution receipt")
+                and isinstance(receipt.get("status"), str) and receipt["status"] in STATES,
+                "Duplicate, unselected or unbound execution receipt")
+        if "tests" in receipt:
+            native_test_population(receipt["tests"], required=False)
         observed[receipt["id"]] = receipt
     missing = sorted(set(expected) - set(observed))
     outcomes = []
@@ -39,8 +53,7 @@ def aggregate(selection, receipts):
             if "tests" in obligation:
                 universe = obligation["tests"]
                 actual = row.get("tests", [])
-                require(isinstance(universe, list) and universe and len(universe) == len(set(universe)), "Native required test selection is empty or duplicated")
-                require(isinstance(actual, list) and len(actual) == len(set(actual)) and set(actual) == set(universe),
+                require(set(actual) == set(universe),
                         "Native executed test membership is omitted or duplicated")
         outcomes.append(row)
     unavailable = [row for row in selection.get("tools", []) if row.get("status") != "available"]

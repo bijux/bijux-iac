@@ -21,9 +21,19 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def read_lock(path=LOCK, version="1.2.3"):
-    require(path.is_file() and not path.is_symlink(), "Approved ORAS verification data is unavailable")
-    value = json.loads(path.read_bytes())
+def read_lock(path=LOCK, version="1.2.3", *, data=None):
+    if data is None:
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 1024 * 1024,
+                "Approved ORAS verification data is unavailable")
+        data = path.read_bytes()
+    require(isinstance(data, bytes) and 0 < len(data) <= 1024 * 1024, "Bounded approved ORAS lock bytes are required")
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "Duplicate approved ORAS lock key")
+            result[key] = value
+        return result
+    value = json.loads(data, object_pairs_hook=unique)
     fields = {"schema_version", "version", "platform", "release_url", "checksums_url", "url",
               "archive_size", "archive_sha256", "executable_size", "executable_sha256"}
     require(isinstance(value, dict) and set(value) == fields and type(value["schema_version"]) is int
@@ -91,9 +101,9 @@ def extract_executable(data, lock):
     return executable
 
 
-def install(cache, *, version="1.2.3", lock_path=LOCK, fetch=download):
+def install(cache, *, version="1.2.3", lock_path=LOCK, fetch=download, lock_bytes=None):
     native_platform()
-    lock = read_lock(lock_path, version)
+    lock = read_lock(lock_path, version) if lock_bytes is None else read_lock(lock_path, version, data=lock_bytes)
     cache = Path(cache).absolute()
     require(not any(member.is_symlink() for member in (cache, *cache.parents)), "ORAS cache must not follow links")
     cache.mkdir(parents=True, exist_ok=True)
@@ -118,13 +128,17 @@ def install(cache, *, version="1.2.3", lock_path=LOCK, fetch=download):
     return executable_path
 
 
-def qualify(executable, *, lock_path=LOCK):
+def qualify(executable, *, lock_path=LOCK, lock_bytes=None, execute=None):
     native_platform()
-    lock = read_lock(lock_path)
+    lock = read_lock(lock_path) if lock_bytes is None else read_lock(lock_path, data=lock_bytes)
     executable = ordinary(executable)
     verified(executable.read_bytes(), lock, "executable")
-    result = subprocess.run([str(executable), "version"], check=True, text=True, capture_output=True,
+    run = subprocess.run if execute is None else execute
+    require(callable(run), "Bounded approved ORAS execution capability is unavailable")
+    result = run([str(executable), "version"], check=True, text=True, capture_output=True,
                             env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"}, timeout=15)
+    require(type(getattr(result, "returncode", None)) is int and result.returncode == 0
+            and isinstance(result.stdout, str), "Approved ORAS version execution failed")
     require(re.search(r"^Version:\s+1\.2\.3\s*$", result.stdout, re.MULTILINE), "ORAS runtime version differs")
     return {"version": lock["version"], "platform": lock["platform"],
             "archive_sha256": lock["archive_sha256"], "executable_sha256": lock["executable_sha256"],

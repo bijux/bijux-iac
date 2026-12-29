@@ -9,12 +9,17 @@ from ..contracts.coverage import verify_coverage,validate_discovery
 from ..contracts.discovery import require
 from ..execution.graph import owners
 
+OWNING_SHORT_JOB_TIMEOUT_SECONDS = 300
+
 
 def native_owners(root,*,include_github_policy=False):
     require(type(include_github_policy) is bool,'Explicit native policy family selection required')
     result={name:dict(row) for name,row in owners(root).items() if row['operation']!='policy'}
     result['std / contract discovery']=dict(operation='discovery',stage='planning',frontend=False,args=[],paths=[],needs=[],timeout_seconds=1800)
     if include_github_policy:
+        for row in result.values():
+            if row['timeout_seconds'] == 180 or row['operation'] == 'plan':
+                row['timeout_seconds'] = OWNING_SHORT_JOB_TIMEOUT_SECONDS
         result['policy / github']=dict(operation='github-policy',stage='validation',frontend=False,
             args=[],paths=[],needs=[],timeout_seconds=600)
     return result
@@ -94,9 +99,10 @@ def report(expected,native,*,source,discovery,repeated_discovery,partitions,fron
     require('std / report' in expected and 'std / contract discovery' in expected,
             'Report and independent discovery owners are mandatory')
     observed=population(expected,native,active_report='std / report')
-    validate_discovery(discovery,source);validate_discovery(repeated_discovery,source)
-    require(discovery==repeated_discovery,'Report discovery differs from the independently retained owner')
     units=verify_coverage(partitions,source,discovery=discovery)
+    validate_discovery(repeated_discovery,source,
+                       compact=all(row['schema_version']==2 for row in partitions))
+    require(discovery==repeated_discovery,'Report discovery differs from the independently retained owner')
     require(isinstance(frontend,dict) and frontend.get('status')=='passed'
             and frontend.get('source_identity',{}).get('head')==source
             and type(frontend.get('executed_cases')) is int and frontend['executed_cases']>0

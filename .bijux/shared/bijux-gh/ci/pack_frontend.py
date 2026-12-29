@@ -68,7 +68,10 @@ def main():
     navigation=load(artifacts/'navigation-qualification.json')
     require(navigation.get('status')=='passed' and navigation.get('source_identity')==result['source_identity'],
             'Source-owned navigation and renderer/control aggregate is unavailable')
-    result['owned_controls']={key:value for key,value in navigation.items() if key not in {'source_identity','inputs'}}
+    controls={key:value for key,value in navigation.items() if key not in {'source_identity','inputs'}}
+    require('_verification' not in controls,'Producer controls cannot replace their independent evidence classification')
+    controls['_verification']='producer-asserted-unverified'
+    result['owned_controls']=controls
     compact={'source_identity':result['source_identity'],
         'inventories':[{key:value for key,value in row.items() if key!='source_identity'} for row in inventories],
         'reports':[compact_report(row) for row in reports],

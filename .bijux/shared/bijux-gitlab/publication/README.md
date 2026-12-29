@@ -1,5 +1,10 @@
 # Accepted repository publication
 
+This is the historical GitLab publisher contract. Current Std root CI refuses
+every GitLab pipeline and GitHub owns development and integration. Retained
+source, receipts and exact revision replay do not authorize restarting this
+writer. No current bootstrap or release requires this publisher.
+
 Canonical GitLab projects own review and validation. Their publication children
 replicate accepted `main` commits to the matching GitHub and personal GitLab
 mirrors. The fixed routes currently cover `bijux-std` and `bijux-iac`.

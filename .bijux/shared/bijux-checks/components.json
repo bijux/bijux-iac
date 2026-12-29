@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "components": {
+    "checks": {
+      "version": 1,
+      "dependencies": [],
+      "directories": [
+        "shared/bijux-checks"
+      ],
+      "validation": [
+        "Read-only consumer discover, check and plan; explicit update requires a reviewed plan."
+      ]
+    },
+    "ci": {
+      "version": 1,
+      "dependencies": [],
+      "directories": [
+        "shared/bijux-ci"
+      ],
+      "validation": [
+        "Python 3.11 or newer; use the selected neutral contract CLI explicitly."
+      ]
+    },
+    "docs": {
+      "version": 1,
+      "dependencies": [],
+      "directories": [
+        "shared/bijux-docs"
+      ],
+      "validation": [
+        "Documentation renderer source; runtime, site configuration and deployment remain explicitly configured."
+      ]
+    },
+    "github": {
+      "version": 1,
+      "dependencies": [
+        {
+          "id": "ci",
+          "version": 1
+        }
+      ],
+      "directories": [
+        "shared/bijux-gh"
+      ],
+      "validation": [
+        "GitHub library/templates only; provider-discovered workflows and publication are separately selected and reviewed."
+      ]
+    },
+    "gitlab": {
+      "version": 1,
+      "dependencies": [
+        {
+          "id": "ci",
+          "version": 1
+        }
+      ],
+      "directories": [
+        "shared/bijux-gitlab"
+      ],
+      "validation": [
+        "GitLab library/runtime contract; immutable runtime and provider entrypoint require separate admission."
+      ]
+    },
+    "make": {
+      "version": 1,
+      "dependencies": [],
+      "directories": [
+        "shared/bijux-makes"
+      ],
+      "validation": [
+        "GNU Make and Bash; include bijux.mk and run help or doctor."
+      ]
+    },
+    "make-node": {
+      "version": 1,
+      "dependencies": [
+        {
+          "id": "make",
+          "version": 1
+        }
+      ],
+      "directories": [
+        "shared/bijux-makes-node"
+      ],
+      "validation": [
+        "Node and npm; set BIJUX_MAKE_COMPONENTS=node and configure product-owned workspace inputs."
+      ]
+    },
+    "make-python": {
+      "version": 1,
+      "dependencies": [],
+      "directories": [
+        "shared/bijux-makes-py"
+      ],
+      "validation": [
+        "Python package Make contract; configure product-owned tool and source inputs."
+      ]
+    },
+    "make-rust": {
+      "version": 1,
+      "dependencies": [
+        {
+          "id": "make",
+          "version": 1
+        }
+      ],
+      "directories": [
+        "shared/bijux-makes-rs"
+      ],
+      "validation": [
+        "Cargo and rustfmt; set BIJUX_MAKE_COMPONENTS=rust and run fmt. Other gates require their documented tools/configuration."
+      ]
+    }
+  }
+}

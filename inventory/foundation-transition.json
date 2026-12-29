@@ -1,12 +1,12 @@
 {
-  "generation": 2,
+  "generation": 3,
   "repositories": [
     {
       "activated": {
         "generation": 2,
         "profile": "github-owned"
       },
-      "contract_sha256": "e290ec69366fc67f5d1d58c0448ba10786e18f3de99780191ade862c440c75e8",
+      "contract_sha256": "1a880c132e9e6cb0c84914ce78e5cd65920b53db279404d50bd62b59f6594a4d",
       "desired": "github-owned",
       "name": "bijux-std",
       "observed": {
@@ -24,7 +24,7 @@
         "generation": 2,
         "profile": "github-owned"
       },
-      "contract_sha256": "f3c7dc17f61b0227a6c24ff9328550b92306852c6ca4a96670a1a412d3f382aa",
+      "contract_sha256": "a710a3ee720b97d9bb778decde36be397ccb1096d206eb426bc4d147be70e1a3",
       "desired": "github-owned",
       "name": "bijux-iac",
       "observed": {
@@ -41,6 +41,6 @@
   "schema": 1,
   "standard": {
     "repository": "bijux/bijux-std",
-    "sha": "222ff81f93f07912ace9690eea1207dd368572be"
+    "sha": "4a5a3f1c644ca0618b9922e37c2636d769e1749f"
   }
 }

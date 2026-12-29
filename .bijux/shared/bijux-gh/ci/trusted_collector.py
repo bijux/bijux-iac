@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 from bijux_ci.contracts.discovery import require
+from bijux_ci.contracts import partitioning
 from bijux_ci.reporting.artifacts import archive_members
 from bijux_ci.reporting.browser import verify_inputs
 from bijux_ci.reporting.family import population,report
@@ -35,6 +36,7 @@ def without_signer(native,name):
 
 
 def standard(api,before,config,context_sha):
+    partition_count=partitioning.configured_partitions()
     expected=config['owners'];signer='std / origin / execution origin'
     all_owners={**expected,signer:dict(frontend=False,timeout_seconds=300)}
     population(all_owners,before,active_report=signer)
@@ -63,7 +65,7 @@ def standard(api,before,config,context_sha):
         return strict_json(body),archive
     discovery,_=receipt('contract-discovery-'+suffix,'discovery.json','std / contract discovery')
     partitions=[]
-    for index in range(6):
+    for index in range(partition_count):
         owner='std / contracts'+(' / partition '+str(index+1) if index else '')
         value,_=receipt('contracts-'+suffix+'-'+str(index),'unit-results.json',owner)
         require(value.get('partition_index')==index,'Receipt differs from its exact physical partition owner')
@@ -73,6 +75,9 @@ def standard(api,before,config,context_sha):
     require(discovery==inputs['discovery'] and partitions==inputs['partitions'] and frontend==inputs['frontend']
             and frontend_inputs==inputs['frontend_inputs'],'Report inputs differ from independently downloaded immutable owner artifacts')
     evaluated=verify_inputs(frontend_inputs,reserve=api.reserve_expansion)
+    controls=frontend.get('owned_controls')
+    require(isinstance(controls,dict) and controls.get('_verification')=='producer-asserted-unverified',
+            'Owned control outcomes require explicit unverified producer-assertion classification')
     require(evaluated=={key:value for key,value in frontend.items() if key!='owned_controls'},
             'Frontend aggregate differs from independently evaluated original case and JUnit evidence')
     result=report(expected,plain,source=context_sha,discovery=discovery,repeated_discovery=repeated,

@@ -10,10 +10,11 @@ import re
 import shlex
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'bijux-ci'))
+from bijux_ci.contracts.partitioning import configured_partitions
 from bijux_ci.runtime.toolchain import NODE_VERSION, UV_VERSION, PLAYWRIGHT_BASE_IMAGE
 
 
-CONTRACT_PARTITION_COUNT = 6
+CONTRACT_PARTITION_COUNT = configured_partitions()
 ROOT = Path(__file__).resolve().parents[2]
 
 
