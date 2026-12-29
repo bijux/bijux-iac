@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#121](https://github.com/bijux/bijux-iac/pull/121) — bounded immutable source reuse
+
+- Reuse verified raw Git blob bytes across one image-controller invocation while retaining fresh source metadata, native frames, artifact identities and complete request history.
+- Restrict reuse to the same explicit read credential, pinned executable and shared budget; preserve existing byte, request and deadline limits.
+- Cover corruption, source drift, cross-invocation isolation and the unchanged 64 MiB transport boundary. Actual preflight and publication outcomes remain separately recorded.
+
 ### [#119](https://github.com/bijux/bijux-iac/pull/119) — historical claim failure diagnostics
 
 - Preserve finite historical verification substages and allowlisted underlying guards through the controller lifecycle wrapper without emitting arbitrary error messages.
