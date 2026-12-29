@@ -16,7 +16,7 @@ def error_type(error):
 
 
 PHASES = {'controller-initialization', 'controller-entry', 'app-credential', 'app-actor',
-          'source-proof', 'candidate-proof', 'registry-runtime', 'lifecycle', 'complete'}
+          'source-proof-runtime', 'source-proof', 'candidate-proof', 'registry-runtime', 'lifecycle', 'complete'}
 GUARDS = {
     'Existing exact selected App identity and installation are required': 'configured-app-identity',
     'Explicit dispatch App key file is required': 'app-key-file',
@@ -33,6 +33,7 @@ GUARDS = {
     'Dispatch token destination readback differs': 'selected-repository-identity',
     'Selected existing App returned another publisher': 'selected-publisher',
     'Selected App actor numeric identity differs': 'app-actor',
+    'verification-root output requires an owning physical artifact directory': 'trust-output-directory',
 }
 REQUESTS = (
     ('GET', r'/app', 'app-identity'),

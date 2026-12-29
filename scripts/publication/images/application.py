@@ -118,13 +118,14 @@ class Controller:
                     'commit': subject['source_revision'], 'path': None}),
                 'remote_writes': False, 'remote_write_attempted': False}
             self.journal(result); return result
+        self.failure_phase = 'source-proof-runtime'
         target_broker = claim_reads.Broker(self.root, gh=self.broker.pins['github']['path'],
             token=environment.get('GH_TOKEN', ''), home=self.output / 'target-read-home', budget=self.budget)
         target = claim_reads.Reader(subject['repository'], broker=target_broker,
             native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
             actions=tuple(self.controller_api.actions), source_revision=subject['source_revision'])
         sources = Sources(target)
-        trust = self.capability.trust.materialize(self.output / 'trust')
+        trust = self.capability.trust.materialize(claim_reads.fresh_directory(self.output / 'trust'))
         self.failure_phase = 'source-proof'
         proof = source.prepare(self.root, image.repository, subject['source_revision'], self.request.source_run_id,
             self.request.source_run_attempt, api=target, source_bytes=sources, metadata=target.metadata,

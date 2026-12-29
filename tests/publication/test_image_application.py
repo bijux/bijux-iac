@@ -153,3 +153,30 @@ class ImageApplicationTests(unittest.TestCase):
                 'status': 'represented-composition-only', 'operation': 'dispatch', 'remote_writes': False}
             self.run_control()
             self.assertTrue(callable(execute.call_args.kwargs['final_admission']))
+
+    def test_actual_accepted_trust_materializer_receives_an_owned_physical_directory(self):
+        import hashlib
+        from scripts.inventory.repositories import ROOT
+        from scripts.io.source import source_bytes
+        from scripts.standards.source import git
+        relative='.bijux/shared/bijux-gh/scripts/foundation_image/trust.py'
+        path=ROOT/relative;body=source_bytes(path)
+        self.assertEqual(body,git(ROOT,'show','HEAD:'+relative,binary=True))
+        namespace={'__file__':str(path)}
+        exec(compile(body,str(path),'exec'),namespace)
+        self.context.capability.trust=SimpleNamespace(**namespace)
+        self.assertFalse((self.context.output/'trust').exists())
+        result=self.run_control()
+        self.assertEqual(result['status'],'claim-issued')
+        trust=self.context.output/'trust/trusted-root.jsonl'
+        self.assertEqual(hashlib.sha256(trust.read_bytes()).hexdigest(),namespace['ROOT_SHA256'])
+        self.assertEqual(trust.stat().st_mode&0o777,0o444)
+        self.assertEqual(trust.parent.stat().st_mode&0o777,0o700)
+
+    def test_existing_trust_output_is_preserved_and_cannot_be_reused(self):
+        directory=self.context.output/'trust';directory.mkdir()
+        marker=directory/'preserve.txt';marker.write_bytes(b'owned-existing-evidence')
+        with self.assertRaisesRegex(ValueError,'fresh ordinary'):
+            self.run_control()
+        self.assertEqual(marker.read_bytes(),b'owned-existing-evidence')
+        self.assertEqual(self.posts,[])
