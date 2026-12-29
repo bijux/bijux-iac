@@ -29,6 +29,7 @@ class ImageApplicationTests(unittest.TestCase):
         context.journal = lifecycle.Journal(fixture.path); context.checkout = context.root
         context.modules = modules(); context.parser = json.loads; context.processes = SimpleNamespace()
         context.controller_api = source_fixtures.API('bijux-iac'); context.controller_api.head = 'c' * 40
+        context.failure_readers = {'controller': context.controller_api}
         context.controller_api.closure = 'represented-accepted-closure'; context.controller_api.actions = ()
         context.broker = SimpleNamespace(pins={'github': {'path': '/qualified/gh'}}, execute=context.budget)
         self.target = source_fixtures.API('bijux-std')

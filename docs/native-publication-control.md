@@ -565,7 +565,10 @@ An ambiguous dispatch failure remains `remote_writes: null` and is not retried.
 A positive dispatch acknowledgement followed by receipt I/O failure retains
 `remote_writes: true`, the acknowledged workflow run ID, and
 `status: dispatch-receipt-failed`. Failure-stage and storage-failure diagnostics
-contain no exception messages or credentials. Best-effort failure writes never
+contain no exception messages or credentials. Historical claim failures retain
+a finite substage and a closed underlying guard through the lifecycle wrapper.
+Failure receipts append numeric reader and shared-budget counters separately;
+these observations provide no writer or settlement authority. Best-effort failure writes never
 replace the known or unknown dispatch outcome, and the CLI still emits that
 sanitized outcome if fallback storage also fails.
 A successful dispatch acknowledgement does not claim a completed deployment or

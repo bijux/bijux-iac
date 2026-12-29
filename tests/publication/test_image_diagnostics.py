@@ -86,6 +86,47 @@ class ImageFailureDiagnosticsTests(unittest.TestCase):
         value=json.loads(output.getvalue());self.assertFalse(value['diagnostics_retained'])
         self.assertNotIn('sentinel',output.getvalue());self.assertEqual(json.loads(self.fixture.path.read_bytes()),self.before)
 
+    def test_inner_static_guard_survives_lifecycle_wrapping_with_numeric_counters(self):
+        def unavailable(): raise ValueError('Native family observation budget exhausted')
+        with self.assertRaises(application.lifecycle.Failure) as caught:
+            self.fixture.run_image(read_history=unavailable)
+        error = caught.exception
+        self.assertEqual(error.receipt['failed_guard'], 'native-family-budget')
+        self.assertFalse(error.receipt['remote_write_attempted']); self.assertFalse(error.receipt['remote_writes'])
+        native = SimpleNamespace(requests=160, request_limit=160, bytes=12345, bytes_limit=64*1024*1024,
+                                 private_token='credential-sentinel')
+        context = SimpleNamespace(run=lambda key: (_ for _ in ()).throw(error), journal=self.journal,
+            failure_phase='recovery-origin', last_app_request=None,
+            failure_readers={'controller':SimpleNamespace(native=native), 'credential-sentinel':native},
+            budget=InvocationBudget(clock=lambda:0.0))
+        output=io.StringIO()
+        with redirect_stdout(output): self.assertEqual(application.main(context,environment={}),1)
+        value=json.loads(output.getvalue())
+        self.assertEqual(value['failure']['phase'],'recovery-origin')
+        self.assertEqual(value['failure']['guard'],'native-family-budget')
+        retained=json.loads(self.fixture.path.read_bytes())
+        self.assertEqual(retained['failure_observations']['source_readers'],{'controller':{
+            'api_invocations':160,'maximum_api_invocations':160,'captured_bytes':12345,
+            'maximum_captured_bytes':64*1024*1024}})
+        self.assertEqual(retained['failure_observations']['invocation']['maximum_milliseconds'],300000)
+        self.assertNotIn('credential-sentinel',json.dumps(retained))
+        self.assertFalse(retained['remote_write_attempted']); self.assertFalse(retained['remote_writes'])
+
+    def test_diagnostics_never_turn_wrapped_unknown_write_into_no_request(self):
+        def ambiguous(inputs): raise ValueError('credential-sentinel')
+        with self.assertRaises(application.lifecycle.Failure) as caught:
+            self.fixture.run_image(dispatch=ambiguous)
+        context=SimpleNamespace(journal=self.journal,failure_phase='recovery-origin',last_app_request=None,
+            failure_readers={'controller':SimpleNamespace(native=SimpleNamespace(
+                requests=True,request_limit=160,bytes=1,bytes_limit=64*1024*1024))})
+        failure=diagnostics.failure(caught.exception,context)
+        self.assertEqual(failure['guard'],'unclassified')
+        self.assertTrue(diagnostics.retain(context,failure))
+        retained=json.loads(self.fixture.path.read_bytes())
+        self.assertTrue(retained['remote_write_attempted']); self.assertIsNone(retained['remote_writes'])
+        self.assertEqual(retained['failure_observations']['source_readers']['controller'],{'status':'unavailable'})
+        self.assertNotIn('credential-sentinel',json.dumps(retained))
+
     def test_unrecognized_exception_class_name_is_not_a_public_field(self):
         secret_type=type('credential_sentinel',(ValueError,),{})
         self.assertEqual(diagnostics.error_type(secret_type('private-sentinel')),'Exception')
