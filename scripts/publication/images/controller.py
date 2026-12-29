@@ -11,10 +11,10 @@ from scripts.publication.images.claims import CONTROLLER, positive
 from scripts.standards.source import clean_checkout, commit_id, git
 
 
-def admit_request(root, environment, *, contract, api):
+def admit_request(root, environment, *, contract, api, signer_revision=None):
     """Reject a foreign request in the actual dependency job before private keys."""
     from scripts.publication.images.control import ControlRequest
-    request = ControlRequest.from_environment(environment, contract=contract)
+    request = ControlRequest.from_environment(environment, contract=contract, signer_revision=signer_revision)
     require(all(environment.get(key) == value for key, value in {
         'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': CONTROLLER['repository'],
         'GITHUB_REPOSITORY_ID': str(CONTROLLER['repository_id']),

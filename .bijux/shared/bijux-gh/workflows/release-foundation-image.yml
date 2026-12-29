@@ -4,14 +4,15 @@
     "workflow_dispatch": {
       "inputs": {
         "operation": {
-          "description": "Build/test, bootstrap an immutable digest, or promote an already public digest without rebuilding",
+          "description": "Build/test, bootstrap, promote, or repair only the recorded immutable mapping without image writes",
           "type": "choice",
           "required": true,
           "default": "candidate",
           "options": [
             "candidate",
             "bootstrap",
-            "promote"
+            "promote",
+            "repair-mapping"
           ]
         },
         "accepted_commit": {
@@ -481,7 +482,7 @@
       "name": "image / release origin",
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 15,
-      "if": "${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' && needs.promote.result == 'success' }}",
+      "if": "${{ !cancelled() && needs.prepare.result == 'success' && (inputs.operation == 'repair-mapping' || (inputs.operation == 'promote' && needs.promote.result == 'success')) && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}",
       "needs": [
         "prepare",
         "promote"
@@ -521,7 +522,7 @@
             "PUBLICATION_ACTOR_ID": "${{ github.actor_id }}",
             "PUBLICATION_TRIGGERING_ACTOR": "${{ github.triggering_actor }}",
             "PUBLICATION_CONTROLLER_ACTOR_ID": "${{ vars.BIJUX_PUBLICATION_ACTOR_ID || '' }}",
-            "PUBLICATION_COMMIT": "${{ inputs.accepted_commit }}",
+            "PUBLICATION_COMMIT": "${{ github.sha }}",
             "PUBLICATION_RUN_SHA": "${{ github.sha }}",
             "PUBLICATION_WORKFLOW": "release-foundation-image",
             "PUBLICATION_TAG": "${{ inputs.release_tag }}"
@@ -533,7 +534,8 @@
           "with": {
             "name": "foundation-image-promotion-${{ github.run_id }}-${{ github.run_attempt }}",
             "path": "artifacts/foundation-images/work/promotion"
-          }
+          },
+          "if": "${{ inputs.operation == 'promote' }}"
         },
         {
           "name": "Independently pull the public digest and compare with source",
@@ -552,7 +554,7 @@
             "PUBLICATION_ACTOR_ID": "${{ github.actor_id }}",
             "PUBLICATION_TRIGGERING_ACTOR": "${{ github.triggering_actor }}",
             "PUBLICATION_CONTROLLER_ACTOR_ID": "${{ vars.BIJUX_PUBLICATION_ACTOR_ID || '' }}",
-            "PUBLICATION_COMMIT": "${{ inputs.accepted_commit }}",
+            "PUBLICATION_COMMIT": "${{ github.sha }}",
             "PUBLICATION_RUN_SHA": "${{ github.sha }}",
             "PUBLICATION_WORKFLOW": "release-foundation-image",
             "PUBLICATION_TAG": "${{ inputs.release_tag }}"
@@ -592,7 +594,7 @@
             "PUBLICATION_ACTOR_ID": "${{ github.actor_id }}",
             "PUBLICATION_TRIGGERING_ACTOR": "${{ github.triggering_actor }}",
             "PUBLICATION_CONTROLLER_ACTOR_ID": "${{ vars.BIJUX_PUBLICATION_ACTOR_ID || '' }}",
-            "PUBLICATION_COMMIT": "${{ inputs.accepted_commit }}",
+            "PUBLICATION_COMMIT": "${{ github.sha }}",
             "PUBLICATION_RUN_SHA": "${{ github.sha }}",
             "PUBLICATION_WORKFLOW": "release-foundation-image",
             "PUBLICATION_TAG": "${{ inputs.release_tag }}"
@@ -603,10 +605,11 @@
           "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
           "with": {
             "name": "foundation-image-release-origin-${{ github.run_id }}-${{ github.run_attempt }}",
-            "path": "artifacts/foundation-images/work/release/*",
+            "path": "artifacts/foundation-images/work/release/mapping.json\nartifacts/foundation-images/work/release/mapping.sigstore.json\nartifacts/foundation-images/work/release/source-inputs.json",
             "if-no-files-found": "error",
             "retention-days": 30
-          }
+          },
+          "if": "${{ always() && steps.attest.outcome == 'success' }}"
         }
       ]
     }

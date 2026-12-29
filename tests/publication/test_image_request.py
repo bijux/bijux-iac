@@ -15,7 +15,7 @@ def identity_api(contract):
         inputs = dict(operation=subject['operation'], accepted_commit=subject['source_revision'],
             release_tag=subject['release_tag'], candidate_run='', candidate_attempt='',
             image_digest='', platform_manifests_json='', candidate_evidence_sha256='')
-        if subject['operation'] in {'bootstrap', 'promote'}:
+        if subject['operation'] in {'bootstrap', 'promote', 'repair-mapping'}:
             inputs.update(candidate_run=str(subject['candidate_run']), candidate_attempt=str(subject['candidate_attempt']),
                 image_digest=subject['image_digest'], candidate_evidence_sha256=subject['candidate_evidence_sha256'],
                 platform_manifests_json=json.dumps(subject['platform_manifests'], sort_keys=True, separators=(',', ':')))

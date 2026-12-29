@@ -55,7 +55,7 @@ def publication_environment(stage):
          'PUBLICATION_REF':'${{ github.ref }}','PUBLICATION_ACTOR':'${{ github.actor }}',
          'PUBLICATION_ACTOR_ID':'${{ github.actor_id }}','PUBLICATION_TRIGGERING_ACTOR':'${{ github.triggering_actor }}',
          'PUBLICATION_CONTROLLER_ACTOR_ID':"${{ vars.BIJUX_PUBLICATION_ACTOR_ID || '' }}",
-         'PUBLICATION_COMMIT':'${{ inputs.accepted_commit }}','PUBLICATION_RUN_SHA':'${{ github.sha }}',
+         'PUBLICATION_COMMIT':'${{ github.sha }}' if stage=='release-mapping' else '${{ inputs.accepted_commit }}','PUBLICATION_RUN_SHA':'${{ github.sha }}',
          'PUBLICATION_WORKFLOW':contracts.WORKFLOW,'PUBLICATION_TAG':'${{ inputs.release_tag }}'}
 
 
@@ -103,15 +103,17 @@ def render():
             {**upload('foundation-image-bootstrap-'+suffix,BASE+'/bootstrap/bootstrap.json'),'if':"${{ inputs.operation == 'bootstrap' }}"},
             {**upload('foundation-image-promotion-'+suffix,BASE+'/promotion/*'),'if':"${{ inputs.operation == 'promote' }}"}]}
     jobs['release_origin']={'name':'image / release origin','runs-on':'ubuntu-24.04','timeout-minutes':15,
-        'if':"${{ inputs.operation == 'promote' && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' && needs.promote.result == 'success' }}",
+        'if':"${{ !cancelled() && needs.prepare.result == 'success' && (inputs.operation == 'repair-mapping' || (inputs.operation == 'promote' && needs.promote.result == 'success')) && vars.BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED == 'true' }}",
         'needs':['prepare','promote'],'permissions':{'contents':'write','actions':'read','checks':'read','packages':'read','id-token':'write','attestations':'write'},
-        'steps':[checkout(),guard('release-mapping'),download('foundation-image-promotion-'+suffix,BASE+'/promotion'),
+        'steps':[checkout(),guard('release-mapping'),
+            {**download('foundation-image-promotion-'+suffix,BASE+'/promotion'),'if':"${{ inputs.operation == 'promote' }}"},
             command('Independently pull the public digest and compare with source','verify-release',env=publication_environment('release-mapping')),
             {'name':'Attest immutable release mapping','id':'attest','uses':ATTEST,'with':{'subject-path':BASE+'/release/mapping.json','show-summary':False}},
             {'name':'Retain maintained release signature','shell':'bash','env':{'BUNDLE_PATH':'${{ steps.attest.outputs.bundle-path }}'},
              'run':'set -euo pipefail\ncp -- "$BUNDLE_PATH" '+BASE+'/release/mapping.sigstore.json'},
             command('Publish immutable version mapping without replacement','publish-mapping',env=publication_environment('release-mapping')),
-            upload('foundation-image-release-origin-'+suffix,BASE+'/release/*')]}
+            {**upload('foundation-image-release-origin-'+suffix,'\n'.join(BASE+'/release/'+name for name in ('mapping.json','mapping.sigstore.json','source-inputs.json'))),
+             'if':"${{ always() && steps.attest.outcome == 'success' }}"}]}
     return {'name':'foundation executable image','on':{'workflow_dispatch':{'inputs':contracts.dispatch_inputs()}},
         'permissions':{'contents':'read'},'concurrency':{'group':'foundation-publication-${{ github.repository }}','cancel-in-progress':False},
         'env':{'PYTHONDONTWRITEBYTECODE':'1',

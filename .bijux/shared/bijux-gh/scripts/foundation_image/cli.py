@@ -12,7 +12,7 @@ if not __package__:
     shared=Path(__file__).resolve().parents[3]
     sys.path[:0]=[str(shared/'bijux-checks'),str(shared/'bijux-ci'),str(shared/'bijux-gh/scripts')]
 
-from foundation_image import assembly,build,census,contracts,controller,evidence,layout,provider
+from foundation_image import assembly,build,census,contracts,controller,evidence,layout,mapping_recovery,provider
 from foundation_image.source import captured
 
 WORK=Path('artifacts/foundation-images/work')
@@ -48,9 +48,10 @@ def producer(request,environment):
 
 def prepare(environment):
     root,shared=source_root();request=controller.request(environment)
-    before=build.admit_source(root,request)
+    code_request=mapping_recovery.code_request(request)
+    before=build.admit_source(root,code_request)
     api=provider.reader(shared,request['repository'],environment.get('GH_TOKEN',''))
-    source=provider.current_source(api,request)
+    source=provider.current_source(api,code_request)
     output=layout.fresh_directory(root/WORK)
     home=output/'home';home.mkdir()
     child={key:value for key,value in environment.items() if key in {'PATH','LANG','LC_ALL'}}
@@ -59,7 +60,7 @@ def prepare(environment):
     value=evidence.decode(raw)
     require(status==0 and value.get('version')==request['version'],
             'requested image version differs from the actual owning source CLI')
-    require(build.admit_source(root,request)==before and provider.current_source(api,request)==source,
+    require(build.admit_source(root,code_request)==before and provider.current_source(api,code_request)==source,
             'current accepted image source changed before request preparation completed')
     (output/'request.json').write_bytes(evidence.canonical(request))
     (output/'source_version.json').write_bytes(raw)

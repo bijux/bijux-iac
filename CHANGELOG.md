@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#130](https://github.com/bijux/bijux-iac/pull/130) — recorded mapping-only repair admission
+
+- Bind the original promoted image separately from the accepted repair signer and authenticate retained claim, native, receipt and public image evidence before dispatch.
+- Preserve package custody and exact acknowledgment deduplication; restrict the repair claim to release-origin asset publication with a 600-second window and no image-copy authority.
+- Adopt accepted Std `b6a0dfb854dbd2ca058ecc9f6ea05322afb6c835` through its owning updater and regenerate sealed signer packets; source acceptance does not claim completed hosted mapping repair.
+
 ### [#132](https://github.com/bijux/bijux-iac/pull/132) — shared source-reader allocation
 
 - Allocate publication source readers against the existing shared invocation limit while retaining standalone reader defaults.

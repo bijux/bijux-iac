@@ -121,6 +121,33 @@ include their actual native run and attempt. The separate
 `vVERSION` tags; the OCI version remains `vVERSION` and still participates in the
 shared image/ORAS namespace collision guard.
 
+## Mapping-only recovery
+
+`repair-mapping` preserves the recorded Std 0.1.0 image, original promotion
+receipt and exact immutable mapping JSON. The original image source remains the
+`accepted_commit` input; the independently accepted current workflow source is a
+separate signer context, not a ninth dispatch input. The current source must have
+its own successful maintained source family. The live controller authenticates
+the original promotion claim and failed final signer, fresh public/version graph,
+current repair source and exact active repair run before issuing a mapping-only
+claim. The failed signer does not become a successful release origin.
+
+The existing seven-job workflow runs only preparation and release origin for
+repair. It performs no image build or registry copy. It observes the public image
+against the original source, recreates the same recorded mapping bytes and signs
+them in a fresh native execution. The dedicated mapping-only claim lasts at most
+600 seconds; ordinary copy claims and each live reader retain their 300-second
+bounds. Every asset write requires current native/source and claim checks.
+
+`release_assets.publish` verifies the existing tag and fixed recorded release ID.
+It never recreates a missing repair release, replaces an asset or retries a write.
+Normal release creation uses its positive provider acknowledgment and bounded
+reads of that exact release ID, allowing brief read-after-write visibility delays.
+A successful attestation's exact three public origin files are retained even if
+later asset publication fails. `mapping.verify` accepts a separately expected
+repair signer only for the recorded unchanged mapping; its default image-source
+signer requirement remains unchanged.
+
 ## Read-only controller adapters
 
 The finite factory also exposes `verification.candidate` and `census.paths` for

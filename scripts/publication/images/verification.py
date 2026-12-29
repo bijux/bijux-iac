@@ -52,7 +52,8 @@ def native_controller(frame, policy, *, population):
 
 def verify(image, *, contract, policy, native, paths, expected_source_inputs, expected_publisher,
            population, verify_origin, source_bytes, metadata, trusted_root, reobserve, now,
-           purpose='copy', verify_promotion=None, verify_pre_copy=None, verify_bootstrap=None, parser=None):
+           purpose='copy', verify_promotion=None, verify_pre_copy=None, verify_bootstrap=None,
+           verify_mapping_repair=None, parser=None):
     """The caller owns installed source policy and live bounded provider readers.
 
     Signatures are always interpreted by the accepted maintained verifier. The
@@ -128,11 +129,24 @@ def verify(image, *, contract, policy, native, paths, expected_source_inputs, ex
             'Maintained origin does not bind this actual successful controller and complete source closure')
     for name, path in paths.items():
         require(capture(path) == files[name], 'Retained claim artifact changed during maintained verification')
+    repair_reports = []
+    def observe_repair(expected):
+        require(callable(verify_mapping_repair), 'Mapping repair requires its owning live observation')
+        observed = verify_mapping_repair(expected)
+        repair_reports.append(copy.deepcopy(observed))
+        return observed
     claim = claims.validate(value, image=image, contract=contract, expected_controller=controller,
         expected_publisher=expected_publisher, now=now(), purpose=purpose,
-        verify_promotion=verify_promotion, verify_pre_copy=verify_pre_copy, verify_bootstrap=verify_bootstrap)
-    return {'status': 'verified', 'request_sha256': claim['request_sha256'], 'purpose': purpose,
+        verify_promotion=verify_promotion, verify_pre_copy=verify_pre_copy, verify_bootstrap=verify_bootstrap,
+        verify_mapping_repair=observe_repair if purpose == 'mapping-repair' else None)
+    result = {'status': 'verified', 'request_sha256': claim['request_sha256'], 'purpose': purpose,
         'claim_sha256': claims.digest(claim),
         'controller_revision': controller['source_revision'], 'publisher_run_id': expected_publisher['run_id'],
         'publisher_attempt': expected_publisher['attempt'], 'claim': claim, 'origin': origin,
         'supporting_source_inputs': 'independently-compared; not a signed subject', 'writer_grants': False}
+    if purpose == 'mapping-repair':
+        from scripts.publication.images.mapping_recovery import report
+        require(len(repair_reports) == 1, 'Maintained claim omitted its live mapping repair observation')
+        result['repair'] = report(repair_reports[0],
+            image.subject(contract=contract), claim['request_sha256'])
+    return result
