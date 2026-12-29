@@ -1,6 +1,8 @@
 """Original promotion evidence cannot grant a registry or asset writer."""
 import copy
+import hashlib
 import json
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +13,7 @@ from tests.publication import test_image_bootstrap as bootstrap_fixtures
 from tests.publication import test_image_claims as claim_fixtures
 from tests.publication import test_image_control as control_fixtures
 from tests.publication import test_image_publisher as publisher_fixtures
+from tests.publication import test_image_history as history_fixtures
 
 
 class MappingRepairRequestTests(unittest.TestCase):
@@ -223,3 +226,82 @@ class MappingRepairPublisherTests(unittest.TestCase):
     def test_repair_stage_cannot_validate_ordinary_promotion(self):
         self.subject.pop('signer_revision'); self.subject['operation'] = 'promote'
         with self.assertRaises(ValueError): self.invoke()
+
+
+class MappingRepairHistoryTests(MappingRepairClaimTests):
+    def setUp(self):
+        super().setUp()
+        self.history = history_fixtures.ImageHistoryTests(); self.history.setUp()
+        self.history.contract = self.contract
+        original = ImageRequest.bind('bijux-std', {**self.image.inputs(), 'operation': 'promote'}, contract=self.contract)
+        controller = {**self.fixture.controller, 'source_revision': mapping_recovery.ORIGINAL_CONTROLLER,
+                      'run_id': 52501570109, 'attempt': 1}
+        self.original_claim = claims.create(original, contract=self.contract, controller_identity=controller,
+            publisher_identity=mapping_recovery.ORIGINAL_PUBLISHER,
+            issued_at=self.fixture.now, expires_at=self.fixture.now + 300)
+        self.row = self.history.row(original)
+        self.row['receipt'].update(status='claim-issued', operation='dispatch',
+            operation_identity=claims.intent(original, self.contract),
+            publication_claim=self.original_claim, publication_claim_sha256=claims.digest(self.original_claim),
+            dispatch={'workflow_run_id': mapping_recovery.ORIGINAL_PUBLISHER['run_id']},
+            package_exclusion='retained', settled_publishers=[])
+        self.enterContext(patch.object(mapping_recovery, 'ORIGINAL_CLAIM', claims.digest(self.original_claim)))
+        self.enterContext(patch.object(mapping_recovery, 'SETTLED_CLAIMS', frozenset()))
+        self.capability = SimpleNamespace(contracts=self.contract, mapping_recovery=SimpleNamespace(
+            recorded=lambda subject: {'original_request': original.subject(contract=self.contract)}))
+        self.calls = 0
+
+    def live(self, row):
+        self.calls += 1
+        self.assertEqual(row, self.row)
+        return {'repair': self.observe(self.create()), 'origin_subject_sha256': 'a' * 64}
+
+    def reduce(self, *rows, verify=None):
+        digest = hashlib.sha256(canonical(self.row['receipt'])).hexdigest()
+        with patch.object(mapping_recovery, 'ORIGINAL_RECEIPT', digest):
+            return mapping_recovery.available(self.image, {'complete': True, 'executions': list(rows)},
+                capability=self.capability, verify=self.live if verify is None else verify)
+
+    def repair_row(self):
+        row = self.history.row(self.image, execution='github:repair:1')
+        value = self.create()
+        row['receipt'].update(operation_identity=claims.intent(self.image, self.contract),
+            publication_claim=value, publication_claim_sha256=claims.digest(value),
+            dispatch={'workflow_run_id': value['publisher']['run_id']})
+        return row
+
+    def test_original_ack_stays_held_and_live_proof_allows_only_one_mapping_dispatch(self):
+        value = self.reduce(self.row)
+        self.assertTrue(value['decision']['dispatch_allowed'])
+        self.assertEqual(self.calls, 1)
+        self.assertEqual(self.row['receipt']['package_exclusion'], 'retained')
+        self.assertFalse(self.reduce(self.row, self.repair_row())['decision']['dispatch_allowed'])
+
+    def test_unknown_other_publisher_and_changed_original_custody_refuse(self):
+        for mode in ('unknown', 'other-version', 'different-repair', 'changed-original', 'missing-original'):
+            rows = [copy.deepcopy(self.row)]
+            if mode == 'unknown': rows.append(self.history.row(outcome='unknown', execution='github:other:1'))
+            elif mode == 'other-version':
+                row = self.repair_row(); row['receipt']['foundation_image_request']['request']['subject']['release_tag'] = 'v0.2.0'
+                rows.append(row)
+            elif mode == 'different-repair':
+                row = self.repair_row(); value = row['receipt']['publication_claim']
+                value['request']['subject']['signer_revision'] = 'e' * 40
+                row['receipt']['publication_claim_sha256'] = claims.digest(value); rows.append(row)
+            elif mode == 'changed-original': rows[0]['receipt']['settled_publishers'] = [{'unverified': True}]
+            else: rows = []
+            with self.subTest(mode=mode), self.assertRaises(ValueError): self.reduce(*rows)
+
+    def test_duplicate_same_ack_deduplicates_but_another_run_and_typed_custody_refuse(self):
+        duplicate = copy.deepcopy(self.row); duplicate['execution'] = 'github:duplicate:1'
+        self.assertTrue(self.reduce(self.row, duplicate)['decision']['dispatch_allowed'])
+        self.assertEqual(self.calls, 1)
+        for mode in ('run', 'bool'):
+            row = copy.deepcopy(duplicate)
+            if mode == 'run': row['receipt']['dispatch']['workflow_run_id'] += 1
+            else: row['receipt']['publication_claim']['publisher']['attempt'] = True
+            with self.subTest(mode=mode), self.assertRaises(ValueError): self.reduce(self.row, row)
+
+    def test_saved_verdict_cannot_replace_live_original_signature_and_effect_callback(self):
+        with self.assertRaises(ValueError): self.reduce(self.row, verify={'status': 'verified'})
+        with self.assertRaises(ValueError): self.reduce(self.row, verify=lambda _: {'repair': self.observe(self.create())})
