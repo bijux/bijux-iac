@@ -178,7 +178,7 @@ class Registry:
     def __init__(self, request, executable, home, *, token=None, actor=None, run_command=None, qualify_tool=None):
         self._qualify = (lambda path: approved_tool().qualify(path)) if qualify_tool is None else qualify_tool
         require(callable(self._qualify), 'registry tool qualifier is unavailable')
-        self.request = promotion.normalized_request(request)
+        self.request = promotion.normalized_request(request, operations=('bootstrap', 'promote'))
         self.package = self.request['destination'];self.target = self.package + ':' + self.request['release_tag']
         self.executable = Path(executable).absolute();self._runner = run_bounded if run_command is None else run_command
         require(callable(self._runner), 'registry transport requires its bounded command capability')
@@ -394,6 +394,7 @@ class Registry:
             raise
 
     def copy_version(self, layout, digest, target, *, expected_before, authorize):
+        require(self.request['operation'] == 'promote', 'digest-only bootstrap cannot assign a version tag')
         require(target == self.target and not self._version_attempted and not self._unknown,
                 'version copy target is foreign, already attempted or uncertain')
         require(promotion.registry_fact(expected_before, self.request)['state'] == 'absent',

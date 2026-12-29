@@ -596,8 +596,8 @@
       ],
       "native_workflows": {
         "schema": 1,
-        "signer_revision": "1075748ef90252779b858f3a846c0f43b774a348",
-        "signer_sha256": "9684019f6b56ee738745b8bb29a92c459236be594b093b002885883d678e73bf"
+        "signer_revision": "63cfc89be330b248d579d80d48950bde798c871c",
+        "signer_sha256": "f0b9ce54d0536437f3c9b052072a2496ad453247132a4aa0112f292ab17b5399"
       },
       "workflow_allowlist": [
         "dependency-notice",

@@ -9,7 +9,7 @@ from ..contracts.coverage import verify_coverage,validate_discovery
 from ..contracts.discovery import require
 from ..execution.graph import owners
 
-OWNING_SHORT_JOB_TIMEOUT_SECONDS = 300
+OWNING_SHORT_JOB_TIMEOUT_SECONDS = 600
 
 
 def native_owners(root,*,include_github_policy=False):

@@ -12,7 +12,7 @@ from consumer.declaration import unique_object
 from consumer.runtime.contracts import OWNER_ID, PLATFORMS, PRODUCER, PROFILES as CONSUMERS, digest, revision
 
 WORKFLOW = PRODUCER.rsplit('/', 1)[1].removesuffix('.yml')
-OPERATIONS = ('candidate', 'promote')
+OPERATIONS = ('candidate', 'bootstrap', 'promote')
 FIELDS = ('operation', 'accepted_commit', 'release_tag', 'candidate_run', 'candidate_attempt',
           'image_digest', 'platform_manifests_json', 'candidate_evidence_sha256')
 PROMOTION_FIELDS = FIELDS[3:]
@@ -100,13 +100,13 @@ def inputs(value, repository: str, *, repository_id=None) -> dict:
 
 def dispatch_inputs() -> dict:
     descriptions = {
-        'operation': 'Build/test a read-only candidate or request admitted promotion without rebuilding',
+        'operation': 'Build/test, bootstrap an immutable digest, or promote an already public digest without rebuilding',
         'accepted_commit': 'Full accepted GitHub source commit; never a mutable ref',
         'release_tag': 'Stable vMAJOR.MINOR.PATCH matching the actual tool version',
-        'candidate_run': 'Exact completed candidate workflow run; promotion only',
-        'candidate_attempt': 'Exact completed candidate attempt; promotion only',
-        'image_digest': 'Exact tested OCI index or platform-leaf digest; promotion only',
-        'platform_manifests_json': 'Complete platform-to-manifest map; promotion only',
+        'candidate_run': 'Exact completed candidate workflow run; bootstrap/promotion only',
+        'candidate_attempt': 'Exact completed candidate attempt; bootstrap/promotion only',
+        'image_digest': 'Exact tested OCI index or platform-leaf digest; bootstrap/promotion only',
+        'platform_manifests_json': 'Complete platform-to-manifest map; bootstrap/promotion only',
         'candidate_evidence_sha256': 'Exact candidate evidence JSON file hash, distinct from outer artifact ZIP digest',
     }
     result = {name: {'description': descriptions[name], 'type': 'string',
@@ -139,7 +139,7 @@ def request_identity(request):
     raw = {name: '' for name in FIELDS}
     raw.update(operation=request.get('operation'), accepted_commit=request.get('source_revision'),
                release_tag=request.get('release_tag'))
-    if request.get('operation') == 'promote':
+    if request.get('operation') in {'bootstrap', 'promote'}:
         raw.update(candidate_run=str(request.get('candidate_run')), candidate_attempt=str(request.get('candidate_attempt')),
                    image_digest=request.get('image_digest'),
                    platform_manifests_json=json.dumps(request.get('platform_manifests'), sort_keys=True, separators=(',', ':')),

@@ -35,8 +35,8 @@ def hash_value(value):
     return hashlib.sha256(evidence.canonical(value)).hexdigest()
 
 
-def normalized_request(value):
-    require(isinstance(value, dict) and set(value) == REQUEST_FIELDS and value.get('operation') == 'promote',
+def normalized_request(value, *, operations=('promote',)):
+    require(isinstance(value, dict) and set(value) == REQUEST_FIELDS and value.get('operation') in operations,
             'promotion requires the exact normalized owning request')
     contracts.request_identity(value)
     return clone(value)

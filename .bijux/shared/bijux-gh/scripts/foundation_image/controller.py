@@ -112,10 +112,12 @@ def admission(root,shared_root,environment,output):
     require(environment.get('FOUNDATION_PUBLICATION_ENABLED')=='true',
             'foundation image publication is not activated by IaC')
     normalized=request(environment)
-    require(normalized['operation']=='promote','publisher admission cannot convert a candidate into a release')
+    require(normalized['operation'] in {'bootstrap','promote'},'publisher admission cannot convert a candidate into a release')
     revision=environment.get('FOUNDATION_CONTROLLER_REVISION','');contracts.revision(revision)
     stage=environment.get('FOUNDATION_PUBLICATION_STAGE')
     require(stage in {'promotion','release-mapping'},'unsupported protected image operation stage')
+    require(stage!='release-mapping' or normalized['operation']=='promote',
+            'digest-only bootstrap cannot publish a release mapping')
     output=layout.fresh_directory(output)
     # This exact source pin is an operator-installed policy input, never learned
     # from candidate metadata. The signed live claim then authenticates its actual

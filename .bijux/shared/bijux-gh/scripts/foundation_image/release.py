@@ -1,8 +1,8 @@
 """Connect authenticated controller claims to exact-content image publication.
 
-Namespace creation never proves tag absence. The tested content is copied by
-immutable digest under the live package claim, then a fresh authenticated complete
-catalogue must positively admit the version slot. Uncertain writes remain held.
+Namespace creation finishes as a separate digest-only bootstrap. The owner then
+sets public visibility before a new promotion can admit the version slot. Neither
+namespace creation nor a saved receipt proves tag absence or releases a lease.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import re
 import sys
 import uuid
 
-from . import build, census, contracts, controller, evidence, layout, local_image, mapping, oci, promotion, provider, qualification, registry
+from . import bootstrap, build, census, contracts, controller, evidence, layout, local_image, mapping, oci, promotion, provider, qualification, registry
 from .source import captured
 
 WORK=Path('artifacts/foundation-images/work')
@@ -35,7 +35,56 @@ def store(path,value):
     finally:os.close(descriptor)
 
 
-def promote_verified(request,candidate,layout_root,*,registry_client,admit,history,claim_sha256,publisher,output):
+def bootstrap_verified(request,candidate,layout_root,*,registry_client,admit,history,claim_sha256,publisher,output):
+    """Copy immutable content only; visibility work happens after this run ends."""
+    bootstrap.normalized_request(request);promotion.candidate_identity(candidate,request)
+    require(callable(admit) and callable(history),'bootstrap needs live controller admission and history')
+    require(isinstance(claim_sha256,str) and re.fullmatch(r'[a-f0-9]{64}',claim_sha256),
+            'bootstrap requires its authenticated controller claim digest')
+    require(evidence.equal(publisher,promotion.publisher(request,publisher.get('run_id'),publisher.get('attempt'))),
+            'bootstrap publisher differs from the actual native invocation')
+    output=layout.fresh_directory(output)
+    private=layout.fresh_directory(output.parent/(output.name+'-custody'))
+    before=registry_client.read(private/'before')
+    if before.get('state')=='absent':promotion.registry_fact(before,request)
+    else:
+        require(isinstance(before,dict) and set(before)==promotion.REGISTRY_FIELDS
+                and type(before.get('schema_version')) is int and before['schema_version']==1
+                and before.get('target')==request['destination']+':'+request['release_tag']
+                and before.get('authenticated') is True and before.get('complete') is False
+                and before.get('state')=='unavailable' and before.get('digest') is None
+                and before.get('media_type') is None and before.get('body') is None,
+                'bootstrap cannot conceal an existing version or borrow another namespace')
+    promotion.history_guard(request,history)
+    def authorize(descriptor):
+        require(admit(descriptor) is True,'current bootstrap claim is unavailable; no copy admitted')
+        return True
+    authorize({'operation':'copy-content','request_sha256':contracts.request_sha256(request)})
+    store(private/'content-intent.json',{'schema_version':1,'state':'intent',
+        'request_sha256':contracts.request_sha256(request),'image_digest':request['image_digest'],
+        'version_tag_written':False,'retry_allowed':False})
+    try:
+        require(registry_client.copy_content(layout_root,request['image_digest'],authorize=authorize) is True,
+                'bootstrap immutable content completion is unknown')
+    except BaseException as error:
+        store(private/'content-unknown.json',{'state':'unknown','error_kind':type(error).__name__,'retry_allowed':False})
+        raise
+    after=promotion.registry_fact(registry_client.read(private/'after'),request)
+    require(after['state']=='absent','bootstrap must finish before a version tag is assigned')
+    authorize({'operation':'read-history'})
+    receipt={'schema_version':1,'kind':'foundation-image-bootstrap','status':'awaiting-public-visibility',
+        'request':request,'request_sha256':contracts.request_sha256(request),
+        'candidate_sha256':request['candidate_evidence_sha256'],'claim_sha256':claim_sha256,
+        'publisher':publisher,'image_digest':request['image_digest'],'registry_after':after,
+        'version_tag_written':False,'release_mapping_written':False,'public_visibility_verified':False,
+        'settings_url':bootstrap.settings_url(request)}
+    bootstrap.verify_receipt(receipt,request=request,expected_publisher=publisher,
+        claim_sha256=claim_sha256,registry=after)
+    store(output/'bootstrap.json',receipt)
+    return receipt
+
+
+def promote_verified(request,candidate,layout_root,*,registry_client,admit,history,claim_sha256,publisher,output,public_digest=None):
     """The supplied callbacks are live source-owned claim capabilities, not data."""
     promotion.normalized_request(request);promotion.candidate_identity(candidate,request)
     require(callable(admit) and callable(history),'promotion needs live controller claim and history readers')
@@ -54,25 +103,14 @@ def promote_verified(request,candidate,layout_root,*,registry_client,admit,histo
         require(admit(descriptor) is True,'current signed controller claim is unavailable; no copy admitted')
         return True
     before=read()
-    # Known presence is never disguised as a first-namespace bootstrap. The pure
-    # reducer authenticates its full graph and independently completed receipt.
+    # Namespace creation is a separate terminal operation. Promotion never risks
+    # assigning a version before the owner has made the exact digest public.
     if before.get('state')=='present':
         promotion.registry_fact(before,request,require_present=True)
     else:
-        require(before.get('target')==request['destination']+':'+request['release_tag']
-                and before.get('authenticated') is True and before.get('state') in {'absent','unavailable'},
-                'initial registry observation has no authenticated namespace identity')
-        if before['state']=='absent':promotion.registry_fact(before,request)
-        authorize({'operation':'copy-content','request_sha256':contracts.request_sha256(request)})
-        store(private/'content-intent.json',{'schema_version':1,'state':'intent','request_sha256':contracts.request_sha256(request),
-            'image_digest':request['image_digest'],'version_tag_written':False,'retry_allowed':False})
-        try:
-            require(registry_client.copy_content(layout_root,request['image_digest'],authorize=authorize) is True,
-                    'immutable content copy completion is unknown')
-        except BaseException as error:
-            store(private/'content-unknown.json',{'state':'unknown','error_kind':type(error).__name__,'retry_allowed':False})
-            raise
-        before=read()
+        promotion.registry_fact(before,request)
+        require(callable(public_digest),'version promotion requires a source-owned anonymous digest reader')
+        bootstrap.verify_public_digest(public_digest(),request)
     proposal=promotion.plan(request,candidate,registry=before,history=history)
     def retain(value):
         store(private/('promotion-'+uuid.uuid4().hex+'.json'),value);return True
@@ -180,11 +218,20 @@ def promote(root,shared,environment,*,guarded,session):
         return {'status':'already-dispatched','dispatch_allowed':False,
             'release_key':{'repository_id':request['repository_id'],'destination':request['destination'],'release_tag':request['release_tag']},
             'image_request_sha256':contracts.request_sha256(request),'acknowledged_run_ids':[guarded['publisher_run_id']]}
-    client=registry.Registry(request,tool(root),output/'private-registry',token=environment.get('GH_TOKEN'),actor=environment.get('GITHUB_ACTOR'))
+    executable=tool(root)
+    client=registry.Registry(request,executable,output/'private-registry',token=environment.get('GH_TOKEN'),actor=environment.get('GITHUB_ACTOR'))
     try:
-        return promote_verified(request,candidate,image,registry_client=client,admit=authorize,history=history,
+        operation=bootstrap_verified if request['operation']=='bootstrap' else promote_verified
+        options={}
+        if request['operation']=='promote':
+            public=registry.Registry(request,executable,output/'anonymous-registry')
+            def public_digest():
+                authorize({'operation':'read-public-digest'})
+                return public.public_pull(output/'public-before-version',request['image_digest'])
+            options['public_digest']=public_digest
+        return operation(request,candidate,image,registry_client=client,admit=authorize,history=history,
             claim_sha256=verified['claim_sha256'],publisher=promotion.publisher(request,guarded['publisher_run_id'],guarded['publisher_attempt']),
-            output=output/'promotion')
+            output=output/('bootstrap' if request['operation']=='bootstrap' else 'promotion'),**options)
     except BaseException as error:
         failure,commands=client.failure_diagnostics(error)
         diagnostics=layout.fresh_directory(output/'publication-diagnostics')
