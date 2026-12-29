@@ -119,6 +119,9 @@ class ProspectivePolicyTests(unittest.TestCase):
                    'owner_id':222414480,'app_id':15368,'writer_grants':False,'qualification':'unverified'}}
         with patch.object(policy,'contracts',return_value=('c'*40,{'bijux-iac':owner})):
             result=policy.contract(self.repository)
+            owner['schema']=3
+            self.assertEqual(policy.contract(self.repository)['contexts'],contexts)
+            owner['schema']=2
             self.assertEqual(result['contexts'],contexts)
             self.assertFalse(result['declaration']['producer_bindings']['writer_grants'])
             owner['profiles']['github-validation']['integration_writer']='github'

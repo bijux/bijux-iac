@@ -15,7 +15,7 @@ def contract(repository):
     pin,owners=contracts();revision(pin)
     require(name in owners,'Native admission requires a declared foundation')
     value=owners[name];identity=value['identities']['github']
-    require(value.get('schema')==2 and value.get('default_profile')=='gitlab-owned'
+    require(type(value.get('schema')) is int and value['schema'] in {2,3} and value.get('default_profile')=='gitlab-owned'
             and identity['path']==repository and identity['id']==TARGETS[repository],
             'Accepted versioned native contract is unavailable')
     stage=value['profiles']['github-validation'];owned=value['profiles']['github-owned']

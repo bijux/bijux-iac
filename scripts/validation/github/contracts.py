@@ -22,8 +22,8 @@ def profile():
     from scripts.inventory.foundation_transition import contracts
     pin, owned = contracts();source = owned['bijux-iac'];declaration = source['workflows']['infrastructure']
     expected=['iac / contracts','iac / plan',GOVERNANCE]
-    if source['schema']==2:expected.append(SIGNER)
-    require(source['schema'] in {1,2} and declaration['path'] == ROOT_PATH
+    if source['schema'] in {2,3}:expected.append(SIGNER)
+    require(type(source['schema']) is int and source['schema'] in {1,2,3} and declaration['path'] == ROOT_PATH
         and declaration['owner'] == SOURCE['repository'] and declaration['contexts'] == expected,
         'Accepted infrastructure producer declaration differs')
     return {'standard':pin,'events':declaration['events'],
