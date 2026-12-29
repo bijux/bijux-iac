@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "base": {
+    "image": "python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193",
+    "python": "3.14.11",
+    "alpine": "3.25.1"
+  },
+  "platforms": {
+    "arm64": {
+      "apk_architecture": "aarch64",
+      "packages": [
+        {
+          "name": "apk-tools",
+          "version": "3.0.15-r0",
+          "architecture": "aarch64",
+          "filename": "apk-tools-3.0.15-r0.apk",
+          "size": 59014,
+          "sha256": "ab030c83627e2b056b48a001dab9ed483f4906a7d88b3eac475ffc3d8933d165",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/aarch64/apk-tools-3.0.15-r0.apk",
+          "license": "GPL-2.0-only"
+        },
+        {
+          "name": "busybox",
+          "version": "1.38.0-r13",
+          "architecture": "aarch64",
+          "filename": "busybox-1.38.0-r13.apk",
+          "size": 528226,
+          "sha256": "ddae26ba793cbfcea0a9617e116537aa0d79c297b87cf3a9bdf4c56a89e2ff8e",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/aarch64/busybox-1.38.0-r13.apk",
+          "license": "GPL-2.0-only"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.38.0-r13",
+          "architecture": "noarch",
+          "filename": "busybox-binsh-1.38.0-r13.apk",
+          "size": 1548,
+          "sha256": "834184c1dce3e3d47b2b3e3ef7fd81159be0da50f5c97ce4e0991bfe000d4e3a",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/aarch64/busybox-binsh-1.38.0-r13.apk",
+          "license": "GPL-2.0-only"
+        },
+        {
+          "name": "libapk",
+          "version": "3.0.15-r0",
+          "architecture": "aarch64",
+          "filename": "libapk-3.0.15-r0.apk",
+          "size": 145037,
+          "sha256": "d962ed9361bbdac5a72024870c3ec3214e46f96b69543d82566aae2398499c62",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/aarch64/libapk-3.0.15-r0.apk",
+          "license": "GPL-2.0-only"
+        },
+        {
+          "name": "sqlite-libs",
+          "version": "3.54.1-r1",
+          "architecture": "aarch64",
+          "filename": "sqlite-libs-3.54.1-r1.apk",
+          "size": 866485,
+          "sha256": "77338193d8602310a5b9ce34cba8c195af92831ef1aaf2edd14fb691d2da8425",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/aarch64/sqlite-libs-3.54.1-r1.apk",
+          "license": "blessing"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.38.0-r13",
+          "architecture": "aarch64",
+          "filename": "ssl_client-1.38.0-r13.apk",
+          "size": 5072,
+          "sha256": "aa4b0ca60a286aec057f73f7a3d3078bb352ef3892d64c9e7f7236fccd6e7de7",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/aarch64/ssl_client-1.38.0-r13.apk",
+          "license": "GPL-2.0-only"
+        }
+      ]
+    },
+    "amd64": {
+      "apk_architecture": "x86_64",
+      "packages": [
+        {
+          "name": "apk-tools",
+          "version": "3.0.15-r0",
+          "architecture": "x86_64",
+          "filename": "apk-tools-3.0.15-r0.apk",
+          "size": 57848,
+          "sha256": "7c8e7dbbcc09bb4fdfe4bebbb061fe8bbb707aa90e369c7c98f8a809a5ec8dfd",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/x86_64/apk-tools-3.0.15-r0.apk",
+          "license": "GPL-2.0-only"
+        },
+        {
+          "name": "busybox",
+          "version": "1.38.0-r13",
+          "architecture": "x86_64",
+          "filename": "busybox-1.38.0-r13.apk",
+          "size": 510490,
+          "sha256": "c052b732278c0ddae64ae49c1e1c0c0243a2657402a3dbd2028d6e75f24b1c8b",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/x86_64/busybox-1.38.0-r13.apk",
+          "license": "GPL-2.0-only"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.38.0-r13",
+          "architecture": "noarch",
+          "filename": "busybox-binsh-1.38.0-r13.apk",
+          "size": 1569,
+          "sha256": "dff14c9e59422138bc9317b8a6eedaf23aae8ed05b82b02a7d3a1dbf12cad7a4",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/x86_64/busybox-binsh-1.38.0-r13.apk",
+          "license": "GPL-2.0-only"
+        },
+        {
+          "name": "libapk",
+          "version": "3.0.15-r0",
+          "architecture": "x86_64",
+          "filename": "libapk-3.0.15-r0.apk",
+          "size": 141364,
+          "sha256": "64d0d45298b94a2318bff815f45c721d981211feb4bae044e6c5612cd48aeb00",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/x86_64/libapk-3.0.15-r0.apk",
+          "license": "GPL-2.0-only"
+        },
+        {
+          "name": "sqlite-libs",
+          "version": "3.54.1-r1",
+          "architecture": "x86_64",
+          "filename": "sqlite-libs-3.54.1-r1.apk",
+          "size": 891637,
+          "sha256": "043c7afb6f3397f4d21f11cb5ddcd00de36a9b2d82477c73dee37b46b9bad236",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/x86_64/sqlite-libs-3.54.1-r1.apk",
+          "license": "blessing"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.38.0-r13",
+          "architecture": "x86_64",
+          "filename": "ssl_client-1.38.0-r13.apk",
+          "size": 4684,
+          "sha256": "5933ae84f4ad0d1e60752ff39a8016e4a649f0e6817f3cb712f82234a7e97b0f",
+          "url": "https://cdn.alpinelinux.org/v3.25/main/x86_64/ssl_client-1.38.0-r13.apk",
+          "license": "GPL-2.0-only"
+        }
+      ]
+    }
+  }
+}

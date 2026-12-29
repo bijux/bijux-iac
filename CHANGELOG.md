@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#126](https://github.com/bijux/bijux-iac/pull/126) — offline governance consumer image
+
+- Provide an unprivileged offline interface for profile validation and sanitized snapshot comparison.
+- Bind the image context and runtime packages to committed source and verified locks; build without network access.
+- Protected publication and independent public image readback remain outstanding.
+
 ### [#125](https://github.com/bijux/bijux-iac/pull/125) — verified bootstrap candidate continuation
 
 - Keep candidate freshness independent of positively identified App publisher runs in the shared image workflow while newer pending, failed or unknown-actor candidates still supersede.
