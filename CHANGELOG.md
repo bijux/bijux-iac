@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#146](https://github.com/bijux/bijux-iac/pull/146) — publisher directory discovery
+
+- Resolve publisher files through the immutable workflow directory without scanning unrelated subtrees.
+- Preserve exact file and blob identity and reject incomplete or ambiguous target listings.
+
 ### [#145](https://github.com/bijux/bijux-iac/pull/145) — bounded governance observations
 
 - Enumerate complete bounded pull-request associations and verify declaration source identity.
