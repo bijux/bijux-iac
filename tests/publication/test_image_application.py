@@ -152,6 +152,16 @@ class ImageApplicationTests(unittest.TestCase):
                 with self.assertRaises(lifecycle.Failure): self.run_control()
                 self.assertEqual(self.posts, []); self.assertEqual(self.issued, [])
 
+    def test_public_graph_observation_cannot_overrun_the_shared_controller_deadline(self):
+        def public(path, digest):
+            self.context.budget.clock = lambda: 300.0
+            return {'graph': {'image_digest': digest}}
+        self.registry.public_pull = public
+        with self.assertRaises(lifecycle.Failure) as failure: self.run_control()
+        self.assertEqual(self.posts, []); self.assertEqual(self.issued, [])
+        self.assertFalse(failure.exception.receipt['remote_write_attempted'])
+        self.assertFalse(failure.exception.receipt['remote_writes'])
+
     def test_inactive_policy_and_expired_global_budget_have_no_dispatch(self):
         self.policy['BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED'] = ''
         with self.assertRaises(lifecycle.Failure): self.run_control()

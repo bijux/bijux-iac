@@ -173,7 +173,9 @@ class Verifier:
         def read_effect(authenticated):
             require(canonical(authenticated) == canonical(claim), 'Bootstrap completion borrowed a different claim')
             registry = self.read_registry(subject)
+            self.remaining()
             public = self.read_public(subject)
+            self.remaining()
             checked = effect(claim, receipt, capability=capability, native=native,
                              registry=registry, public_digest=public)
             fresh()

@@ -1,12 +1,13 @@
 """Digest-only publication retains its own typed claim and durable exclusion."""
 import copy
+import hashlib
 import json
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from scripts.publication.images import bootstrap, claims, control, exclusion, history, publisher
-from scripts.publication.images.request import ImageRequest
+from scripts.publication.images.request import ImageRequest, canonical
 from tests.publication import test_image_claims as claim_fixtures
 from tests.publication import test_image_history as history_fixtures
 from tests.publication import test_image_lifecycle as lifecycle_fixtures
@@ -212,6 +213,88 @@ class TerminalBootstrapNativeTests(unittest.TestCase):
             else: self.frame['jobs']['jobs'][0]['run_attempt'] = True
             with self.subTest(mode=mode), self.assertRaises(ValueError): self.invoke()
             self.frame = original
+
+
+class BootstrapOriginAdapterTests(unittest.TestCase):
+    def setUp(self):
+        from tests.publication import test_image_claim_verification as origin_fixtures
+        from tests.publication.fixtures import zip_files
+        from tests.validation.fixtures import modules
+        fixture = origin_fixtures.ImageClaimVerificationTests(); fixture.setUp()
+        self.addCleanup(fixture.doCleanups); self.origin = fixture
+        settlement = BootstrapSettlementTests(); settlement.setUp(); self.settlement = settlement
+        self.claim = settlement.claim; self.row = settlement.row; self.events = []
+        fixture.paths['claim.json'].write_bytes(canonical(self.claim) + b'\n')
+        native = TerminalBootstrapNativeTests(); native.setUp(); self.native = native.frame
+        self.controller = copy.deepcopy(fixture.native)
+        self.controller_rows = [{'id': 81, 'name': claims.artifact_name(settlement.bootstrap, contract=settlement.contract)}]
+        self.target_rows = [{'id': 91, 'name': 'foundation-image-bootstrap-71-1'}]
+        self.receipt = {'request': settlement.bootstrap.subject(contract=settlement.contract),
+                        'status': 'awaiting-public-visibility'}
+        self.registry = {'authenticated': True, 'state': 'absent', 'complete': True}
+        self.public = {'authenticated': False, 'complete': True, 'graph': {'image_digest': 'sha256:' + 'b' * 64}}
+        def snapshot(name, value):
+            self.events.append(name); return copy.deepcopy(value)
+        self.controller_api = SimpleNamespace(snapshot=lambda _: snapshot('controller', self.controller),
+            pages=lambda *args: {'artifacts': copy.deepcopy(self.controller_rows)}, reserve_expansion=lambda _: None,
+            artifact=lambda *args, **kwargs: ({}, zip_files({name: path.read_bytes()
+                for name, path in fixture.paths.items()})), metadata=lambda _: {})
+        self.target_api = SimpleNamespace(snapshot=lambda _: snapshot('publisher', self.native),
+            pages=lambda *args: {'artifacts': copy.deepcopy(self.target_rows)}, reserve_expansion=lambda _: None,
+            artifact=lambda *args, **kwargs: ({}, zip_files({'bootstrap.json': canonical(self.receipt) + b'\n'})))
+        self.capability = SimpleNamespace(contracts=settlement.contract, trust=SimpleNamespace(ROOT_SHA256='f' * 64),
+            bootstrap=SimpleNamespace(verify_receipt=lambda value, **kwargs: value,
+                                      verify_public_digest=lambda value, subject: value))
+        def registry(subject):
+            self.events.append('registry'); return copy.deepcopy(self.registry)
+        def public(subject):
+            self.assertTrue(fixture.origins, 'Maintained origin must precede bootstrap effect use')
+            self.events.append('public'); return copy.deepcopy(self.public)
+        self.verifier = bootstrap.Verifier(root=fixture.directory.absolute(), image=settlement.promote,
+            capability=self.capability, controller_revision='c' * 40, controller_api=self.controller_api,
+            target_api=self.target_api, modules=(None, object(), SimpleNamespace(population=fixture.family), modules()[3]),
+            processes=SimpleNamespace(maintained=lambda module, *args, **kwargs: fixture.origin(*args, **kwargs)),
+            parser=lambda value: {}, trusted_root=fixture.directory / 'trust', output=fixture.directory / 'bootstrap-origin',
+            remaining=lambda: 200, read_registry=registry, read_public=public)
+        body = b'controller'
+        graph = {'nodes': [{'kind': 'root', 'repository': claims.CONTROLLER['repository'],
+            'revision': 'c' * 40, 'path': claims.CONTROLLER['workflow'], 'sha256': hashlib.sha256(body).hexdigest()}]}
+        self.patches = [patch.object(bootstrap, 'git', return_value=body),
+            patch.object(bootstrap.recovery, 'committed_inputs', return_value=fixture.inputs),
+            patch.object(bootstrap.claim_reads, 'source_closure', return_value=(graph, lambda *args: body)),
+            patch.object(bootstrap.source, 'current', side_effect=lambda api, repo, sha: self.events.append('source:' + repo))]
+        for value in self.patches: value.start(); self.addCleanup(value.stop)
+
+    def test_real_claim_and_archive_consumers_cache_origin_but_refresh_public_effect_and_native(self):
+        first = self.verifier(self.row)
+        self.assertEqual(first['completion'], 'public-bootstrap')
+        self.assertEqual(len(self.origin.origins), 1)
+        self.assertEqual(self.events.count('public'), 1)
+        self.assertEqual(self.events[-4:], ['controller', 'publisher', 'source:bijux/bijux-iac', 'source:bijux/bijux-std'])
+        self.assertEqual(self.verifier(self.row), first)
+        self.assertEqual(len(self.origin.origins), 1)
+        self.assertEqual(self.events.count('public'), 2)
+        self.native['run']['run_attempt'] = 2
+        with self.assertRaisesRegex(ValueError, 'publisher highest attempt'): self.verifier(self.row)
+
+    def test_slow_public_read_cannot_use_old_native_or_artifact_catalogue_and_signature_refusal_blocks(self):
+        self.verifier(self.row)
+        for changed in ('controller', 'publisher', 'artifacts'):
+            controller = copy.deepcopy(self.controller); native = copy.deepcopy(self.native)
+            rows = copy.deepcopy(self.target_rows)
+            def public(subject):
+                if changed == 'controller': self.controller['run']['run_attempt'] += 1
+                elif changed == 'publisher': self.native['run']['run_attempt'] += 1
+                else: self.target_rows[0]['id'] += 1
+                return copy.deepcopy(self.public)
+            self.verifier.read_public = public
+            with self.subTest(changed=changed), self.assertRaises(ValueError): self.verifier(self.row)
+            self.controller.clear(); self.controller.update(controller)
+            self.native.clear(); self.native.update(native)
+            self.target_rows[:] = rows
+        self.verifier.controller_revision = 'd' * 40; self.verifier.cache.clear()
+        with self.assertRaisesRegex(ValueError, 'installed current controller'): self.verifier(self.row)
+        self.assertEqual(len(self.origin.origins), 1)
 
 
 if __name__ == '__main__':
