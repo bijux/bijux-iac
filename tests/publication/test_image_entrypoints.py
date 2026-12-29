@@ -74,7 +74,11 @@ class ImageEntrypointTests(unittest.TestCase):
         stream = io.StringIO()
         with redirect_stdout(stream), patch.object(application, 'Controller', side_effect=ValueError('private-token-never-echo')):
             self.assertEqual(application.main(environment={}), 1)
-        self.assertEqual(json.loads(stream.getvalue()), {'status': 'blocked', 'error_type': 'ValueError', 'writer_grants': False})
+        self.assertEqual(json.loads(stream.getvalue()), {'status': 'blocked', 'error_type': 'ValueError',
+            'writer_grants': False, 'diagnostics_retained': False,
+            'failure': {'schema_version': 1, 'phase': 'controller-initialization',
+                        'guard': 'unclassified', 'app_request': None}})
+        self.assertNotIn('private-token-never-echo', stream.getvalue())
 
 
 if __name__ == '__main__': unittest.main()
