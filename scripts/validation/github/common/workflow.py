@@ -39,7 +39,8 @@ def render(callee_revision, *, root=ROOT, mode='production-qualification-only', 
                            'run': 'python3 -B -m scripts.validation.github.common.cli policy'}
     report = {'name': 'std / report', 'if': '${{ always() }}', 'needs': ['standard', 'policy'],
         'runs-on': 'ubuntu-24.04', 'timeout-minutes': 20, 'permissions': {'contents': 'read'},
-        'steps': [{'name': 'Require actual complete applicable common results', 'shell': 'bash',
+        'steps': [copy.deepcopy(standard_job['steps'][0]),
+            {'name': 'Require actual complete applicable common results', 'shell': 'bash',
             'env': {'STANDARD_RESULT': '${{ needs.standard.result }}', 'POLICY_RESULT': '${{ needs.policy.result }}'},
             'run': 'set -euo pipefail\ntest "$STANDARD_RESULT" = success\n'
                    'if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then test "$POLICY_RESULT" = skipped; '

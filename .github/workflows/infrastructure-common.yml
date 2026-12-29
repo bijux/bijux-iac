@@ -124,6 +124,17 @@
       },
       "steps": [
         {
+          "name": "Checkout exact tested infrastructure source",
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "repository": "bijux/bijux-iac",
+            "ref": "${{ github.sha }}",
+            "path": "tested-source",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
           "name": "Require actual complete applicable common results",
           "shell": "bash",
           "env": {
