@@ -4,7 +4,7 @@ from scripts.publication import controller as publication
 from scripts.publication import requests
 from scripts.publication.credentials import require
 from scripts.publication.github import claim_reads
-from scripts.publication.history import require_new_github_source
+from scripts.publication.history import CONSUMER_DOCUMENTATION, require_new_github_source
 from scripts.publication.images import application, controller_history, source
 from scripts.inventory.publication import documentation_destination
 from scripts.inventory.repositories import validated_inventory
@@ -57,13 +57,21 @@ class Controller(application.Controller):
         return self.history()
 
     def execute(self, request, environment):
-        require(request.repository in {'bijux-std', 'bijux-iac'} and request.source_pipeline_id is None,
-                'GitHub controller supports only native foundation requests')
+        require(request.source_pipeline_id is None and
+                (request.repository in {'bijux-std', 'bijux-iac'} or
+                 request.repository in CONSUMER_DOCUMENTATION and request.workflow == 'deploy-docs'),
+                'GitHub controller supports native foundations and selected consumer documentation')
         inventory = validated_inventory()
         request.validate(inventory)
         route = (documentation_destination(inventory, request.repository) if request.workflow == 'deploy-docs'
                  else {'repository': request.repository, 'path': None})
         target = route['repository']
+        if request.repository in CONSUMER_DOCUMENTATION:
+            require(target == request.repository,
+                    'Consumer documentation must publish from its own accepted source')
+            main = publication.default_public_reader(self.root, f'repos/bijux/{target}/commits/main')
+            require(isinstance(main, dict) and main.get('sha') == request.commit,
+                    'Consumer source must be its current GitHub main')
         commit = (request.commit if target == request.repository else
                   publication.default_public_reader(self.root, f'repos/bijux/{target}/commits/main').get('sha'))
         require(isinstance(commit, str) and re.fullmatch('[a-f0-9]{40}', commit),
