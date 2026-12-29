@@ -16,7 +16,7 @@ class RepositoryAuthorityTests(unittest.TestCase):
 
     def test_exact_routes_retain_hubs_and_nonexecuting_foundation_histories(self):
         oss = {'bijux-std', 'bijux-iac', 'bijux-core', 'bijux-atlas', 'bijux-canon',
-               'bijux-ontology', 'bijux-ro-crate-node', 'bijux-gnss'}
+               'bijux-ontology', 'bijux-gnss'}
         research = {'bijux-pollenomics', 'bijux-genomics', 'bijux-proteomics', 'bijux-phylogenetics'}
         hubs = {'bijux.github.io', 'bijux-masterclass'}
         self.assertEqual(set(self.repositories), oss | research | hubs)
@@ -97,7 +97,7 @@ class RepositoryAuthorityTests(unittest.TestCase):
         with patch('scripts.terraform.render.validated_inventory',return_value=inventory):
             after=render_payload()
         self.assertEqual(set(after['ruleset_repositories']),set(self.repositories)-{'bijux-std','bijux-iac'})
-        self.assertEqual(len(after['ruleset_repositories']),12)
+        self.assertEqual(len(after['ruleset_repositories']),11)
         self.assertIn('bijux-ontology',after['ruleset_repositories'])
 
     def test_inventory_validation_cannot_bypass_authority_policy(self):
@@ -129,7 +129,7 @@ class RepositoryAuthorityTests(unittest.TestCase):
         live={row['name'] for row in load_inventory()['repositories']}
         self.assertEqual(set(self.repositories),live)
         self.assertEqual(self.repositories['bijux-ontology']['authority']['status'],'planned')
-        self.assertEqual(len(live),14)
+        self.assertEqual(len(live),13)
 
     def test_only_known_control_planes_can_declare_enabled_publication(self):
         from scripts.inventory.authority import validate_authority

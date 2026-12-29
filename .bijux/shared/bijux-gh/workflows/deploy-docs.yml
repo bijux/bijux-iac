@@ -67,6 +67,12 @@ jobs:
             echo "Documentation standards require a full lowercase commit SHA" >&2
             exit 1
           fi
+          ui_pin=.github/standards/bijux-ui.sha
+          if [[ -e "$ui_pin" || -L "$ui_pin" ]]; then
+            [[ -f "$ui_pin" && ! -L "$ui_pin" ]] || { echo "UI source pin must be a regular file" >&2; exit 1; }
+            ui_ref="$(cat "$ui_pin")"
+            [[ "$ui_ref" =~ ^[0-9a-f]{40}$ ]] || { echo "UI source requires a full lowercase commit SHA" >&2; exit 1; }
+          fi
           source_root="$PWD/artifacts/accepted-standard"
           mkdir -p "$source_root"
           git -C "$source_root" init --quiet
@@ -79,6 +85,20 @@ jobs:
           fi
           printf 'BIJUX_STD_ROOT=%s\n' "$source_root" >> "$GITHUB_ENV"
           printf 'BIJUX_STD_REF=%s\n' "$accepted_ref" >> "$GITHUB_ENV"
+          if [[ -n "${ui_ref:-}" ]]; then
+            ui_root="$PWD/artifacts/accepted-ui"
+            mkdir -p "$ui_root"
+            git -C "$ui_root" init --quiet
+            git -C "$ui_root" remote add origin https://github.com/bijux/bijux-ui.git
+            git -C "$ui_root" fetch --quiet origin +refs/heads/main:refs/remotes/origin/main
+            git -C "$ui_root" merge-base --is-ancestor "$ui_ref" refs/remotes/origin/main || { echo "UI source must be in accepted main history" >&2; exit 1; }
+            git -C "$ui_root" checkout --quiet --detach "$ui_ref"
+            [[ "$(git -C "$ui_root" rev-parse HEAD)" == "$ui_ref" ]] || { echo "Fetched UI source does not match the accepted pin" >&2; exit 1; }
+            printf 'BIJUX_UI_ROOT=%s\n' "$ui_root" >> "$GITHUB_ENV"
+            printf 'BIJUX_UI_REF=%s\n' "$ui_ref" >> "$GITHUB_ENV"
+            printf 'BIJUX_DOCS_SYNC_SCRIPT=%s\n' "$ui_root/v1/tooling/sync_docs.sh" >> "$GITHUB_ENV"
+            printf 'BIJUX_DOCS_CONTRACT_GUARD=%s\n' "$ui_root/v1/shared/bijux-docs/tooling/quality/validate_bijux_docs_contract.py" >> "$GITHUB_ENV"
+          fi
 
       - name: Resolve docs deploy configuration
         id: config
@@ -264,6 +284,7 @@ jobs:
 
       - name: Build docs site
         env:
+          GH_TOKEN: ${{ github.token }}
           DOCS_BUILD_SITE_URL: ${{ steps.config.outputs.site_url }}
           SITE_URL: ${{ steps.config.outputs.site_url }}
           DOCS_COMMAND: ${{ steps.config.outputs.build_command }}
@@ -294,6 +315,7 @@ jobs:
       - name: Verify docs site
         if: ${{ steps.artifact.outputs.site_available == 'true' }}
         env:
+          GH_TOKEN: ${{ github.token }}
           DOCS_BUILD_SITE_URL: ${{ steps.config.outputs.site_url }}
           DOCS_SITE_DIR: ${{ steps.artifact.outputs.site_dir }}
           DOCS_COMMAND: ${{ steps.config.outputs.verify_command }}

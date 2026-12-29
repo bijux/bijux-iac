@@ -15,7 +15,7 @@ APPROVED_REPOSITORY_NAMES = (
     "bijux-iac", "bijux-std", "bijux.github.io", "bijux-masterclass",
     "bijux-genomics", "bijux-core", "bijux-atlas", "bijux-gnss",
     "bijux-canon", "bijux-pollenomics", "bijux-proteomics",
-    "bijux-phylogenetics", "bijux-ontology", "bijux-ro-crate-node",
+    "bijux-phylogenetics", "bijux-ontology",
 )
 
 BASELINE_REQUIRED_STATUS_CHECKS = {

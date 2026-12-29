@@ -22,6 +22,7 @@ class WorkflowExecutionPolicy(TypedDict, total=False):
     dependency_pull_requests: Literal["canonical", "skip-managed-jobs", "notification-only"]
     dependency_merge: Literal["canonical", "owner-consolidation"]
     main_verification: Literal["existing-events", "accepted-pull-request"]
+    review_decision: Literal["current-head"]
     publication_entrypoints: dict[str, PublicationEntrypoint]
 
 
@@ -81,7 +82,7 @@ def validate_policy(repository: dict, known_workflows: set[str]) -> WorkflowExec
         return None
     name = repository.get("name")
     policy = require_closed_object(repository["workflow_execution_policy"], {
-        "schema", "automatic_runs", "dependency_pull_requests", "dependency_merge", "main_verification", "publication_entrypoints",
+        "schema", "automatic_runs", "dependency_pull_requests", "dependency_merge", "main_verification", "publication_entrypoints", "review_decision",
     }, f"{name}.workflow_execution_policy")
     if type(policy.get("schema")) is not int or policy["schema"] != 1:
         raise ValueError(f"{name}.workflow_execution_policy.schema must be integer 1")
@@ -90,6 +91,7 @@ def validate_policy(repository: dict, known_workflows: set[str]) -> WorkflowExec
         ("dependency_pull_requests", {"canonical", "skip-managed-jobs", "notification-only"}),
         ("dependency_merge", {"canonical", "owner-consolidation"}),
         ("main_verification", {"existing-events", "accepted-pull-request"}),
+        ("review_decision", {"current-head"}),
     ]:
         if key in policy:
             _choice(policy[key], choices, f"{name}.{key}")
@@ -100,6 +102,8 @@ def validate_policy(repository: dict, known_workflows: set[str]) -> WorkflowExec
         raise ValueError("workflow_allowlist must be an array of managed workflow names")
     if len(set(allowlist)) != len(allowlist) or set(allowlist) - known_workflows:
         raise ValueError("workflow_allowlist must contain distinct canonical inventory names")
+    if policy.get("review_decision") == "current-head" and "pr-approval-policy" not in allowlist:
+        raise ValueError("current-head review requires the managed approval workflow")
     if "release-foundation-image" in allowlist and name not in {"bijux-std", "bijux-iac"}:
         raise ValueError("foundation image workflow is restricted to Std and IaC")
     if policy.get("dependency_pull_requests") == "notification-only":

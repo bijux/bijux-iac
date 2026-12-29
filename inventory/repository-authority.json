@@ -238,46 +238,6 @@
       }
     },
     {
-      "name": "bijux-ro-crate-node",
-      "authority": {
-        "current": {
-          "host": "github.com",
-          "path": "bijux/bijux-ro-crate-node",
-          "id": 1448868168,
-          "execution_provider": "github-actions"
-        },
-        "target": {
-          "host": "gitlab.com",
-          "path": "bijux-oss/bijux-ro-crate-node",
-          "id": null,
-          "execution_provider": "gitlab-ci"
-        },
-        "status": "planned",
-        "mirrors": [
-          {
-            "host": "github.com",
-            "path": "bijux/bijux-ro-crate-node",
-            "id": 1448868168,
-            "execution_enabled": false
-          },
-          {
-            "host": "gitlab.com",
-            "path": "bijux/bijux-ro-crate-node",
-            "id": null,
-            "execution_enabled": false
-          }
-        ],
-        "mirror_publication": {
-          "enabled": false,
-          "writer": "protected-publisher",
-          "branches": [
-            "main"
-          ],
-          "tags": "approved-immutable"
-        }
-      }
-    },
-    {
       "name": "bijux-gnss",
       "authority": {
         "current": {

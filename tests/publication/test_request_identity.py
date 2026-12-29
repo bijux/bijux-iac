@@ -18,7 +18,7 @@ class RequestIdentityTests(unittest.TestCase):
     def test_candidate_identity_is_bounded_ascii_even_for_credential_checks(self):
         for candidate in ['0', '01', '١٢٣', '1' * 21, '1\n']:
             with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, 'candidate'):
-                validate_request(load_inventory(), 'bijux-ro-crate-node', 'release-npm',
+                validate_request(load_inventory(), 'example-node-product', 'release-npm',
                                  'a' * 40, 'v1.2.3', require_published=False,
                                  candidate_run=candidate)
 

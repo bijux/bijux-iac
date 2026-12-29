@@ -104,7 +104,7 @@ class RulesetMembershipTests(unittest.TestCase):
         }
 
     def test_complete_unchanged_census_can_omit_resource_operations(self):
-        self.assertEqual(len(self.expected), 12)
+        self.assertEqual(len(self.expected), 11)
         self.assertNotIn('github_repository_ruleset.main["bijux-std"]', self.expected)
         validate_ruleset_plan(self.plan, self.inventory)
 

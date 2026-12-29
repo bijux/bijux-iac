@@ -1,7 +1,7 @@
 # Repository authority
 
-`inventory/repositories.json` covers the fourteen governed capability profiles,
-including Ontology and the existing RO-Crate Node workspace. Its required checks,
+`inventory/repositories.json` covers the thirteen governed capability profiles,
+including Ontology. The standalone RO-Crate product is outside this inventory. Its required checks,
 workflow execution and publication capabilities must match the exact accepted
 Bijux Std manifest. A local checkout or an unaccepted standards candidate cannot
 satisfy that dependency.
@@ -19,14 +19,14 @@ Every current row retains `settings: {}`. Per-repository settings overrides are
 unsupported because the complete family policy owns all setting values through
 `repository_settings_defaults`; equal and different overrides both refuse with
 that explicit policy reason. Canonical inventory roundtrips preserve the
-effective settings for all fourteen members.
+effective settings for all thirteen members.
 
 `inventory/repository-authority.json` records source ownership independently.
 Std and IaC now have GitHub development and integration authority, native
 verification, and synchronization disabled in both directions. Their exact
 canonical and personal GitLab identities remain nonexecuting historical records.
-The other twelve repositories retain GitHub development authority. The two hubs retain their
-existing publication backend and have no mirror routes. Ten other products have
+The other eleven repositories retain GitHub development authority. The two hubs retain their
+existing publication backend and have no mirror routes. Nine other products have
 planned GitLab targets, which do not change their current development authority.
 
 ## Declared roles
@@ -35,12 +35,12 @@ planned GitLab targets, which do not change their current development authority.
 | --- | --- |
 | `current` | Current canonical source identity and execution provider |
 | `target` | Intended canonical host/path, stable ID where verified, and provider |
-| `status` | `active` native authority for std/iac, `planned` for ten product routes, `retained` for both hubs |
+| `status` | `active` native authority for std/iac, `planned` for nine product routes, `retained` for both hubs |
 | `mirrors` | Nonexecuting GitLab history identities for native foundations; intended publication destinations for other planned routes |
 | `mirror_publication` | Completely disabled for both native foundations; planned product publication remains separate |
 
-Six planned product routes target `bijux-oss`: core, atlas, canon, ontology,
-RO-Crate Node and GNSS. Four target `bijux-edu`: pollenomics, genomics,
+Five planned product routes target `bijux-oss`: core, atlas, canon, ontology
+and GNSS. Four target `bijux-edu`: pollenomics, genomics,
 proteomics and phylogenetics. The documentation and Masterclass hubs retain
 GitHub, their Actions provider, protections and publication backend.
 
@@ -52,9 +52,9 @@ A desired route never substitutes for live API readback or accepted source.
 
 ## Governance by role
 
-The complete fourteen-member family remains available to capability and product
+The complete thirteen-member family remains available to capability and product
 publication validation. The legacy GitHub development projection contains only
-twelve repositories. Terraform rendering, ruleset discovery and imports,
+eleven repositories. Terraform rendering, ruleset discovery and imports,
 repository settings plans, legacy audits and check-producer collection all use
 that projection. Each plan rebuilds artifact-owned local Terraform state from
 fresh discovery, so removing the two mirror addresses does not plan destruction
@@ -159,8 +159,8 @@ read-only. Complete administrative reconciliation and historical recovery remain
 separate unfinished acceptance, so the declared full observation stays
 `unavailable` rather than claiming an unsupported complete match.
 
-The staged development sets are the existing twelve GitHub repositories, those
-twelve plus Std, and all fourteen after IaC follows Std. Both hubs and every
+The staged development sets are the eleven product and hub repositories, those
+eleven plus Std, and all thirteen after IaC follows Std. Both hubs and every
 unaffected product retain their complete existing payload. Qualification keeps
 current ownership. A frozen foundation has neither integration nor publication
 writer; freezing a previous GitHub owner retains its ruleset custody without
@@ -180,7 +180,7 @@ python3 -B -m scripts.terraform.workspace prepare \
 ```
 
 Use both `--std-profile github-owned --iac-profile github-owned` for the
-fourteen-member preview. Output files must be new ordinary files under
+thirteen-member preview. Output files must be new ordinary files under
 `artifacts/`; generation never edits current authority or committed Terraform
 inputs. Fresh staged workspaces retain the exact source declaration and rendered
 input hashes; changed source, generation or scope refuses replay. The independent
@@ -235,7 +235,7 @@ records, with synchronization disabled completely: no publisher, branches or
 tags in `mirror_publication`. This is a source consistency check, not provider
 proof or permission to apply settings. Desired state alone cannot select this
 shape. A post-transfer frozen/read-only state retains GitHub ownership and the
-same historical records; it cannot re-enroll the old writer. The other twelve
+same historical records; it cannot re-enroll the old writer. The other eleven
 repository roles retain their current independent contracts.
 
 The narrow authority PR must also regenerate `authority-governance.json` with

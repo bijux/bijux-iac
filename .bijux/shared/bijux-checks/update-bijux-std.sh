@@ -7,6 +7,20 @@ bash "${script_dir}/scripts/assert-index-visibility.sh" "${repo_root}"
 source "${script_dir}/scripts/standard-source-layout.sh"
 in_bijux_std_repo=0
 if is_standard_source_checkout "${repo_root}"; then in_bijux_std_repo=1; fi
+ui_pin="${repo_root}/.github/standards/bijux-ui.sha"
+ui_source_sha=""
+if [[ "${in_bijux_std_repo}" == 0 && ( -e "${ui_pin}" || -L "${ui_pin}" ) ]]; then
+  [[ -f "${ui_pin}" && ! -L "${ui_pin}" && ! -L "${repo_root}/.github" && ! -L "${repo_root}/.github/standards" ]] || {
+    echo 'ERROR: UI source selection requires a regular tracked pin' >&2; exit 1;
+  }
+  git -C "${repo_root}" ls-files --error-unmatch .github/standards/bijux-ui.sha >/dev/null || {
+    echo 'ERROR: UI source selection requires a regular tracked pin' >&2; exit 1;
+  }
+  ui_source_sha="$(cat "${ui_pin}")"
+  [[ "${ui_source_sha}" =~ ^[a-f0-9]{40}$ ]] || { echo 'ERROR: UI source selection requires a full lowercase SHA' >&2; exit 1; }
+fi
+ui_default_selection=0
+if [[ -n "${ui_source_sha}" && "${BIJUX_STD_CAPABILITIES+x}" != x ]]; then ui_default_selection=1; fi
 bijux_std_artifact_root="${repo_root}/artifacts/bijux-std"
 mkdir -p "${bijux_std_artifact_root}"
 default_config_path="${repo_root}/.bijux/shared/bijux-checks/bijux-std-checks.yml"
@@ -267,6 +281,17 @@ if [[ "${BIJUX_STD_CAPABILITIES+x}" == x ]]; then
   selected_directories="$("${directory_resolver}" --select "${remote_config}" "${BIJUX_STD_CAPABILITIES}")"
 else
   selected_directories="${remote_all_directories}"
+  if [[ "${ui_default_selection}" == 1 ]]; then
+    common_directories="$("${directory_resolver}" --select "${remote_config}" common)"
+    selected_directories=""
+    while IFS= read -r remote_dir_rel; do
+      [[ "${remote_dir_rel}" != "shared/bijux-docs" ]] || continue
+      local_dir_rel="$(resolve_local_rel "${remote_dir_rel}")"
+      if grep -Fxq "${remote_dir_rel}" <<<"${common_directories}" || [[ -e "${repo_root}/${local_dir_rel}" || -L "${repo_root}/${local_dir_rel}" || -e "${repo_root}/${remote_dir_rel}" || -L "${repo_root}/${remote_dir_rel}" ]]; then
+        selected_directories="${selected_directories}${selected_directories:+$'\n'}${remote_dir_rel}"
+      fi
+    done <<<"${remote_all_directories}"
+  fi
 fi
 while IFS= read -r selected_directory; do
   grep -Fxq "${selected_directory}" <<<"${remote_all_directories}" || { echo "ERROR: accepted capability references an unowned directory" >&2; exit 1; }
@@ -425,7 +450,7 @@ if [[ "${BIJUX_STD_UPDATE_DRY_RUN:-0}" == "1" ]]; then
   done
   while IFS= read -r remote_dir_rel; do
     local_dir_rel="$(resolve_local_rel "${remote_dir_rel}")"
-    if [[ -n "${BIJUX_STD_CAPABILITIES:-}" && "${in_bijux_std_repo}" == "0" ]] && ! grep -Fxq "${remote_dir_rel}" <<<"${selected_directories}" && [[ "${preserve_unselected}" == "0" && -d "${repo_root}/${local_dir_rel}" ]]; then
+    if [[ "${in_bijux_std_repo}" == "0" ]] && { [[ -n "${BIJUX_STD_CAPABILITIES:-}" ]] || [[ "${ui_default_selection}" == 1 ]]; } && ! grep -Fxq "${remote_dir_rel}" <<<"${selected_directories}" && [[ "${preserve_unselected}" == "0" && -d "${repo_root}/${local_dir_rel}" ]]; then
       printf 'Remove unselected managed directory %s\n' "${local_dir_rel}"
     fi
     if [[ "${local_dir_rel}" != "${remote_dir_rel}" && -d "${repo_root}/${remote_dir_rel}" ]] && grep -Fxq "${remote_dir_rel}" <<<"${selected_directories}"; then
@@ -434,6 +459,11 @@ if [[ "${BIJUX_STD_UPDATE_DRY_RUN:-0}" == "1" ]]; then
   done <<<"${all_directories}"
   echo "Verified standard refresh plan; managed consumer paths were not changed"
   exit 0
+fi
+if [[ "${ui_default_selection}" == 1 ]]; then
+  [[ -f "${ui_pin}" && ! -L "${ui_pin}" && "$(cat "${ui_pin}")" == "${ui_source_sha}" ]] || {
+    echo 'ERROR: UI source pin changed during standard refresh planning' >&2; exit 1;
+  }
 fi
 recovery_dir="$(mktemp -d "${bijux_std_artifact_root}/recovery-source.XXXXXX")"
 cp "${manifest_path}" "${recovery_dir}/shared-dir-sha256.txt"
@@ -490,7 +520,7 @@ for remote_dir_rel in "${update_dirs[@]}"; do
   fi
 done
 
-if [[ "${preserve_unselected}" == "0" && -n "${BIJUX_STD_CAPABILITIES:-}" && "${in_bijux_std_repo}" == "0" ]]; then
+if [[ "${preserve_unselected}" == "0" && "${in_bijux_std_repo}" == "0" ]] && { [[ -n "${BIJUX_STD_CAPABILITIES:-}" ]] || [[ "${ui_default_selection}" == 1 ]]; }; then
   while IFS= read -r remote_dir_rel; do
     if grep -Fxq "${remote_dir_rel}" <<<"${selected_directories}"; then
       continue

@@ -17,14 +17,8 @@ def literal(path: Path, name: str):
     return ast.literal_eval(declarations[0])
 
 
-def owners(root: Path = ROOT) -> dict:
+def owners(root: Path = ROOT, *, standards_only: bool = False) -> dict:
     partition_count=configured_partitions()
-    execution = root / "tests/bijux-docs/execution"
-    engines = json.loads((execution / "browser_partitions.json").read_text())["engines"]
-    batches = json.loads((execution / "browser_ownership/registry.json").read_text())["batches"]
-    catalogue = literal(root / "tests/bijux-docs/catalogue/execution.py", "GROUPS")
-    catalogue_paths = literal(root / "tests/bijux-docs/catalogue/execution.py", "ARTIFACT_PATHS")
-    renderers = literal(execution / "renderer_controls.py", "GROUPS")
     jobs = {}
 
     def add(name, operation, *, stage="validation", frontend=False, args=(), paths=(), needs=None):
@@ -38,6 +32,15 @@ def owners(root: Path = ROOT) -> dict:
     for index in range(1, partition_count):
         add(f"std / contracts / partition {index + 1}", "contracts", args=[index], needs=[])
     add("policy / canonical review", "policy", needs=[])
+    if standards_only:
+        add("std / report", "report", stage="acceptance", paths=["artifacts/ci/report", "artifacts/bijux-checks"])
+        return jobs
+    execution = root / "tests/bijux-docs/execution"
+    engines = json.loads((execution / "browser_partitions.json").read_text())["engines"]
+    batches = json.loads((execution / "browser_ownership/registry.json").read_text())["batches"]
+    catalogue = literal(root / "tests/bijux-docs/catalogue/execution.py", "GROUPS")
+    catalogue_paths = literal(root / "tests/bijux-docs/catalogue/execution.py", "ARTIFACT_PATHS")
+    renderers = literal(execution / "renderer_controls.py", "GROUPS")
     plan = ["std / input plan"]
     for group in catalogue:
         add("std / catalogue " + group, "catalogue", frontend=True, args=[group], needs=plan,

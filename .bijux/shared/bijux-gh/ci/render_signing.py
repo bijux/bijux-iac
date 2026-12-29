@@ -38,7 +38,7 @@ def source_inputs(*,include_github_policy=False):
         runtime_contract=dict(supply_lock_sha256=hashlib.sha256((package/'bijux_ci/runtime/supply.lock.json').read_bytes()).hexdigest(),
             interpretation='Source-owned locked bootstrap prerequisite with successful native job correlation; audit findings remain unresolved.'))
     if include_github_policy:
-        config.update(schema_version=2,family_profile='standards-with-github-policy')
+        config.update(schema_version=2,family_profile='standards-with-github-policy', standards_only_enabled=True)
         config['admissions']={'bijux/bijux-std':config['admissions']['bijux/bijux-std']}
         config['admissions']['bijux/bijux-std']['roots']['review']=['.github/workflows/review-decision.yml']
     result['accepted-contract.json']=json.dumps(config,sort_keys=True,separators=(',',':')).encode()

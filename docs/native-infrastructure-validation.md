@@ -14,7 +14,7 @@ The root `.github/workflows/github-governance-plan.yml` executes five duties:
 | Terraform formatting | `iac / terraform format` | `make terraform-format-check` |
 | Read-only provider initialization and validation | `iac / terraform validation` | `make terraform-validate` |
 | Exact accepted standards | `iac / pinned standards` | `make bijux-std-checks` |
-| Read-only public twelve-repository planning | `iac / plan` | `scripts.execution.application plan` |
+| Read-only public eleven-repository planning | `iac / plan` | `scripts.execution.application plan` |
 
 Every duty uses the same reviewed Terraform installer and immutable neutral runtime
 as the existing validation route. Archive and executable identities are verified
@@ -27,7 +27,7 @@ mode has a version-2 receipt and cannot borrow an anonymous receipt. This does
 not add an App grant or an authenticated fallback. Metadata must still identify
 the admitted public repository. Both Python and Terraform children use the same
 bounded loopback snapshot without receiving its token; mutating methods and
-caller-supplied credentials are refused. The existing twelve-repository inventory,
+caller-supplied credentials are refused. The existing eleven-repository inventory,
 nonprivileged plan interpretation and application prohibition are unchanged.
 Hidden fields remain unavailable. Only successful sanitized JSON
 receipts are admitted; command logs, state and credentials are not uploaded.

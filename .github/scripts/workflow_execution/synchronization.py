@@ -1,6 +1,7 @@
 """Protect checkout identity, consumer work and the complete generated commit."""
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import stat
@@ -38,24 +39,102 @@ def admit_index_visibility(root: Path) -> None:
                 raise ValueError("index flags must expose every tracked path before synchronization")
 
 
-def admit_git_attributes(root: Path, paths: set[str]) -> None:
-    """Refuse byte-transforming checkout/staging rules before managed writes."""
+def admit_git_attributes(root: Path, paths: set[str]) -> set[str]:
+    """Admit only untransformed attributes and explicitly qualified auto/LF paths."""
     if git(root, "config", "--default=false", "--get", "core.autocrlf").lower() not in {"false", "no", "off", "0"}:
         raise ValueError("transforming Git configuration is unsupported: core.autocrlf")
     if git(root, "config", "--default=native", "--get", "core.eol").lower() not in {"native", "lf"}:
         raise ValueError("transforming Git configuration is unsupported: core.eol")
     if not paths:
-        return
+        return set()
     result = subprocess.run(["git", "-C", str(root), "check-attr", "-z", "--stdin",
                              "filter", "working-tree-encoding", "ident", "text", "eol"],
                             input=("\0".join(sorted(paths)) + "\0").encode(), check=True, capture_output=True)
     fields = result.stdout.split(b"\0")
     if fields[-1:] != [b""] or (len(fields) - 1) % 3:
         raise ValueError("cannot qualify complete Git attributes")
+    attributes: dict[str, dict[str, bytes]] = {}
     for index in range(0, len(fields) - 1, 3):
         path, attribute, value = fields[index:index + 3]
-        if value not in {b"unspecified", b"unset"}:
-            raise ValueError(f"transforming Git attribute is unsupported: {os.fsdecode(path)} {os.fsdecode(attribute)}")
+        attributes.setdefault(os.fsdecode(path), {})[os.fsdecode(attribute)] = value
+    names = {"filter", "working-tree-encoding", "ident", "text", "eol"}
+    if set(attributes) != paths or any(set(values) != names for values in attributes.values()):
+        raise ValueError("cannot qualify complete Git attributes")
+    qualified = set()
+    for path, values in attributes.items():
+        for attribute in ("filter", "working-tree-encoding", "ident"):
+            if values.get(attribute) not in {b"unspecified", b"unset"}:
+                raise ValueError(f"transforming Git attribute is unsupported: {path} {attribute}")
+        text, eol = values.get("text"), values.get("eol")
+        if text == b"auto" and eol == b"lf":
+            qualified.add(path)
+        elif text == b"unset" and eol in {b"unspecified", b"unset", b"lf"}:
+            continue
+        elif text == b"unspecified" and eol in {b"unspecified", b"unset"}:
+            continue
+        else:
+            raise ValueError(f"transforming Git attribute is unsupported: {path} text/eol")
+    return qualified
+
+
+def admit_raw_tracked_bytes(root: Path, *, exclude: frozenset[str] | set[str] = frozenset()) -> None:
+    """Detect worktree edits that Git's clean conversion can otherwise hide."""
+    records = subprocess.run(["git", "-C", str(root), "ls-files", "--stage", "-z"],
+                             check=True, capture_output=True).stdout.split(b"\0")
+    for record in filter(None, records):
+        metadata, raw_path = record.split(b"\t", 1)
+        mode, identity, stage = metadata.split()
+        relative = os.fsdecode(raw_path)
+        if relative in exclude:
+            continue
+        if stage != b"0" or mode not in {b"100644", b"100755", b"120000"}:
+            raise ValueError(f"raw tracked bytes require a regular or symbolic Git entry: {relative}")
+        path = root / relative
+        try:
+            for parent in path.relative_to(root).parents:
+                if parent != Path('.') and (root / parent).is_symlink():
+                    raise ValueError(f"raw tracked bytes require unaliased ancestors: {relative}")
+            info = path.lstat()
+            if len(identity) not in {40, 64}:
+                raise ValueError(f"raw tracked bytes require a supported object identity: {relative}")
+            digest = hashlib.sha1() if len(identity) == 40 else hashlib.sha256()
+            if mode == b"120000" and stat.S_ISLNK(info.st_mode):
+                content = os.fsencode(os.readlink(path))
+                if path.lstat().st_ino != info.st_ino:
+                    raise ValueError(f"raw tracked bytes changed during inspection: {relative}")
+                digest.update(b"blob " + str(len(content)).encode() + b"\0" + content)
+            elif mode != b"120000" and stat.S_ISREG(info.st_mode):
+                descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+                with os.fdopen(descriptor, "rb") as stream:
+                    opened = os.fstat(stream.fileno())
+                    if not stat.S_ISREG(opened.st_mode) or (info.st_dev, info.st_ino) != (opened.st_dev, opened.st_ino):
+                        raise ValueError(f"raw tracked bytes changed during inspection: {relative}")
+                    digest.update(b"blob " + str(opened.st_size).encode() + b"\0")
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                    after = os.fstat(stream.fileno())
+                    if (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns) != (
+                        after.st_size, after.st_mtime_ns, after.st_ctime_ns
+                    ) or (path.lstat().st_dev, path.lstat().st_ino) != (opened.st_dev, opened.st_ino):
+                        raise ValueError(f"raw tracked bytes changed during inspection: {relative}")
+            else:
+                raise ValueError(f"raw tracked bytes require the indexed file type: {relative}")
+        except OSError as error:
+            raise ValueError(f"raw tracked bytes are unavailable: {relative}") from error
+        if digest.hexdigest().encode() != identity:
+            raise ValueError(f"preserve raw tracked bytes before synchronization: {relative}")
+
+
+def admit_reviewed_bytes(root: Path, reviewed: dict[str, tuple[bytes, bool] | None]) -> None:
+    """Refuse candidates Git would normalize before any managed output is written."""
+    paths = {path for path, value in reviewed.items() if value is not None}
+    for relative in admit_git_attributes(root, paths):
+        body = reviewed[relative][0]
+        # Reject all CRLF under auto/LF, even when Git might classify the file as
+        # binary. This avoids invoking a potentially changing clean filter while
+        # proving the accepted text bytes cannot undergo newline conversion.
+        if b"\r\n" in body:
+            raise ValueError(f"generated bytes would be transformed by Git: {relative}")
 
 
 def admit_checkout(root: Path, repository: str, *, branch: str | None = None) -> dict:
@@ -75,7 +154,8 @@ def admit_checkout(root: Path, repository: str, *, branch: str | None = None) ->
         raise ValueError(f"target branch must be {branch}: {repository} is on {current}")
     admit_index_visibility(root)
     tracked = set(git(root, "ls-files", "-z").split("\0")) - {""}
-    admit_git_attributes(root, tracked)
+    if admit_git_attributes(root, tracked):
+        admit_raw_tracked_bytes(root)
     if git(root, "status", "--porcelain=v1", "--untracked-files=all"):
         raise ValueError(f"preserve staged, unstaged and untracked target work before synchronization: {repository}")
     common = Path(git(root, "rev-parse", "--git-common-dir"))
@@ -141,7 +221,7 @@ def commit_paths(root: Path, owned: set[str], message: str, *,
                  reviewed: dict[str, tuple[bytes, bool] | None] | None = None) -> bool:
     """Stage a finite reviewed set and compare the entire index and resulting tree."""
     admit_index_visibility(root)
-    admit_git_attributes(root, owned)
+    qualified = admit_git_attributes(root, owned)
     if git(root, "diff", "--cached", "--name-only"):
         raise ValueError("preserve the pre-existing index before generated staging")
     changed = set(git(root, "diff", "--name-only", "-z", "HEAD").split("\0")) - {""}
@@ -152,6 +232,9 @@ def commit_paths(root: Path, owned: set[str], message: str, *,
         raise ValueError(f"generated change escaped the reviewed owned path set: {sorted(changed - owned)}")
     if reviewed is None or set(reviewed) != owned:
         raise ValueError("generated staging requires a complete independently reviewed byte and mode plan")
+    if qualified:
+        admit_raw_tracked_bytes(root, exclude=owned)
+        admit_reviewed_bytes(root, reviewed)
     for relative in sorted(changed):
         expected = reviewed[relative]
         path = root / relative
@@ -186,6 +269,8 @@ def commit_paths(root: Path, owned: set[str], message: str, *,
         body = subprocess.check_output(["git", "-C", str(root), "cat-file", "blob", identity])
         if body != expected[0]:
             raise ValueError(f"staged blob differs from reviewed generation plan: {relative}")
+    if qualified:
+        admit_raw_tracked_bytes(root)
     tree = git(root, "write-tree")
     git(root, "commit", "-m", message)
     if git(root, "rev-parse", "HEAD^{tree}") != tree or git(root, "rev-parse", "HEAD^") != parent:
