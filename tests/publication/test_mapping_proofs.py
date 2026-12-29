@@ -117,4 +117,3 @@ class MappingProofTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'exact recorded bytes'): self.verifier(self.row)
         self.assertIsNone(self.verifier.cached)
         self.assertEqual(self.fixture.origins, [])
-

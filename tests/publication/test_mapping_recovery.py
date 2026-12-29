@@ -14,6 +14,9 @@ from tests.publication import test_image_claims as claim_fixtures
 from tests.publication import test_image_control as control_fixtures
 from tests.publication import test_image_publisher as publisher_fixtures
 from tests.publication import test_image_history as history_fixtures
+from tests.publication import test_image_lifecycle as lifecycle_fixtures
+from scripts.publication.images import lifecycle
+from scripts.publication.github import claims as claim_cli
 
 
 class MappingRepairRequestTests(unittest.TestCase):
@@ -227,6 +230,22 @@ class MappingRepairPublisherTests(unittest.TestCase):
         self.subject.pop('signer_revision'); self.subject['operation'] = 'promote'
         with self.assertRaises(ValueError): self.invoke()
 
+    def test_cli_stage_uses_code_revision_and_only_release_origin_for_mapping_repair(self):
+        environment = {'GITHUB_REPOSITORY': self.subject['repository'],
+            'GITHUB_REPOSITORY_ID': str(self.subject['repository_id']),
+            'GITHUB_REPOSITORY_OWNER_ID': str(self.subject['owner_id']),
+            'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF': 'refs/heads/main',
+            'GITHUB_SHA': self.subject['signer_revision'], 'GITHUB_RUN_ID': '71',
+            'GITHUB_RUN_ATTEMPT': '1', 'GITHUB_JOB': 'release_origin'}
+        claim_cli.invocation(self.subject, run_id=71, attempt=1, purpose='mapping-repair', environment=environment)
+        for key, value in (('GITHUB_SHA', self.subject['source_revision']), ('GITHUB_JOB', 'promote'),
+                           ('GITHUB_RUN_ATTEMPT', '2'), ('GITHUB_REPOSITORY_ID', '1223469411')):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                claim_cli.invocation(self.subject, run_id=71, attempt=1, purpose='mapping-repair',
+                                     environment={**environment, key: value})
+        with self.assertRaises(ValueError):
+            claim_cli.invocation(self.subject, run_id=71, attempt=1, purpose='copy', environment=environment)
+
 
 class MappingRepairHistoryTests(MappingRepairClaimTests):
     def setUp(self):
@@ -305,3 +324,42 @@ class MappingRepairHistoryTests(MappingRepairClaimTests):
     def test_saved_verdict_cannot_replace_live_original_signature_and_effect_callback(self):
         with self.assertRaises(ValueError): self.reduce(self.row, verify={'status': 'verified'})
         with self.assertRaises(ValueError): self.reduce(self.row, verify=lambda _: {'repair': self.observe(self.create())})
+
+
+class MappingRepairLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        fixture = lifecycle_fixtures.ImageLifecycleTests(); fixture.setUp()
+        self.fixture = fixture; self.addCleanup(fixture.doCleanups)
+        fixture.image = ImageRequest.bind('bijux-std', {**fixture.image.inputs(), 'operation': 'repair-mapping'},
+                                          contract=fixture.contract, signer_revision='f' * 40)
+        fixture.source['commit'] = 'f' * 40; fixture.publisher['source_revision'] = 'f' * 40
+        self.reads = []
+
+    def lease(self, census):
+        self.reads.append(copy.deepcopy(census))
+        return {'decision': {'dispatch_allowed': True, 'status': 'unclaimed'},
+                'settled_publishers': [{'represented': 'live original proof boundary'}]}
+
+    def test_repair_keeps_asset_only_identity_and_600_second_claim_after_final_history(self):
+        result = self.fixture.run_image(verify_mapping_history=self.lease)
+        self.assertEqual(len(self.reads), 2)
+        claim = result['publication_claim']
+        self.assertEqual(claim['expires_at'] - claim['issued_at'], 600)
+        self.assertEqual(claim['publisher']['source_revision'], 'f' * 40)
+        self.assertEqual(claim['request']['subject']['source_revision'], 'a' * 40)
+        self.assertEqual(result['operation_identity']['intent']['source_commit'], 'f' * 40)
+        self.assertEqual(len([row for row in self.fixture.calls if row[0] == 'POST']), 1)
+
+    def test_missing_live_history_or_old_image_used_as_current_code_cannot_dispatch(self):
+        with self.assertRaises(ValueError): self.fixture.run_image()
+        self.fixture.source['commit'] = 'a' * 40
+        with self.assertRaises(lifecycle.Failure): self.fixture.run_image(verify_mapping_history=self.lease)
+        self.assertFalse(any(row[0] == 'POST' for row in self.fixture.calls))
+
+    def test_final_history_latency_cannot_borrow_stale_repair_source(self):
+        def drift(census):
+            result = self.lease(census)
+            if len(self.reads) == 2: self.fixture.source['commit'] = 'e' * 40
+            return result
+        with self.assertRaises(lifecycle.Failure): self.fixture.run_image(verify_mapping_history=drift)
+        self.assertFalse(any(row[0] == 'POST' for row in self.fixture.calls))

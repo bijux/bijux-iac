@@ -16,7 +16,9 @@ def main():
         checkout, capability = load_api(ROOT)
         modules = owning_modules(ROOT, checkout=checkout)
         api = modules[-1].NativeAPI('bijux/bijux-iac', os.environ.get('GH_TOKEN', ''))
-        admit_request(ROOT, os.environ, contract=capability.contracts, api=api)
+        from scripts.standards.source import git
+        admit_request(ROOT, os.environ, contract=capability.contracts, api=api,
+                      signer_revision=git(checkout, 'rev-parse', 'HEAD'))
         print('Source-owned foundation request admitted before protected credentials; no dispatch performed')
         return
     require_controller(ROOT, 'github')

@@ -20,8 +20,10 @@ from scripts.publication.credentials import require
 from scripts.publication.github import claim_reads
 from scripts.publication.images import artifacts, boundary, candidate, client, control, controller, controller_history
 from scripts.publication.images import bootstrap, diagnostics, issuer, lifecycle, publisher, recovery, registry, runtime, source
+from scripts.publication.images import claims, mapping_proofs, mapping_recovery
 from scripts.publication.images.request import canonical
 from scripts.standards import ci, images
+from scripts.standards.source import git
 
 
 class Controller:
@@ -33,7 +35,8 @@ class Controller:
         self.failure_phase = 'controller-initialization'; self.last_app_request = None
         self.budget = InvocationBudget(); self.started_control = False
         self.checkout, self.capability = images.load_api(self.root)
-        self.request = control.ControlRequest.from_environment(environment, contract=self.capability.contracts)
+        self.request = control.ControlRequest.from_environment(environment, contract=self.capability.contracts,
+            signer_revision=git(self.checkout, 'rev-parse', 'HEAD'))
         self.modules = ci.load_ci(self.root, checkout=self.checkout)
         self.output = claim_reads.fresh_directory(self.root / 'artifacts/publication/image-control')
         self.http_calls = 0; self.registry_reads = 0
@@ -97,13 +100,14 @@ class Controller:
         self.started_control = True; self.failure_phase = 'controller-entry'
         contract = self.capability.contracts; image = self.request.image
         subject = image.subject(contract=contract); environment = self.environment
+        repair = subject['operation'] == 'repair-mapping'; code = claims.publisher_revision(subject)
         operation = ProductRequest(self.request.operation, image.repository, contract.WORKFLOW,
-            subject['source_revision'], subject['release_tag'], str(subject['candidate_run']))
+            code, subject['release_tag'], str(subject['candidate_run']))
         self.journal({'version': 1, 'authority': 'manual-publication-request', 'status': 'operation-not-completed',
             'operation': self.request.operation, 'controller': self.initial,
             'foundation_image_request': image.identity(contract=contract),
             'operation_identity': requests.operation_identity(operation, {'repository': image.repository,
-                'commit': subject['source_revision'], 'path': None}),
+                'commit': code, 'path': None}),
             'remote_writes': False, 'remote_write_attempted': False})
         self.failure_phase = 'app-credential'
         require(environment.get('BIJUX_PUBLICATION_APP_ID') == str(credentials.APP_ID)
@@ -119,11 +123,11 @@ class Controller:
                 and actual.get('type') == 'Bot', 'Selected App actor numeric identity differs')
         if self.request.operation == 'verify-credential':
             request = ProductRequest('verify-credential', image.repository, contract.WORKFLOW,
-                subject['source_revision'], subject['release_tag'], str(subject['candidate_run']))
+                code, subject['release_tag'], str(subject['candidate_run']))
             result = {'version': 1, 'authority': 'manual-publication-request', 'status': 'credential-verified',
                 'operation': 'verify-credential', 'controller': self.initial, 'foundation_image_request': image.identity(contract=contract),
                 'operation_identity': requests.operation_identity(request, {'repository': image.repository,
-                    'commit': subject['source_revision'], 'path': None}),
+                    'commit': code, 'path': None}),
                 'remote_writes': False, 'remote_write_attempted': False}
             self.journal(result); return result
         self.failure_phase = 'source-proof-runtime'
@@ -132,12 +136,12 @@ class Controller:
         target = claim_reads.Reader(subject['repository'], broker=target_broker, shared_requests=True,
             blob_cache=self.source_blobs,
             native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
-            actions=tuple(self.controller_api.actions), source_revision=subject['source_revision'])
+            actions=tuple(self.controller_api.actions), source_revision=code)
         self.failure_readers['publisher'] = target
         sources = Sources(target)
         trust = self.capability.trust.materialize(claim_reads.fresh_directory(self.output / 'trust'))
         self.failure_phase = 'source-proof'
-        proof = source.prepare(self.root, image.repository, subject['source_revision'], self.request.source_run_id,
+        proof = source.prepare(self.root, image.repository, code, self.request.source_run_id,
             self.request.source_run_attempt, api=target, source_bytes=sources, metadata=target.metadata,
             modules=getattr(self, 'source_modules', self.modules), parser=self.parser, trusted_root=trust,
             trusted_root_sha256=self.capability.trust.ROOT_SHA256)
@@ -145,17 +149,20 @@ class Controller:
             native_class=self.modules[-1].NativeAPI, budget=self.budget, account_http=self.reserve_http)
         self.failure_binary = binary
         self.failure_phase = 'candidate-proof'
-        prepared = candidate.prepare(image, capability=self.capability, api=target, binary=binary,
+        prepared = None if repair else candidate.prepare(image, capability=self.capability, api=target, binary=binary,
             source_root=self.checkout if image.repository == 'bijux-std' else self.root,
             sources=sources, parser=self.parser, modules=self.modules, processes=self.processes,
             trusted_root=trust, output=self.output / 'candidate')
+        image_workflow = source.workflow(target, self.capability.contracts.profile(subject['repository'])['workflow'])
         self.failure_phase = 'registry-runtime'
         registry_reader = registry.open_reader(self.capability, subject, broker=self.broker,
             output=self.output, token=environment.get('GH_TOKEN', ''), actor='bijux')
         anonymous = {}; public_reads = 0
         def public_digest(previous):
             nonlocal public_reads
-            require(canonical({**previous, 'operation': subject['operation']}) == canonical(subject),
+            comparison = {**previous, 'operation': subject['operation']}
+            if repair: comparison['signer_revision'] = subject['signer_revision']
+            require(canonical(comparison) == canonical(subject),
                     'Public digest observation cannot borrow another source or candidate')
             if not anonymous:
                 anonymous['reader'] = registry.open_reader(self.capability, subject, broker=self.broker,
@@ -167,7 +174,8 @@ class Controller:
             return self.capability.bootstrap.verify_public_digest(value, previous)
         def publisher_admission(_subject):
             require(source.workflow(target, self.capability.contracts.profile(subject['repository'])['workflow'])
-                    == prepared.summary()['workflow_id'], 'Owning image publisher workflow changed')
+                    == (image_workflow if repair else prepared.summary()['workflow_id']),
+                    'Owning image publisher workflow changed')
             prefix = 'repos/' + subject['repository'] + '/actions/variables/'
             require(app.read(prefix + 'BIJUX_FOUNDATION_IMAGE_PUBLICATION_ENABLED').get('value') == 'true'
                     and app.read(prefix + 'BIJUX_FOUNDATION_CONTROLLER_REVISION').get('value') == self.initial['commit_sha']
@@ -176,10 +184,11 @@ class Controller:
             self.registry_reads += 1
             fact = boundary.observe(subject, read_registry=lambda: registry_reader.read(self.output / ('registry-' + str(self.registry_reads))),
                 registry_fact=self.capability.promotion.registry_fact)
-            require(fact['registry_before']['state'] != 'present',
+            require(fact['registry_before']['state'] == 'present' if repair else fact['registry_before']['state'] != 'present',
                     'Existing version recovery is unavailable; no overwrite or inferred successful receipt')
-            result = {'status': 'admitted', 'repository': subject['repository'], 'commit': subject['source_revision'],
-                    'candidate': prepared.summary(), 'current_writer_boundary': fact}
+            result = {'status': 'admitted', 'repository': subject['repository'], 'commit': code,
+                    'candidate': (self.capability.mapping_recovery.recorded(subject) if repair else prepared.summary()),
+                    'current_writer_boundary': fact}
             if subject['operation'] == 'promote':
                 require(fact['registry_before']['state'] == 'absent',
                         'Promotion requires complete authenticated version absence after digest bootstrap')
@@ -195,6 +204,23 @@ class Controller:
             return value
         historical = {}
         bootstrap_history = {}
+        mapping_history = {}
+        def mapping_registry(previous):
+            require(previous['destination'] == subject['destination']
+                    and previous['release_tag'] == subject['release_tag'],
+                    'Mapping repair cannot borrow another package/version registry observation')
+            self.registry_reads += 1
+            return registry_reader.read(self.output / ('mapping-registry-' + str(self.registry_reads)))
+        def mapping_verifier():
+            if not mapping_history:
+                mapping_history['verifier'] = mapping_proofs.Verifier(root=self.root, image=image,
+                    capability=self.capability, controller_revision=self.initial['commit_sha'],
+                    controller_api=self.controller_api, target_api=target, modules=self.modules,
+                    processes=self.processes, parser=self.parser, trusted_root=trust,
+                    output=self.output / 'mapping-promotion', remaining=self.remaining,
+                    read_registry=mapping_registry,
+                    read_public=public_digest)
+            return mapping_history['verifier']
         def settle_bootstrap(row):
             if not bootstrap_history:
                 prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker, shared_requests=True,
@@ -245,8 +271,8 @@ class Controller:
             accepted = proof.fresh()
             native = controller.admit(self.root, environment, api=self.controller_api,
                 population=self.modules[2].population)
-            prepared.fresh()
-            source.current(target, subject['repository'], subject['source_revision'])
+            if prepared is not None: prepared.fresh()
+            source.current(target, subject['repository'], code)
             source.current(self.controller_api, 'bijux/bijux-iac', self.initial['commit_sha'])
             self.remaining()
             return {'controller': native, 'source': accepted, 'publisher': destination}
@@ -259,7 +285,10 @@ class Controller:
             observe_publisher=lambda identifier: publisher.current_run(target, subject, identifier),
             retain=self.journal, publish_claim=lambda claim, name:
                 bool(issuer.emit(self.root, image, claim, contract=contract, environment=environment)),
-            verify_pre_copy=settle_prior, verify_bootstrap=settle_bootstrap, final_admission=final_admission)
+            verify_pre_copy=settle_prior, verify_bootstrap=settle_bootstrap,
+            verify_mapping_history=(lambda census: mapping_recovery.available(image, census,
+                capability=self.capability, verify=mapping_verifier())) if repair else None,
+            final_admission=final_admission)
         with (self.output / 'source-proof.json').open('xb') as stream: stream.write(canonical(proof.result) + b'\n')
         with (self.output / 'history-observation.json').open('xb') as stream: stream.write(canonical(history.observation()) + b'\n')
         self.remaining()

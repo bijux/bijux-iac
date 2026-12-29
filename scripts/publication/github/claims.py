@@ -21,6 +21,7 @@ from scripts.io.source import source_bytes
 from scripts.publication.credentials import require
 from scripts.publication.github import claim_reads
 from scripts.publication.images import claims as contract_claims, publisher, verification, registry as registry_reads
+from scripts.publication.images import mapping_proofs
 from scripts.publication.images.request import ImageRequest, canonical
 from scripts.standards import ci, images
 from scripts.standards.source import clean_checkout, git
@@ -29,11 +30,13 @@ _SESSION = object()
 
 
 def invocation(request, *, run_id, attempt, purpose, environment):
-    require(purpose in {'copy', 'release-receipt'} and all(contract_claims.positive(value) for value in (run_id, attempt)),
+    require(purpose in {'copy', 'release-receipt', 'mapping-repair'}
+            and (purpose == 'mapping-repair') == (request.get('operation') == 'repair-mapping')
+            and all(contract_claims.positive(value) for value in (run_id, attempt)),
             'Exact native claim-use stage, run and attempt required')
     expected = {'GITHUB_REPOSITORY': request['repository'], 'GITHUB_REPOSITORY_ID': str(request['repository_id']),
         'GITHUB_REPOSITORY_OWNER_ID': str(request['owner_id']), 'GITHUB_EVENT_NAME': 'workflow_dispatch',
-        'GITHUB_REF': 'refs/heads/main', 'GITHUB_SHA': request['source_revision'],
+        'GITHUB_REF': 'refs/heads/main', 'GITHUB_SHA': contract_claims.publisher_revision(request),
         'GITHUB_RUN_ID': str(run_id), 'GITHUB_RUN_ATTEMPT': str(attempt),
         'GITHUB_JOB': 'promote' if purpose == 'copy' else 'release_origin'}
     require(all(environment.get(key) == value for key, value in expected.items())
@@ -49,7 +52,7 @@ def current_controller(api, revision):
 
 
 def current_target(api, subject, *, contract, run_id, attempt, purpose, frame=None):
-    require(api.request('/commits/main').get('sha') == subject['source_revision']
+    require(api.request('/commits/main').get('sha') == contract_claims.publisher_revision(subject)
             and api.request('/branches/main').get('protected') is True,
             'Claim target source is no longer its current protected accepted main')
     frame = api.snapshot(run_id) if frame is None else frame
@@ -128,9 +131,12 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
         'Claim consumer must execute exact installed official IaC source')
     checkout, api = images.load_api(root, checkout=standard_source)
     identity = api.contracts.request_identity(request)
-    image = ImageRequest.bind(identity['repository'], identity['inputs'], contract=api.contracts)
+    code = git(checkout, 'rev-parse', 'HEAD')
+    image = ImageRequest.bind(identity['repository'], identity['inputs'], contract=api.contracts,
+        signer_revision=code if request.get('operation') == 'repair-mapping' else None)
     subject = image.subject(contract=api.contracts)
-    require(subject['operation'] in {'bootstrap', 'promote'}, 'Only explicit bootstrap or promotion has an issued controller claim')
+    require(canonical(subject) == canonical(request), 'Claim request differs from independently accepted publisher source context')
+    require(subject['operation'] in {'bootstrap', 'promote', 'repair-mapping'}, 'Only explicit source-owned publication has an issued controller claim')
     invocation(subject, run_id=publisher_run_id, attempt=publisher_attempt, purpose=purpose, environment=os.environ)
     expected_inputs = claim_reads.accepted_inputs(root, controller_revision)
     output = claim_reads.fresh_directory(artifacts_root)
@@ -142,10 +148,12 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
     if parser is None:
         bootstrap = importlib.import_module(attestation.__package__.removesuffix('.provenance') + '.runtime.bootstrap')
         parser = claim_reads.StructuralParser(bootstrap, processes)
+    blobs = claim_reads.SourceBlobs(broker) if purpose == 'mapping-repair' else None
     controller_api = claim_reads.Reader(contract_claims.CONTROLLER['repository'],
-        broker=broker, native_class=native.NativeAPI, closure=closure, shared_requests=True)
+        broker=broker, native_class=native.NativeAPI, closure=closure, blob_cache=blobs,
+        shared_requests=True)
     target_api = claim_reads.Reader(subject['repository'], broker=broker, native_class=native.NativeAPI,
-                                    closure=closure, shared_requests=True)
+        closure=closure, blob_cache=blobs, shared_requests=True)
     expected_publisher = current_target(target_api, subject, contract=api.contracts,
         run_id=publisher_run_id, attempt=publisher_attempt, purpose=purpose)
     current_controller(controller_api, controller_revision)
@@ -187,14 +195,35 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
     # The release-receipt callback is provided by the owning read-only registry
     # and retained promotion APIs. Missing capability remains an explicit hold.
     verify_promotion = None
+    verify_mapping_repair = None
     if purpose == 'release-receipt':
         verify_promotion = promotion_readback(api, subject, target_api, expected_publisher, output, broker,
                                              artifacts=artifacts, token=token)
+    if purpose == 'mapping-repair':
+        registry = {}; reads = {'authenticated': 0, 'public': 0}
+        def reader(authenticated):
+            if authenticated not in registry:
+                from scripts.publication.credentials import ACTOR
+                registry[authenticated] = registry_reads.open_reader(api, subject, broker=broker, output=output,
+                    token=token if authenticated else None, actor=ACTOR if authenticated else None)
+            return registry[authenticated]
+        def registry_effect(previous):
+            reads['authenticated'] += 1
+            return reader(True).read(output / ('mapping-registry-' + str(reads['authenticated'])))
+        def public_effect(previous):
+            reads['public'] += 1
+            return reader(False).public_pull(output / ('mapping-public-' + str(reads['public'])), subject['image_digest'])
+        old = mapping_proofs.Verifier(root=root, image=image, capability=api,
+            controller_revision=controller_revision, controller_api=controller_api, target_api=target_api,
+            modules=modules, processes=processes, parser=parser, trusted_root=trust, output=output / 'original-mapping',
+            remaining=lambda: budget.seconds - (budget.clock() - budget.started),
+            read_registry=registry_effect, read_public=public_effect)
+        verify_mapping_repair = lambda _: old()['repair']
     result = verification.verify(image, contract=api.contracts, policy=policy, native=frame, paths=paths,
         expected_source_inputs=expected_inputs, expected_publisher=expected_publisher, population=family.population,
         verify_origin=maintained, source_bytes=sources, metadata=controller_api.metadata, trusted_root=trust,
         reobserve=reobserve, now=lambda: int(time.time()), purpose=purpose,
-        verify_promotion=verify_promotion, parser=parser)
+        verify_promotion=verify_promotion, verify_mapping_repair=verify_mapping_repair, parser=parser)
     require(claim_reads.accepted_inputs(root, controller_revision) == expected_inputs,
             'Installed controller input bytes changed during verification')
     current_controller(controller_api, controller_revision)
@@ -203,7 +232,8 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
         'Actual target source or execution changed before claim use')
     contract_claims.validate(result['claim'], image=image, contract=api.contracts,
         expected_controller=result['claim']['controller'], expected_publisher=expected_publisher,
-        now=int(time.time()), purpose=purpose, verify_promotion=verify_promotion)
+        now=int(time.time()), purpose=purpose, verify_promotion=verify_promotion,
+        verify_mapping_repair=verify_mapping_repair)
     broker.check_environment(); broker.check_binary('github')
     require(broker.execute.clock() - broker.execute.started < broker.execute.seconds,
             'Shared claim verification deadline exhausted')
@@ -220,7 +250,7 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
             broker.check_environment(); broker.check_binary('github')
         def recheck():
             bytes_current(); current_controller(controller_api, controller_revision)
-            require(target_api.request('/commits/main').get('sha') == subject['source_revision']
+            require(target_api.request('/commits/main').get('sha') == contract_claims.publisher_revision(subject)
                     and target_api.request('/branches/main').get('protected') is True,
                     'Publisher current source changed within claim invocation')
             run = target_api.request('/actions/runs/' + str(publisher_run_id))
@@ -228,7 +258,7 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
             from scripts.publication.credentials import ACTOR_ID
             require(type(run.get('id')) is int and run['id'] == publisher_run_id
                     and type(run.get('run_attempt')) is int and run['run_attempt'] == publisher_attempt
-                    and run.get('head_sha') == subject['source_revision'] and run.get('head_branch') == 'main'
+                    and run.get('head_sha') == contract_claims.publisher_revision(subject) and run.get('head_branch') == 'main'
                     and run.get('event') == 'workflow_dispatch' and run.get('path') == workflow.get('path')
                     == '.github/workflows/release-foundation-image.yml'
                     and run.get('workflow_id') == workflow.get('id') and workflow.get('state') == 'active'
@@ -239,6 +269,8 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
             observed_now = int(time.time())
             require(contract_claims.positive(observed_now) and observed_now >= result['claim']['issued_at'],
                     'Claim clock moved before its actual issue time')
+            if purpose in {'copy', 'mapping-repair'}:
+                require(observed_now < result['claim']['expires_at'], 'Claim admission is expired; exclusion remains unresolved')
             if purpose == 'copy':
                 contract_claims.validate(result['claim'], image=image, contract=api.contracts,
                     expected_controller=result['claim']['controller'], expected_publisher=expected_publisher,
@@ -248,7 +280,8 @@ def verify(request, *, controller_revision, publisher_run_id, publisher_attempt,
             require(reobserve() == frame, 'Complete controller or publisher frame changed before protected operation')
             contract_claims.validate(result['claim'], image=image, contract=api.contracts,
                 expected_controller=result['claim']['controller'], expected_publisher=expected_publisher,
-                now=int(time.time()), purpose=purpose, verify_promotion=verify_promotion)
+                now=int(time.time()), purpose=purpose, verify_promotion=verify_promotion,
+                verify_mapping_repair=verify_mapping_repair)
         return ClaimSession(result, recheck=recheck, fresh=fresh, budget=broker.execute, token=_SESSION)
     return result
 
@@ -352,7 +385,7 @@ def main(argv=None):
     for name in ('controller-revision', 'publisher-run', 'publisher-attempt', 'standard-source',
                  'request-json', 'artifacts', 'gh', 'trusted-root'):
         parser.add_argument('--' + name, required=True)
-    parser.add_argument('--purpose', choices=('copy', 'release-receipt'), required=True)
+    parser.add_argument('--purpose', choices=('copy', 'release-receipt', 'mapping-repair'), required=True)
     parser.add_argument('--session', action='store_true', help='fixed-request read-only parent-pipe observation session')
     arguments = parser.parse_args(argv)
     try:

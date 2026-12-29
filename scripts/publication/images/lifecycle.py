@@ -42,7 +42,7 @@ def observed_controller(value):
 def execute(image, *, contract, operation, read_controller, admit_source, admit_publisher,
             read_history, dispatch, observe_publisher, retain, publish_claim,
             verify_completed=None, verify_pre_copy=None, verify_bootstrap=None,
-            final_admission=None, clock=time.time):
+            verify_mapping_history=None, final_admission=None, clock=time.time):
     """Capabilities must come from the source-owned admitted native adapters.
 
     The controller finishes after claim publication, without waiting for the
@@ -52,7 +52,15 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
     require(isinstance(image, ImageRequest) and operation in {'preflight', 'dispatch'},
             'Bound image and explicit controller operation required')
     subject = image.subject(contract=contract)
-    require(subject['operation'] in {'bootstrap', 'promote'}, 'Publication claims require explicit digest bootstrap or promotion')
+    require(subject['operation'] in {'bootstrap', 'promote', 'repair-mapping'}, 'Publication claims require explicit digest bootstrap, promotion or mapping repair')
+    repair = subject['operation'] == 'repair-mapping'; code = claims.publisher_revision(subject)
+    require(not repair or callable(verify_mapping_history), 'Mapping repair requires its owning live history verifier')
+    def available():
+        census = read_history()
+        if repair:
+            return verify_mapping_history(census)
+        return exclusion.available(image, census, contract=contract,
+            verify_completed=verify_completed, verify_pre_copy=verify_pre_copy, verify_bootstrap=verify_bootstrap)
     require(all(callable(callback) for callback in (read_controller, admit_source, admit_publisher,
         read_history, dispatch, observe_publisher, retain, publish_claim, clock)),
         'Source-owned image lifecycle capabilities are unavailable')
@@ -61,10 +69,10 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
         'foundation_image_request': image.identity(contract=contract),
         'operation_identity': claims.intent(image, contract), 'operation': operation}
     if operation == 'preflight':
-        request = Request(operation, image.repository, contract.WORKFLOW, subject['source_revision'],
+        request = Request(operation, image.repository, contract.WORKFLOW, code,
                           subject['release_tag'], str(subject['candidate_run']))
         receipt['operation_identity'] = requests.operation_identity(request,
-            {'repository': image.repository, 'commit': subject['source_revision'], 'path': None})
+            {'repository': image.repository, 'commit': code, 'path': None})
     attempted = False; phase = 'controller-admission'
     def keep():
         require(retain(copy.deepcopy(receipt)) is True, 'Durable image receipt retention is unconfirmed')
@@ -74,19 +82,17 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
         phase = 'source-admission'; source = admit_source(copy.deepcopy(subject))
         require(isinstance(source, dict) and source.get('status') == 'admitted'
                 and source.get('repository') == subject['repository']
-                and source.get('commit') == subject['source_revision'],
+                and source.get('commit') == code,
                 'Actual current native foundation source proof required')
         receipt['requested_source'] = copy.deepcopy(source)
         phase = 'publisher-admission'; publisher = admit_publisher(copy.deepcopy(subject))
         require(isinstance(publisher, dict) and publisher.get('status') == 'admitted'
                 and publisher.get('repository') == subject['repository']
-                and publisher.get('commit') == subject['source_revision'],
+                and publisher.get('commit') == code,
                 'Exact current source-owned image publisher admission required')
         receipt['destination_admission'] = copy.deepcopy(publisher)
         phase = 'package-exclusion'
-        lease = exclusion.available(image, read_history(), contract=contract,
-                                    verify_completed=verify_completed, verify_pre_copy=verify_pre_copy,
-                                    verify_bootstrap=verify_bootstrap)
+        lease = available()
         receipt['reconciliation'] = lease['decision']
         receipt['settled_publishers'] = lease['settled_publishers']
         receipt['status'] = 'admitted'; keep()
@@ -96,9 +102,7 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
             receipt['status'] = 'already-dispatched'; keep()
             return copy.deepcopy(receipt)
         phase = 'write-boundary-refresh'
-        fresh = exclusion.available(image, read_history(), contract=contract,
-                                    verify_completed=verify_completed, verify_pre_copy=verify_pre_copy,
-                                    verify_bootstrap=verify_bootstrap)
+        fresh = available()
         require(fresh == lease, 'Complete package history changed before image dispatch')
         if final_admission is None:
             admitted = {'controller': read_controller(), 'source': admit_source(copy.deepcopy(subject)),
@@ -124,7 +128,8 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
                 'Fresh claim cannot borrow another target invocation or rerun')
         phase = 'claim-retention'; issued = int(clock())
         claim = claims.create(image, contract=contract, controller_identity=native,
-            publisher_identity=target, issued_at=issued, expires_at=issued + claims.MAX_LIFETIME)
+            publisher_identity=target, issued_at=issued,
+            expires_at=issued + (claims.MAPPING_REPAIR_LIFETIME if repair else claims.MAX_LIFETIME))
         receipt.update(status='claim-issued', publication_claim=claim,
                        publication_claim_sha256=claims.digest(claim), package_exclusion='retained')
         keep()
