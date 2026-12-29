@@ -18,7 +18,7 @@ from scripts.publication.controller import Request as ProductRequest
 from scripts.publication.credentials import require
 from scripts.publication.github import claim_reads
 from scripts.publication.images import artifacts, boundary, candidate, client, control, controller, controller_history
-from scripts.publication.images import diagnostics, issuer, lifecycle, publisher, registry, runtime, source
+from scripts.publication.images import diagnostics, issuer, lifecycle, publisher, recovery, registry, runtime, source
 from scripts.publication.images.request import canonical
 from scripts.standards import ci, images
 
@@ -158,6 +158,25 @@ class Controller:
                     'candidate': prepared.summary(), 'current_writer_boundary': fact}
         history = controller_history.History(api=self.controller_api, controller=self.initial,
             source_bytes=Sources(self.controller_api), parser=self.parser, artifacts=self.modules[3])
+        historical = {}
+        def settle_prior(row):
+            if not historical:
+                prior_reader = claim_reads.Reader(subject['repository'], broker=target_broker,
+                    native_class=self.modules[-1].NativeAPI, closure=self.controller_api.closure,
+                    actions=tuple(self.controller_api.actions))
+                def old_registry(previous):
+                    require(previous['destination'] == subject['destination']
+                            and previous['release_tag'] == subject['release_tag'],
+                            'Historical registry read cannot borrow another package/version')
+                    self.registry_reads += 1
+                    return boundary.observe(previous,
+                        read_registry=lambda: registry_reader.read(self.output / ('registry-' + str(self.registry_reads))),
+                        registry_fact=self.capability.promotion.registry_fact)['registry_before']
+                historical['verifier'] = recovery.Verifier(root=self.root, image=image, capability=self.capability,
+                    controller_api=self.controller_api, target_api=prior_reader, binary=binary,
+                    modules=self.modules, processes=self.processes, parser=self.parser, trusted_root=trust,
+                    output=self.output / 'historical-publisher', read_registry=old_registry)
+            return historical['verifier'](row)
         def final_admission(_subject):
             # The slow current registry census precedes complete final
             # native proofs. Its latency cannot turn an earlier source frame fresh.
@@ -179,7 +198,7 @@ class Controller:
             observe_publisher=lambda identifier: publisher.current_run(target, subject, identifier),
             retain=self.journal, publish_claim=lambda claim, name:
                 bool(issuer.emit(self.root, image, claim, contract=contract, environment=environment)),
-            final_admission=final_admission)
+            verify_pre_copy=settle_prior, final_admission=final_admission)
         with (self.output / 'source-proof.json').open('xb') as stream: stream.write(canonical(proof.result) + b'\n')
         with (self.output / 'history-observation.json').open('xb') as stream: stream.write(canonical(history.observation()) + b'\n')
         self.remaining()

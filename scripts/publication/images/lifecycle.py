@@ -40,7 +40,7 @@ def observed_controller(value):
 
 def execute(image, *, contract, operation, read_controller, admit_source, admit_publisher,
             read_history, dispatch, observe_publisher, retain, publish_claim,
-            verify_completed=None, final_admission=None, clock=time.time):
+            verify_completed=None, verify_pre_copy=None, final_admission=None, clock=time.time):
     """Capabilities must come from the source-owned admitted native adapters.
 
     The controller finishes after claim publication, without waiting for the
@@ -83,7 +83,7 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
         receipt['destination_admission'] = copy.deepcopy(publisher)
         phase = 'package-exclusion'
         lease = exclusion.available(image, read_history(), contract=contract,
-                                    verify_completed=verify_completed)
+                                    verify_completed=verify_completed, verify_pre_copy=verify_pre_copy)
         receipt['reconciliation'] = lease['decision']
         receipt['settled_publishers'] = lease['settled_publishers']
         receipt['status'] = 'admitted'; keep()
@@ -94,7 +94,7 @@ def execute(image, *, contract, operation, read_controller, admit_source, admit_
             return copy.deepcopy(receipt)
         phase = 'write-boundary-refresh'
         fresh = exclusion.available(image, read_history(), contract=contract,
-                                    verify_completed=verify_completed)
+                                    verify_completed=verify_completed, verify_pre_copy=verify_pre_copy)
         require(fresh == lease, 'Complete package history changed before image dispatch')
         if final_admission is None:
             admitted = {'controller': read_controller(), 'source': admit_source(copy.deepcopy(subject)),

@@ -52,7 +52,7 @@ def native_controller(frame, policy, *, population):
 
 def verify(image, *, contract, policy, native, paths, expected_source_inputs, expected_publisher,
            population, verify_origin, source_bytes, metadata, trusted_root, reobserve, now,
-           purpose='copy', verify_promotion=None, parser=None):
+           purpose='copy', verify_promotion=None, verify_pre_copy=None, parser=None):
     """The caller owns installed source policy and live bounded provider readers.
 
     Signatures are always interpreted by the accepted maintained verifier. The
@@ -129,7 +129,8 @@ def verify(image, *, contract, policy, native, paths, expected_source_inputs, ex
     for name, path in paths.items():
         require(capture(path) == files[name], 'Retained claim artifact changed during maintained verification')
     claim = claims.validate(value, image=image, contract=contract, expected_controller=controller,
-        expected_publisher=expected_publisher, now=now(), purpose=purpose, verify_promotion=verify_promotion)
+        expected_publisher=expected_publisher, now=now(), purpose=purpose,
+        verify_promotion=verify_promotion, verify_pre_copy=verify_pre_copy)
     return {'status': 'verified', 'request_sha256': claim['request_sha256'], 'purpose': purpose,
         'claim_sha256': claims.digest(claim),
         'controller_revision': controller['source_revision'], 'publisher_run_id': expected_publisher['run_id'],

@@ -15,7 +15,9 @@ def commit_id(value):
     require(isinstance(value, str) and re.fullmatch(r'[a-f0-9]{40}', value), 'Immutable native source commit is required')
     return value
 
-def git(root, *arguments, binary=False):
+def git(root, *arguments, binary=False, timeout=60):
+    require(type(timeout) in {int, float} and 0 < timeout <= 60,
+            'Native source command requires a positive bounded remaining deadline')
     environment = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LANG': 'C', 'LC_ALL': 'C',
         'HOME': str(Path(root).absolute() / 'artifacts/publication-control/git-home'),
         'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_NO_REPLACE_OBJECTS': '1',
@@ -23,7 +25,7 @@ def git(root, *arguments, binary=False):
     try:
         result = subprocess.run(['git', '-c', 'credential.helper=', '-c', 'http.followRedirects=false',
             '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', str(root), *arguments],
-            env=environment, text=not binary, capture_output=True, timeout=60)
+            env=environment, text=not binary, capture_output=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         raise ValueError('Native publication source operation is unavailable') from None
     require(result.returncode == 0, 'Native publication requires an actual source checkout')
