@@ -276,6 +276,16 @@ A newer failed or pending current-source role therefore still supersedes an
 older success. Unrelated old branches do not consume the proof budget. The
 controller's durable request history remains a separate unfiltered census.
 
+Within one controller invocation, its readers share verified raw Git blob bytes
+by repository and Git object ID. Fresh GraphQL reads still bind each source path
+to its exact commit, ordinary tree mode, blob ID and size before using those
+bytes. Reuse requires the same read credential, pinned executable and shared
+budget; every hit checks the blob digest and the reader and invocation deadlines.
+Only actual downloaded bytes count again toward transport limits. Repository
+metadata, source-role admissions, native frames, history and artifact metadata
+are always read through their existing live verification paths. The cache is
+neither persisted nor shared with another invocation.
+
 The foundation workflow prepares only the pinned GitHub verifier and accepted
 portable Ruby parser through `python3 -B -m scripts.publication.images.runtime`.
 Parser archive, executable and complete library tree must match the accepted
