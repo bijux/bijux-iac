@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import base64
+import binascii
+import hashlib
 import copy
 import json
 import re
 import subprocess
+import time
 
-from scripts.github.api import gh_api_json
+from scripts.github.api import GH_TIMEOUT_SECONDS, gh_api_json
 from scripts.github.audit import STATUS_APP_ID
 from scripts.inventory.repositories import ROOT, validated_inventory
 from scripts.inventory.roles import github_development_inventory
@@ -132,6 +135,28 @@ def latest_producers(commit: str, runs: list[dict]) -> dict[str, dict]:
     return latest
 
 
+def associated_pulls(repository: str, commit: str) -> list[dict]:
+    """Enumerate the full bounded association before choosing a unique merge."""
+    deadline = time.monotonic() + 90
+    rows, numbers = [], set()
+    for page in range(1, MAX_CHECK_PAGES + 1):
+        # A new read must have time for its own bounded transport to finish.
+        if deadline - time.monotonic() <= GH_TIMEOUT_SECONDS:
+            raise ValueError('accepted PR association exceeded its time budget')
+        response = gh_api_json(f'repos/bijux/{repository}/commits/{commit}/pulls?per_page=100&page={page}')
+        if time.monotonic() >= deadline:
+            raise ValueError('accepted PR association exceeded its time budget')
+        if not isinstance(response, list) or len(response) > 100:
+            raise ValueError('malformed accepted PR association page')
+        for pr in response:
+            if not isinstance(pr, dict) or type(pr.get('number')) is not int or pr['number'] <= 0 or pr['number'] in numbers:
+                raise ValueError('malformed or duplicate accepted PR association')
+            numbers.add(pr['number']); rows.append(pr)
+        if len(response) < 100:
+            return rows
+    raise ValueError('accepted PR association exceeded its page budget')
+
+
 def accepted_merge(repository: str, main: dict, prs: list[dict]) -> dict:
     """Bind PR evidence to this exact main merge, never an older accepted head."""
     matches = [pr for pr in prs if pr.get("merged_at") and pr.get("merge_commit_sha") == main["sha"]]
@@ -162,10 +187,27 @@ def accepted_merge(repository: str, main: dict, prs: list[dict]) -> dict:
 
 
 def verify_remote_execution(repository: str, commit: str, expected: dict) -> dict:
-    response = gh_api_json(f"repos/bijux/{repository}/contents/.github/standards/repo-config.manifest.json?ref={commit}")
-    if not isinstance(response, dict) or response.get("encoding") != "base64":
+    path = '.github/standards/repo-config.manifest.json'
+    if not re.fullmatch(r'[a-f0-9]{40}', commit):
+        raise ValueError('accepted consumer revision is not immutable')
+    response = gh_api_json(f"repos/bijux/{repository}/contents/{path}?ref={commit}")
+    prefix = f'https://api.github.com/repos/bijux/{repository}'
+    if (not isinstance(response, dict) or response.get('type') != 'file'
+            or response.get('path') != path or response.get('name') != 'repo-config.manifest.json'
+            or response.get('url') != f'{prefix}/contents/{path}?ref={commit}'
+            or not isinstance(response.get('sha'), str) or not re.fullmatch(r'[a-f0-9]{40}', response['sha'])
+            or response.get('git_url') != f'{prefix}/git/blobs/{response["sha"]}'
+            or type(response.get('size')) is not int or not 0 <= response['size'] <= 1024 * 1024
+            or response.get('encoding') != 'base64' or not isinstance(response.get('content'), str)
+            or not re.fullmatch(r'[A-Za-z0-9+/=\r\n]*', response['content'])):
         raise ValueError("accepted consumer workflow declaration is unavailable")
-    manifest = strict_json(base64.b64decode(response["content"]))
+    try:
+        raw = base64.b64decode(response['content'].replace('\n', '').replace('\r', ''), validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError('accepted consumer workflow declaration encoding differs') from None
+    if len(raw) != response['size'] or hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest() != response['sha']:
+        raise ValueError('accepted consumer workflow declaration content identity differs')
+    manifest = strict_json(raw)
     if (not isinstance(manifest, dict) or not isinstance(manifest.get("repositories"), list)
             or not all(isinstance(entry, dict) for entry in manifest["repositories"])):
         raise ValueError("accepted consumer workflow declaration is malformed")
@@ -199,9 +241,7 @@ def producer_evidence(inventory: dict, *, transition=None) -> dict:
             main_runs = [] if accepted_only else check_runs(name, commit, required_contexts=set(contexts) - PR_ONLY_CHECKS)
             main = latest_producers(commit, main_runs)
             observation['observed_checks'] = check_identities(main_runs)
-            prs = gh_api_json(f"repos/bijux/{name}/commits/{commit}/pulls?per_page=100")
-            if not isinstance(prs, list) or not all(isinstance(pr, dict) for pr in prs):
-                raise ValueError("malformed accepted PR response")
+            prs = associated_pulls(name, commit)
             merged = accepted_merge(name, main_commit, prs)
             declaration = verify_remote_execution(name, commit, execution)
             directory = gh_api_json(f'repos/bijux/{name}/contents/.github/workflows?ref={commit}')

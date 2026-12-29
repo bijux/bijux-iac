@@ -108,6 +108,18 @@ class InventoryContractTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     validate_inventory(inventory)
 
+    def test_required_check_names_refuse_padding_and_control_characters(self):
+        import copy
+        from scripts.inventory.validate import validate_inventory
+        for value in ('', ' ', ' policy', 'policy ', 'policy\tname', 'policy\nname', 'policy\x7fname', 'policy\x85name'):
+            inventory = copy.deepcopy(self.inventory)
+            inventory['repositories'][0]['governance']['branch_protection']['required_status_checks'].append(value)
+            with self.subTest(value=repr(value)), self.assertRaisesRegex(SystemExit, 'unpadded'):
+                validate_inventory(inventory)
+        inventory = copy.deepcopy(self.inventory)
+        inventory['repositories'][0]['governance']['branch_protection']['required_status_checks'].append('quality / valid check')
+        validate_inventory(inventory)
+
 
     def test_delivery_is_declared_once_with_closed_state_semantics(self) -> None:
         for repository in self.repositories.values():

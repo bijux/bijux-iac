@@ -204,7 +204,7 @@ class WorkflowProducerTests(unittest.TestCase):
             if '/pulls?' in path:
                 return [pr]
             if '/contents/.github/standards/' in path:
-                return manifest_response(policy)
+                return manifest_response(policy, commit=main['sha'])
             if '/contents/.github/workflows?' in path:
                 return workflow_directory()
             return self.read(path)
@@ -256,7 +256,7 @@ class WorkflowProducerTests(unittest.TestCase):
             if '/pulls?' in path:
                 return [pr]
             if '/contents/.github/standards/' in path:
-                return manifest_response(policy)
+                return manifest_response(policy, commit=main['sha'])
             if '/contents/.github/workflows?' in path:
                 return workflow_directory()
             if '/check-suites/11/check-runs?' in path:

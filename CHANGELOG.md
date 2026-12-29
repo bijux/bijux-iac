@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#145](https://github.com/bijux/bijux-iac/pull/145) — bounded governance observations
+
+- Enumerate complete bounded pull-request associations and verify declaration source identity.
+- Bound authenticated read processes and reject malformed required check names.
+
 ### [#143](https://github.com/bijux/bijux-iac/pull/143) — standalone product authority
 
 - Remove the standalone RO-Crate product from active authority, publication, inventory and Terraform scopes without registering its new name.
