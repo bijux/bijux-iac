@@ -18,7 +18,7 @@ from scripts.publication.controller import Request as ProductRequest
 from scripts.publication.credentials import require
 from scripts.publication.github import claim_reads
 from scripts.publication.images import artifacts, boundary, candidate, client, control, controller, controller_history
-from scripts.publication.images import issuer, lifecycle, publisher, registry, runtime, source
+from scripts.publication.images import diagnostics, issuer, lifecycle, publisher, registry, runtime, source
 from scripts.publication.images.request import canonical
 from scripts.standards import ci, images
 
@@ -29,6 +29,7 @@ class Controller:
         self.root = Path(root).absolute()
         self.environment = {key: value for key, value in environment.items()
             if key not in {'BIJUX_PUBLICATION_APP_KEY_PEM', 'BIJUX_PUBLICATION_READ_TOKEN', 'BIJUX_GITLAB_READ_TOKEN'}}
+        self.failure_phase = 'controller-initialization'; self.last_app_request = None
         self.budget = InvocationBudget(); self.started_control = False
         self.checkout, self.capability = images.load_api(self.root)
         self.request = control.ControlRequest.from_environment(environment, contract=self.capability.contracts)
@@ -68,9 +69,12 @@ class Controller:
         require(self.budget.calls < self.budget.maximum_calls, 'Aggregate source/HTTP request ceiling exhausted')
         self.budget.calls += 1; self.http_calls += 1
 
+    def observe_app(self, value):
+        self.last_app_request = copy.deepcopy(value)
+
     def app_factory(self, token):
         return client.bounded_factory(self.budget, factory=credentials.shared_api_factory(),
-            account_http=self.reserve_http)(token)
+            account_http=self.reserve_http, observe=self.observe_app)(token)
 
     def read_controller(self):
         if not self.initial_used:
@@ -82,7 +86,7 @@ class Controller:
     def run(self, key_path):
         require(not getattr(self, 'started_control', False),
                 'A controller invocation cannot repeat an already entered publication operation')
-        self.started_control = True
+        self.started_control = True; self.failure_phase = 'controller-entry'
         contract = self.capability.contracts; image = self.request.image
         subject = image.subject(contract=contract); environment = self.environment
         operation = ProductRequest(self.request.operation, image.repository, contract.WORKFLOW,
@@ -93,6 +97,7 @@ class Controller:
             'operation_identity': requests.operation_identity(operation, {'repository': image.repository,
                 'commit': subject['source_revision'], 'path': None}),
             'remote_writes': False, 'remote_write_attempted': False})
+        self.failure_phase = 'app-credential'
         require(environment.get('BIJUX_PUBLICATION_APP_ID') == str(credentials.APP_ID)
                 and environment.get('BIJUX_PUBLICATION_ACTOR_ID') == str(credentials.ACTOR_ID)
                 and re.fullmatch(r'[1-9][0-9]*', environment.get('BIJUX_PUBLICATION_INSTALLATION_ID', '')),
@@ -100,6 +105,7 @@ class Controller:
         app = client.installation_client(image.repository, str(key_path),
             installation_id=int(environment['BIJUX_PUBLICATION_INSTALLATION_ID']), api_factory=self.app_factory)
         require(app.repository == image.repository, 'Selected existing App returned another publisher')
+        self.failure_phase = 'app-actor'
         actual = app.read('users/' + credentials.ACTOR)
         require(actual.get('id') == credentials.ACTOR_ID and actual.get('login') == credentials.ACTOR
                 and actual.get('type') == 'Bot', 'Selected App actor numeric identity differs')
@@ -119,16 +125,19 @@ class Controller:
             actions=tuple(self.controller_api.actions), source_revision=subject['source_revision'])
         sources = Sources(target)
         trust = self.capability.trust.materialize(self.output / 'trust')
+        self.failure_phase = 'source-proof'
         proof = source.prepare(self.root, image.repository, subject['source_revision'], self.request.source_run_id,
             self.request.source_run_attempt, api=target, source_bytes=sources, metadata=target.metadata,
             modules=getattr(self, 'source_modules', self.modules), parser=self.parser, trusted_root=trust,
             trusted_root_sha256=self.capability.trust.ROOT_SHA256)
         binary = artifacts.CandidateArtifacts(subject['repository'], environment.get('GH_TOKEN', ''),
             native_class=self.modules[-1].NativeAPI, budget=self.budget, account_http=self.reserve_http)
+        self.failure_phase = 'candidate-proof'
         prepared = candidate.prepare(image, capability=self.capability, api=target, binary=binary,
             source_root=self.checkout if image.repository == 'bijux-std' else self.root,
             sources=sources, parser=self.parser, modules=self.modules, processes=self.processes,
             trusted_root=trust, output=self.output / 'candidate')
+        self.failure_phase = 'registry-runtime'
         registry_reader = registry.open_reader(self.capability, subject, broker=self.broker,
             output=self.output, token=environment.get('GH_TOKEN', ''), actor='bijux')
         def publisher_admission(_subject):
@@ -160,6 +169,7 @@ class Controller:
             source.current(self.controller_api, 'bijux/bijux-iac', self.initial['commit_sha'])
             self.remaining()
             return {'controller': native, 'source': accepted, 'publisher': destination}
+        self.failure_phase = 'lifecycle'
         result = lifecycle.execute(image, contract=contract, operation=self.request.operation,
             read_controller=self.read_controller, admit_source=lambda _: proof.fresh(),
             admit_publisher=publisher_admission, read_history=history,
@@ -172,6 +182,7 @@ class Controller:
         with (self.output / 'source-proof.json').open('xb') as stream: stream.write(canonical(proof.result) + b'\n')
         with (self.output / 'history-observation.json').open('xb') as stream: stream.write(canonical(history.observation()) + b'\n')
         self.remaining()
+        self.failure_phase = 'complete'
         return result
 
 
@@ -181,7 +192,13 @@ def main(context=None, *, root=None, environment=None):
         context = context or Controller(root or Path(__file__).resolve().parents[3], environment)
         result = context.run(environment.get('BIJUX_PUBLICATION_APP_PRIVATE_KEY', ''))
     except Exception as error:
-        print(json.dumps({'status': 'blocked', 'error_type': type(error).__name__, 'writer_grants': False}, sort_keys=True))
+        failure = diagnostics.failure(error, context)
+        try:
+            retained = diagnostics.retain(context, failure)
+        except Exception:
+            retained = False
+        print(json.dumps({'status': 'blocked', 'error_type': diagnostics.error_type(error), 'writer_grants': False,
+                          'failure': failure, 'diagnostics_retained': retained}, sort_keys=True))
         return 1
     print(json.dumps({'status': result['status'], 'operation': result['operation'],
                       'remote_writes': result['remote_writes']}, sort_keys=True))
