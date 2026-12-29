@@ -1,18 +1,16 @@
 # Native manual publication control
 
-The native IaC controller restores the existing manual family operations after
-IaC GitHub Actions disablement. It defaults to `preflight`. Capability and
-publisher policy still come from the accepted standards manifest and the existing
-IaC inventory; this controller does not enable a release, change App permissions,
-or change the two retained GitHub hubs' deployment backend. GitLab remains the
-current controller owner. The dormant GitHub workflow uses the same request
-engine with independent native execution admission.
+Foundation image publication runs through the source-owned GitHub controller
+and defaults to `preflight`. Capability and publisher policy come from the exact
+accepted standards source and IaC inventory. This controller does not change App
+permissions or the retained hubs' deployment backend. Its source, durable claim
+and authenticated registry checks do not depend on a live GitLab service.
 
-## Exclusive ownership and request recovery
+## Retained product controller accounting
 
 `inventory/publication-controller.json` selects one controller generation:
-`gitlab`, `frozen`, or `github`. The committed generation selects GitLab. Both
-routes reject a frozen or different owner before publication work. GitHub
+`gitlab`, `frozen`, or `github`. The committed selector retains the historical GitLab product route; it does not
+make the archived provider an active controller. These retained routes reject a frozen or different owner before publication work. GitHub
 ownership additionally needs an independently qualified installed production
 policy, current protected main with qualified root/check bindings, the exact
 owner-run manual run/attempt and physical caller, and fresh evidence that retained
@@ -30,7 +28,7 @@ admission; hidden feature APIs are not empty histories.
 Both providers retain non-cancelling `publication-control` serialization. This
 is not a cross-provider lock. A reviewed transition must pass through a
 zero-writer interval and reconcile the previous owner before changing accepted
-ownership. Foundation rehearsal and recovery remain separate qualification.
+ownership. Recorded foundation rehearsal and recovery custody remains historical accounting.
 
 Dispatch reads complete provider-owned controller receipt history. GitLab
 archives bind exact project/pipeline/job and accepted source ancestry, including
@@ -51,6 +49,8 @@ a Hub remain distinct. An acknowledged operation returns `already-dispatched`
 without another POST. Unknown writes or an interrupted `dispatching` receipt
 require independent downstream readback and prevent retry and ownership transfer.
 A matching Hub head, new run ID or repeated command cannot clear that uncertainty.
+
+## Foundation image publication
 
 Foundation executable requests have their own immutable typed value. The owning
 Std image contract interprets candidate and promotion strings; IaC binds the
@@ -166,11 +166,11 @@ observations, and neither the pipe nor a saved reply can select another request.
 Closing emits only `{"status":"closed"}`. Failure emits a sanitized unavailable
 reply and terminates; the durable publication claim remains held.
 
-The executable-image route uses positive current archival and disabled-CI
-observations for the four retired GitLab sources. It records historical execution
-queues and controller receipts as unavailable, and does not reconstruct them as
-empty or successful histories. Current GitHub controller history, unresolved
-dispatches and package claims retain their separate complete accounting.
+The executable-image route does not read GitLab. Retained archive and disabled-CI
+observations are historical accounting, with no live availability prerequisite.
+Historical execution queues and controller receipts remain unavailable; they are
+not reconstructed as empty or successful histories. Current GitHub controller
+history, unresolved dispatches and package claims retain complete accounting.
 
 Current image-controller history is selected from immutable workflow source
 that explicitly binds the typed foundation-image request. Each invocation
@@ -182,8 +182,8 @@ write refuse. Cached artifact bytes remain bound to fresh provider metadata.
 The run census is repeated before returning. Pre-image workflow runs retain
 their IDs and source revisions as unavailable legacy accounting; they are never
 reported as successful, empty, or part of the complete current image history.
-The current archived-writer and authenticated registry boundary governs that
-legacy limitation. An uncertain current image operation is never waived by it.
+Current GitHub source/claim exclusion and authenticated registry observations
+govern that legacy limitation. An uncertain current image operation is never waived by it.
 
 Candidate payload ZIPs use a separate read-only binary evidence transport capped
 at 20 HTTP requests and 512 MiB of compressed plus expanded bytes. This allows
@@ -234,7 +234,7 @@ The image route uses its source-owned admission rather than activating legacy
 product-controller JSON policies or borrowing a qualification flag.
 
 The execution composes current source and candidate verification, existing
-single-repository App scope, current archived/registry facts, complete current
+single-repository App scope, current GitHub/registry facts, complete current
 controller history, durable intent and claim emission. Slow external boundary
 reads precede the final complete source/controller/candidate observations and
 current references. Only matching final identities permit the fsynced intent and
@@ -251,6 +251,9 @@ built-in read-only job token. The existing selected App token stays within its
 fixed SDK identity, variable and dispatch operations, and is not supplied to
 signature/parser proof subprocesses or binary payload readers. Cross-repository
 read refusal remains unavailable; there is no alternate credential fallback.
+The image context discards old GitLab credentials and invokes no retired-provider
+metadata, queue or history transport. Retired observations remain historical;
+their absence or availability neither grants nor blocks GitHub publication.
 
 A first registry namespace may remain unavailable before any image exists. That
 result grants no version-tag permission or empty-catalogue claim. After accepted

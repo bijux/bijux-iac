@@ -77,8 +77,8 @@ jobs:
         BIJUX_PUBLICATION_ACTOR_ID: "${{ vars.BIJUX_PUBLICATION_ACTOR_ID }}"
         BIJUX_PUBLICATION_APP_KEY_PEM: "${{ secrets.BIJUX_PUBLICATION_APP_PRIVATE_KEY
           }}"
-        BIJUX_PUBLICATION_READ_TOKEN: "${{ secrets.BIJUX_PUBLICATION_READ_TOKEN }}"
-        BIJUX_GITLAB_READ_TOKEN: "${{ secrets.BIJUX_GITLAB_READ_TOKEN }}"
+        BIJUX_PUBLICATION_READ_TOKEN: "${{ inputs.workflow != 'release-foundation-image' && secrets.BIJUX_PUBLICATION_READ_TOKEN || '' }}"
+        BIJUX_GITLAB_READ_TOKEN: "${{ inputs.workflow != 'release-foundation-image' && secrets.BIJUX_GITLAB_READ_TOKEN || '' }}"
       run: python3 -B -m scripts.publication.github.credentials
     - name: Attest exact retained foundation publication claim
       if: "${{ steps.control.outputs.claim_directory != '' }}"

@@ -10,6 +10,8 @@ from scripts.publication.credentials import require
 def main():
     image = os.environ.get('PUBLICATION_TARGET_WORKFLOW') == 'release-foundation-image'
     if image:
+        os.environ.pop('BIJUX_GITLAB_READ_TOKEN', None)
+        os.environ.pop('BIJUX_PUBLICATION_READ_TOKEN', None)
         from scripts.publication.images.application import Controller
         context = Controller(ROOT, os.environ)
     else:

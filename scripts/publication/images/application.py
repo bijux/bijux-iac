@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from scripts.governance.transition.github.proof_transport import Sources
 from scripts.governance.transition.providers import InvocationBudget
 from scripts.governance.transition.qualification.process import Processes
-from scripts.publication import credentials, retirement, requests
+from scripts.publication import credentials, requests
 from scripts.publication.controller import Request as ProductRequest
 from scripts.publication.credentials import require
 from scripts.publication.github import claim_reads
@@ -28,7 +28,7 @@ class Controller:
     def __init__(self, root, environment):
         self.root = Path(root).absolute()
         self.environment = {key: value for key, value in environment.items()
-            if key not in {'BIJUX_PUBLICATION_APP_KEY_PEM', 'BIJUX_PUBLICATION_READ_TOKEN'}}
+            if key not in {'BIJUX_PUBLICATION_APP_KEY_PEM', 'BIJUX_PUBLICATION_READ_TOKEN', 'BIJUX_GITLAB_READ_TOKEN'}}
         self.budget = InvocationBudget(); self.started_control = False
         self.checkout, self.capability = images.load_api(self.root)
         self.request = control.ControlRequest.from_environment(environment, contract=self.capability.contracts)
@@ -78,10 +78,6 @@ class Controller:
             return copy.deepcopy(self.initial)
         return controller.admit(self.root, self.environment, api=self.controller_api,
                                   population=self.modules[2].population)
-
-    def archived(self):
-        return retirement.read_archived_sources(budget=self.budget,
-            token=self.environment.get('BIJUX_GITLAB_READ_TOKEN', ''), account_http=self.reserve_http)
 
     def run(self, key_path):
         require(not getattr(self, 'started_control', False),
@@ -145,8 +141,7 @@ class Controller:
                     and app.read(prefix + 'BIJUX_PUBLICATION_ACTOR_ID').get('value') == str(credentials.ACTOR_ID),
                     'Current installed foundation publisher source or actor policy is inactive or differs')
             self.registry_reads += 1
-            fact = boundary.observe(subject, read_archived=self.archived,
-                read_registry=lambda: registry_reader.read(self.output / ('registry-' + str(self.registry_reads))),
+            fact = boundary.observe(subject, read_registry=lambda: registry_reader.read(self.output / ('registry-' + str(self.registry_reads))),
                 registry_fact=self.capability.promotion.registry_fact)
             require(fact['registry_before']['state'] != 'present',
                     'Existing version recovery is unavailable; no overwrite or inferred successful receipt')
@@ -155,7 +150,7 @@ class Controller:
         history = controller_history.History(api=self.controller_api, controller=self.initial,
             source_bytes=Sources(self.controller_api), parser=self.parser, artifacts=self.modules[3])
         def final_admission(_subject):
-            # The slow external writer/registry census precedes complete final
+            # The slow current registry census precedes complete final
             # native proofs. Its latency cannot turn an earlier source frame fresh.
             destination = publisher_admission(_subject)
             accepted = proof.fresh()

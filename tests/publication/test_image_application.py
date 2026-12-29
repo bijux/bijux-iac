@@ -10,7 +10,6 @@ from unittest.mock import patch
 from scripts.governance.transition.providers import InvocationBudget
 from scripts.publication.credentials import ACTOR, ACTOR_ID, APP_ID
 from scripts.publication.images import application, control, lifecycle
-from scripts.publication.retirement import PROJECTS
 from tests.publication import test_image_lifecycle as fixtures
 from tests.publication import test_image_source_proofs as source_fixtures
 from tests.validation.fixtures import modules
@@ -44,11 +43,6 @@ class ImageApplicationTests(unittest.TestCase):
         self.target.request = lambda route: copy.deepcopy(self.publishing) if route == '/actions/runs/71' else request(route)
         self.value = {'schema_version': 1, 'target': 'ghcr.io/bijux/bijux-std:v0.1.0',
             'authenticated': True, 'complete': False, 'state': 'unavailable', 'digest': None, 'media_type': None, 'body': None}
-        self.archived = {'status': 'observed-archived', 'remote_writes': False, 'queue_observation': 'not-requested',
-            'controller_history': 'not-qualified', 'grant_revocation': 'not-asserted', 'requests': 16,
-            'projects': [{'project_id': identifier, 'project_path': name, 'archived': True,
-                'ci_execution': 'disabled', 'main_commit': 'b' * 40} for identifier, name in PROJECTS]}
-        context.archived = lambda: copy.deepcopy(self.archived)
         self.proof = SimpleNamespace(summary=lambda: copy.deepcopy(fixture.source),
             result={'status': 'represented-maintained-proof'}, fresh=lambda: self.record('source', fixture.source))
         self.candidate = SimpleNamespace(summary=lambda: {'status': 'verified-candidate', 'workflow_id': 71},
@@ -143,6 +137,14 @@ class ImageApplicationTests(unittest.TestCase):
         self.assertEqual(self.context.budget.calls, 512)
         with self.assertRaises(ValueError): self.context.reserve_http()
         self.assertEqual(self.context.budget.calls, 512)
+
+    def test_github_publication_never_invokes_retired_gitlab_transport(self):
+        from scripts.publication import retirement
+        with patch.object(retirement, 'observe_retirement', side_effect=AssertionError('retired GitLab gate')), \
+             patch.object(retirement, 'observe_archived_sources', side_effect=AssertionError('retired GitLab archive read')):
+            result = self.run_control()
+        self.assertEqual(result['status'], 'claim-issued')
+        self.assertEqual(result['destination_admission']['current_writer_boundary']['legacy_execution_history'], 'unavailable')
 
     def test_final_combined_admission_cannot_be_replaced_by_a_saved_boolean(self):
         with patch.object(application.lifecycle, 'execute') as execute:

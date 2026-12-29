@@ -1,29 +1,25 @@
-"""Retired CI/current registry facts never become fictional historical success."""
+"""Current GitHub registry admission never depends on retired provider availability."""
 import copy
 import unittest
 
-from scripts.publication import retirement
 from scripts.publication.images import boundary
-from tests.publication import test_archived_sources as archive_fixtures
 
 
 class ImageWriterBoundaryTests(unittest.TestCase):
     def setUp(self):
-        self.reader, self.calls = archive_fixtures.ArchivedSourceTests().reader()
         self.subject = {'destination': 'ghcr.io/bijux/bijux-std', 'release_tag': 'v0.1.0'}
         self.fact = {'schema_version': 1, 'target': 'ghcr.io/bijux/bijux-std:v0.1.0',
             'authenticated': True, 'complete': False, 'state': 'unavailable',
             'digest': None, 'media_type': None, 'body': None}
 
     def observe(self, **changes):
-        arguments = dict(read_archived=lambda: retirement.observe_archived_sources(self.reader),
-            read_registry=lambda: copy.deepcopy(self.fact), registry_fact=lambda value, subject: value)
+        arguments = dict(read_registry=lambda: copy.deepcopy(self.fact), registry_fact=lambda value, subject: value)
         arguments.update(changes)
         return boundary.observe(self.subject, **arguments)
 
     def test_unknown_namespace_permits_no_version_tag_or_empty_history_claim(self):
         result = self.observe()
-        self.assertEqual(len(self.calls), 16)
+        self.assertEqual(result['historical_retirement'], 'not-requested; historical-accounting-only')
         self.assertEqual(result['registry_before']['state'], 'unavailable')
         self.assertFalse(result['registry_before']['complete'])
         self.assertEqual(result['legacy_execution_history'], 'unavailable')
@@ -50,12 +46,9 @@ class ImageWriterBoundaryTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.observe(registry_fact=conflict)
         with self.assertRaises(ValueError): self.observe(registry_fact=lambda *args: None)
 
-    def test_unarchived_source_or_saved_verdict_cannot_supply_a_live_reader(self):
+    def test_saved_registry_verdict_cannot_replace_a_live_owning_reader(self):
         for callback in ({'status': 'observed-archived'}, True, None):
-            with self.subTest(callback=callback), self.assertRaises(ValueError): self.observe(read_archived=callback)
-        archived = retirement.observe_archived_sources(self.reader)
-        archived['projects'][0]['archived'] = False
-        with self.assertRaises(ValueError): self.observe(read_archived=lambda: archived)
+            with self.subTest(callback=callback), self.assertRaises(ValueError): self.observe(read_registry=callback)
 
 
 if __name__ == '__main__':
