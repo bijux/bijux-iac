@@ -9,6 +9,8 @@ import unittest
 from scripts.governance.transition.github.proof_transport import Sources
 from scripts.governance.transition.providers import InvocationBudget
 from scripts.publication.github.claim_reads import Reader, SourceBlobs
+from scripts.inventory.repositories import ROOT
+from scripts.standards.ci import load_ci
 
 
 REPOSITORY = 'bijux/bijux-iac'
@@ -130,6 +132,28 @@ class ClaimSourceBlobTests(unittest.TestCase):
         reader.native.started = time.monotonic(); self.budget.clock = lambda: 300
         with self.assertRaisesRegex(ValueError, 'outlive'): reader.raw_blob(REPOSITORY, self.oid())
         self.assertEqual(self.blobs, 1)
+
+    def test_controller_allocation_uses_actual_maintained_native_api_and_same_shared_cap(self):
+        native = load_ci(ROOT)[-1].NativeAPI
+        def reader(repository=REPOSITORY, **kwargs):
+            return Reader(repository, broker=self.broker, native_class=native,
+                closure=SimpleNamespace(identity=lambda *args: args), **kwargs)
+        controller = reader(controller_requests=True); other = reader()
+        self.assertEqual(controller.native.request_limit, self.budget.maximum_calls)
+        self.assertEqual(other.native.request_limit, 160)
+        self.assertEqual((controller.native.seconds, controller.native.bytes_limit), (300, 64 * 1024 * 1024))
+        for _ in range(200): controller.metadata(REPOSITORY)
+        self.assertGreater(controller.native.requests, 160)
+        for _ in range(100): other.metadata(REPOSITORY)
+        while self.budget.calls < self.budget.maximum_calls: controller.metadata(REPOSITORY)
+        self.assertEqual(self.budget.calls, 512)
+        with self.assertRaisesRegex(ValueError, 'API invocation budget'): controller.metadata(REPOSITORY)
+        self.assertEqual(self.budget.calls, 512)
+        self.assertEqual(self.budget.maximum_bytes, 64 * 1024 * 1024)
+        self.assertEqual(self.budget.seconds, 300)
+        with self.assertRaisesRegex(ValueError, 'owning repository'):
+            # Refusal happens before any additional provider response.
+            reader('bijux/bijux-std', controller_requests=True)
 
 
 if __name__ == '__main__':
