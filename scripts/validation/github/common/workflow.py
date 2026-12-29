@@ -5,7 +5,7 @@ import json
 from scripts.inventory.repositories import ROOT
 from scripts.standards.source import commit_id, ordinary
 from scripts.standards.runtime import BASE_IMAGE
-from scripts.validation.github.common.contracts import configuration
+from scripts.validation.github.common.contracts import configuration, signer_configuration
 from scripts.validation.github.common.identity import require_projection
 from scripts.validation.github.producers import source
 from scripts.validation.github.workflow import CHECKOUT, dependency_projection
@@ -62,7 +62,7 @@ def render(callee_revision, *, root=ROOT, mode='production-qualification-only', 
 
 def packet(*, root=ROOT, mode='production-qualification-only', tested_revision=None):
     standard = commit_id(ordinary(root / '.github/standards/bijux-std.sha').read_text().strip())
-    return source.packet(root, configuration(standard, mode=mode, tested_revision=tested_revision))
+    return source.packet(root, signer_configuration(standard, mode=mode, tested_revision=tested_revision))
 
 
 def render_origin(packet_bytes): return source.render_origin(packet_bytes, role='common')

@@ -1,6 +1,7 @@
 """Collect the complete read-only common family without candidate execution."""
 from __future__ import annotations
 
+import copy
 from scripts.standards.source import require
 from scripts.validation.github import execution, source_inputs
 from scripts.validation.github.common.contracts import OWNERS, SIGNER, validate
@@ -52,7 +53,17 @@ def collect(api, environment, config, *, event=None, population):
     inputs = source_inputs.observe(api, observed['tested_source']['revision'],
                                    authentication=config['public_read_authentication'])
     require(isinstance(inputs, dict) and inputs, 'Complete immutable tested-source inputs are unavailable')
-    refreshed, after = execution.observe(environment, api, event, config)
+    selected = config
+    if config['schema'] == 2:
+        matches = [row for row in config['standard_transitions']
+                   if inputs.get('.github/standards/bijux-std.sha') == row['standard_pin_sha256']
+                   and inputs.get('inventory/repositories.json') == row['inventory_sha256']]
+        require(len(matches) == 1, 'Common signer requires one exact independently observed standard and inventory')
+        selected = copy.deepcopy(config)
+        selected['standard'] = matches[0]['standard']
+    refreshed, after = execution.observe(environment, api, event, selected)
+    if config['schema'] == 2:
+        observed['standard'] = selected['standard']
     require(execution.same(observed, refreshed) and execution.same(before, after)
             and execution.same((owners, inapplicable), observe_population(after, population)),
             'Common source or complete physical family changed during collection')

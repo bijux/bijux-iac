@@ -78,6 +78,36 @@ class CommonProducerTests(unittest.TestCase):
                                   event=self.fixture.event, population=self.family)
             self.assertEqual(observe.call_count, 1)
 
+    def test_source_bound_standard_transition_and_mixed_inputs(self):
+        from scripts.validation.github.contracts import SCOPE_TRANSITIONS
+        baseline, accepted = SCOPE_TRANSITIONS
+        config = contracts.signer_configuration(baseline['standard'], mode='production-qualification-only')
+        def inputs(row):
+            return {'.github/standards/bijux-std.sha': row['standard_pin_sha256'],
+                    'inventory/repositories.json': row['inventory_sha256']}
+        for row in (baseline, accepted):
+            with self.subTest(standard=row['standard']):
+                with patch.object(collector.source_inputs, 'observe', return_value=inputs(row)):
+                    value = collector.collect(self.fixture, self.fixture.environment, config,
+                                              event=self.fixture.event, population=self.family)
+                self.assertEqual(value['native']['standard'], row['standard'])
+                body = json.dumps(value).encode()
+                selected = contracts.configuration(row['standard'], mode='production-qualification-only')
+                result = completion.completed(body, self.fixture.completed(), self.origin(body, value),
+                                              selected, population=self.family)
+                self.assertTrue(result['merge_policy_qualified'])
+        for data in ({**inputs(baseline), 'inventory/repositories.json': accepted['inventory_sha256']},
+                     {**inputs(accepted), '.github/standards/bijux-std.sha': baseline['standard_pin_sha256']},
+                     {**inputs(accepted), 'inventory/repositories.json': '0' * 64},
+                     {'inventory/repositories.json': accepted['inventory_sha256']}):
+            with self.subTest(inputs=data), patch.object(collector.source_inputs, 'observe', return_value=data):
+                with self.assertRaises(ValueError):
+                    collector.collect(self.fixture, self.fixture.environment, config,
+                                      event=self.fixture.event, population=self.family)
+        tampered = copy.deepcopy(config)
+        tampered['standard_transitions'][1]['standard'] = baseline['standard']
+        with self.assertRaises(ValueError): contracts.validate(tampered)
+
     def test_real_skipped_job_identity_is_exact_and_keeps_original_failed_family_failed(self):
         path = ROOT / 'tests/validation/common/observations/skipped-policy.json'
         observed = json.loads(path.read_bytes())
