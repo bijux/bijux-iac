@@ -1,12 +1,12 @@
-"""Applicable publisher declarations owned by the accepted shared standard."""
+"""Applicable publisher declarations for IaC-managed repositories."""
 from __future__ import annotations
 
 import copy
 import re
 import runpy
 
-from scripts.inventory.repositories import ROOT, FAMILY_REPOSITORIES
-from scripts.inventory import standard_snapshot as standards
+from scripts.inventory.repositories import ROOT
+from scripts.inventory import publication_contract
 
 WORKFLOWS = {"deploy-docs", "release-github", "release-ghcr", "release-crates", "release-pypi", "release-npm"}
 VERSION_COMPONENT = r"(?:0|[1-9][0-9]*)"
@@ -35,37 +35,11 @@ def workflow_policy():
 
 
 def publisher_declarations(inventory: dict) -> dict:
-    manifest = standards.current()
-    entries = manifest.get("repositories", [])
-    if len(entries) != len(FAMILY_REPOSITORIES) or {entry["name"] for entry in entries} != set(FAMILY_REPOSITORIES):
-        raise ValueError("publication standard must declare exactly the governed family")
-    declarations = {}
-    canonical = workflow_policy()
-    for entry in entries:
-        allowed = WORKFLOWS & set(entry.get("workflow_allowlist", []))
-        policy = entry.get("workflow_execution_policy")
-        if not isinstance(policy, dict) or not isinstance(policy.get("publication_entrypoints"), dict):
-            raise ValueError(f"{entry['name']}: explicit publication capability is required, including Hub-routed foundations")
-        declared = policy["publication_entrypoints"]
-        image = 'release-foundation-image'
-        if image in entry.get('workflow_allowlist', []) or image in declared:
-            if (entry['name'] not in {'bijux-std', 'bijux-iac'}
-                    or image not in entry.get('workflow_allowlist', [])
-                    or declared.get(image) != {'mode': 'manual-only', 'controller': 'iac'}):
-                raise ValueError('foundation image capability requires its two owning namespaces and manual IaC control')
-            # Typed image inputs and proof admission belong to the owning image
-            # API, rather than this retained six-publisher product projection.
-            declared = {key: value for key, value in declared.items() if key != image}
-        if set(declared) != allowed:
-            raise ValueError(f"{entry['name']}: applicable publishers must require manual IaC control")
-        for name, value in declared.items():
-            if name == "deploy-docs":
-                canonical.documentation_destination(entry)
-            elif value != {"mode": "manual-only", "controller": "iac"}:
-                raise ValueError(f"{entry['name']}: applicable publishers must require manual IaC control")
-        declarations[entry["name"]] = declared
+    rows = publication_contract.current()
+    declarations = {name: {key: value for key, value in row['publication_entrypoints'].items()
+                           if key != publication_contract.IMAGE} for name, row in rows.items()}
     if {entry["name"] for entry in inventory["repositories"]} != set(declarations):
-        raise ValueError("publication inventory and accepted standard disagree")
+        raise ValueError("publication targets and managed repository inventory disagree")
     return declarations
 
 
@@ -78,7 +52,7 @@ def validate_request(inventory: dict, repository: str, workflow: str, commit: st
         raise ValueError("candidate run must be a bounded positive ASCII identity")
     if not all(isinstance(value, str) for value in (repository, workflow, commit, tag)):
         raise ValueError("publication request fields must be strings")
-    with standards.snapshot_scope():
+    with publication_contract.snapshot_scope():
         return _validate_request(inventory, repository, workflow, commit, tag,
                                  require_published=require_published, candidate_run=candidate_run)
 
@@ -93,7 +67,7 @@ def _validate_request(inventory: dict, repository: str, workflow: str, commit: s
         if not candidate_run.isdecimal() or int(candidate_run) <= 0:
             raise ValueError("npm publication requires an explicit candidate workflow run")
         if not npm_enabled(repository):
-            raise ValueError("npm publication is disabled in accepted standards")
+            raise ValueError("npm publication is disabled in managed publication targets")
     elif require_published and workflow != "deploy-docs" and selected["delivery"][surface] != "published":
         raise ValueError("publication capability is not active for this repository")
     if workflow == "deploy-docs":
@@ -105,10 +79,7 @@ def _validate_request(inventory: dict, repository: str, workflow: str, commit: s
 
 
 def npm_enabled(repository: str) -> bool:
-    manifest=standards.current()
-    entry=next(row for row in manifest['repositories'] if row['name']==repository)
-    return any(value.get('key')=='BIJUX_NPM_ENABLED' and value.get('type')=='bool' and value.get('value') is True
-               for value in entry.get('release_env',[]))
+    return publication_contract.current()[repository]['npm_enabled']
 
 def documentation_destination(inventory: dict, repository: str) -> dict:
     """Resolve only the immutable accepted family documentation routes."""

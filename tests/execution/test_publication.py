@@ -14,35 +14,45 @@ from tests.publication.fixtures import workflow_directory_fixture
 from scripts.github import publication as live_publication
 from scripts.inventory.publication import publisher_declarations, validate_request, validate_publisher, workflow_policy
 from scripts.inventory.repositories import ROOT, load_inventory
+from scripts.inventory import publication_contract
+
+
+def managed_targets():
+    return json.loads(publication_contract.TARGETS.read_text())
+
+
+def use_targets(targets):
+    original = publication_contract.read_json
+    return patch.object(publication_contract, 'read_json',
+                        side_effect=lambda path, **options: targets if path == publication_contract.TARGETS
+                        else original(path, **options))
 
 
 class PublicationBoundaryTests(unittest.TestCase):
     def test_non_string_workflow_refuses_before_capability_io(self):
         from scripts.inventory import publication as declarations
         with patch.object(declarations, 'publisher_declarations', side_effect=AssertionError('unvalidated capability IO')), \
-                patch.object(declarations.standards, 'load_standard', side_effect=AssertionError('unvalidated standard IO')):
+                patch.object(publication_contract, 'load', side_effect=AssertionError('unvalidated contract IO')):
             for value in (None, [], {}, 1):
                 with self.subTest(value=value), self.assertRaises(ValueError):
                     declarations.validate_request({}, 'bijux-std', value, 'a' * 40, 'v0.1.0')
 
     def test_typed_foundation_capability_does_not_enter_generic_product_dispatch(self):
         from scripts.inventory import publication as declarations
-        original = json.loads((ROOT / '.github/standards/repo-config.manifest.json').read_text())
-        policy = workflow_policy()
+        original = managed_targets()
         for invalid in (None, 'product', 'unbound', 'policy'):
             manifest = copy.deepcopy(original)
             name = 'bijux-core' if invalid == 'product' else 'bijux-std'
             entry = next(row for row in manifest['repositories'] if row['name'] == name)
             if 'release-foundation-image' not in entry['workflow_allowlist']:
                 entry['workflow_allowlist'].append('release-foundation-image')
-            declared = entry['workflow_execution_policy']['publication_entrypoints']
+            declared = entry['publication_entrypoints']
             declared['release-foundation-image'] = {'mode': 'manual-only', 'controller': 'iac'}
             if invalid == 'unbound': entry['workflow_allowlist'].remove('release-foundation-image')
             if invalid == 'policy': declared['release-foundation-image'] = {'mode': 'automatic'}
-            with self.subTest(invalid=invalid), patch.object(declarations, 'workflow_policy', return_value=policy), \
-                    patch.object(declarations.standards, 'current', return_value=manifest):
+            with self.subTest(invalid=invalid), use_targets(manifest):
                 if invalid:
-                    with self.assertRaisesRegex(ValueError, 'foundation image capability'):
+                    with self.assertRaises(ValueError):
                         declarations.publisher_declarations(load_inventory())
                 else:
                     result = declarations.publisher_declarations(load_inventory())
@@ -87,31 +97,23 @@ class PublicationBoundaryTests(unittest.TestCase):
     def test_inventory_rejects_a_publisher_without_the_controller_policy(self):
         from scripts.inventory.validate import validate_inventory
         from scripts.inventory import publication as declarations
-        manifest = json.loads((ROOT / ".github/standards/repo-config.manifest.json").read_text())
+        manifest = managed_targets()
         entry = next(value for value in manifest["repositories"] if value["name"] == "bijux-core")
-        entry["workflow_execution_policy"]["publication_entrypoints"]["release-pypi"] = {"mode": "manual-only"}
-        policy = workflow_policy()
-        with patch.object(declarations, "workflow_policy", return_value=policy), \
-                patch.object(declarations.standards, "current", return_value=manifest):
+        entry["publication_entrypoints"]["release-pypi"] = {"mode": "manual-only"}
+        with use_targets(manifest):
             with self.assertRaisesRegex(SystemExit, "manual IaC control"):
                 validate_inventory(load_inventory())
 
     def test_inventory_requires_explicit_foundation_documentation_routes(self):
         from scripts.inventory import publication as declarations
-        manifest = json.loads((ROOT / ".github/standards/repo-config.manifest.json").read_text())
-        policy = workflow_policy()
+        manifest = managed_targets()
         for name in ("bijux-iac", "bijux-std"):
-            for missing in ("publication_entrypoints", "workflow_execution_policy"):
+            for missing in ("publication_entrypoints", "workflow_allowlist"):
                 changed = copy.deepcopy(manifest)
                 entry = next(value for value in changed["repositories"] if value["name"] == name)
-                if missing == "workflow_execution_policy":
-                    del entry[missing]
-                else:
-                    del entry["workflow_execution_policy"][missing]
-                with self.subTest(repository=name, missing=missing), \
-                        patch.object(declarations, "workflow_policy", return_value=policy), \
-                        patch.object(declarations.standards, "current", return_value=changed):
-                    with self.assertRaisesRegex(ValueError, "explicit publication capability"):
+                del entry[missing]
+                with self.subTest(repository=name, missing=missing), use_targets(changed):
+                    with self.assertRaises(ValueError):
                         declarations.publisher_declarations(load_inventory())
 
     def test_app_with_additional_permissions_is_rejected_before_consumer_reads(self):

@@ -1,0 +1,347 @@
+{
+  "schema": 1,
+  "repositories": [
+    {
+      "name": "bijux-atlas",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-crates",
+        "release-ghcr",
+        "release-github"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-atlas",
+            "path": "/bijux-atlas/"
+          }
+        },
+        "release-crates": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-ghcr": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-github": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-canon",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-ghcr",
+        "release-github",
+        "release-pypi"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-canon",
+            "path": "/bijux-canon/"
+          }
+        },
+        "release-ghcr": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-github": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-pypi": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-core",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-crates",
+        "release-ghcr",
+        "release-github",
+        "release-pypi"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-core",
+            "path": "/bijux-core/"
+          }
+        },
+        "release-crates": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-ghcr": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-github": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-pypi": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-genomics",
+      "workflow_allowlist": [
+        "deploy-docs"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-genomics",
+            "path": "/bijux-genomics/"
+          }
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-gnss",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-crates",
+        "release-ghcr",
+        "release-github"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-gnss",
+            "path": "/bijux-gnss/"
+          }
+        },
+        "release-crates": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-ghcr": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-github": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-iac",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-foundation-image"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux.github.io",
+            "path": "/infrastructure/"
+          }
+        },
+        "release-foundation-image": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-masterclass",
+      "workflow_allowlist": [
+        "deploy-docs"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-masterclass",
+            "path": "/bijux-masterclass/"
+          }
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-ontology",
+      "workflow_allowlist": [],
+      "publication_entrypoints": {},
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-phylogenetics",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-ghcr",
+        "release-github",
+        "release-pypi"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-phylogenetics",
+            "path": "/bijux-phylogenetics/"
+          }
+        },
+        "release-ghcr": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-github": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-pypi": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-pollenomics",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-ghcr",
+        "release-github",
+        "release-pypi"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-pollenomics",
+            "path": "/bijux-pollenomics/"
+          }
+        },
+        "release-ghcr": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-github": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-pypi": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-proteomics",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-ghcr",
+        "release-github",
+        "release-pypi"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux-proteomics",
+            "path": "/bijux-proteomics/"
+          }
+        },
+        "release-ghcr": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-github": {
+          "mode": "manual-only",
+          "controller": "iac"
+        },
+        "release-pypi": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux-std",
+      "workflow_allowlist": [
+        "deploy-docs",
+        "release-foundation-image"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux.github.io",
+            "path": "/standards/"
+          }
+        },
+        "release-foundation-image": {
+          "mode": "manual-only",
+          "controller": "iac"
+        }
+      },
+      "npm_enabled": false
+    },
+    {
+      "name": "bijux.github.io",
+      "workflow_allowlist": [
+        "deploy-docs"
+      ],
+      "publication_entrypoints": {
+        "deploy-docs": {
+          "mode": "manual-only",
+          "controller": "iac",
+          "refs": "main-only",
+          "destination": {
+            "repository": "bijux.github.io",
+            "path": "/"
+          }
+        }
+      },
+      "npm_enabled": false
+    }
+  ]
+}

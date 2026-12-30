@@ -90,13 +90,13 @@ class StandardSnapshotTests(unittest.TestCase):
         self.assertEqual(json.dumps(value, sort_keys=True), before)
 
     def test_publication_request_reuses_snapshot_for_npm_capability(self):
-        from scripts.inventory import publication, standard_snapshot as standards
-        value = standards.load_standard()
-        row = next(entry for entry in value['repositories'] if entry['name'] == 'bijux-core')
+        from scripts.inventory import publication, publication_contract
+        value = publication_contract.load()
+        row = value['bijux-core']
         row['workflow_allowlist'].append('release-npm')
-        row['workflow_execution_policy']['publication_entrypoints']['release-npm'] = {'mode': 'manual-only', 'controller': 'iac'}
-        row.setdefault('release_env', []).append({'key': 'BIJUX_NPM_ENABLED', 'type': 'bool', 'value': True})
-        with patch.object(standards, 'load_standard', return_value=value) as load:
+        row['publication_entrypoints']['release-npm'] = {'mode': 'manual-only', 'controller': 'iac'}
+        row['npm_enabled'] = True
+        with patch.object(publication_contract, 'load', return_value=value) as load:
             publication.validate_request(load_inventory(), 'bijux-core', 'release-npm', 'a' * 40, 'v1.2.3', candidate_run='1')
         load.assert_called_once_with()
 

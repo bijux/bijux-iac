@@ -20,8 +20,7 @@ def identity(value):
             value.st_size, value.st_mtime_ns, value.st_ctime_ns)
 
 
-def load_standard(path: Path | None = None) -> dict:
-    path = PATH if path is None else path
+def read_json(path: Path, *, max_bytes: int = MAX_JSON_BYTES) -> object:
     if any(member.is_symlink() for member in (path, *path.parents)):
         raise ValueError('projected standard must use unaliased directories and file')
     try:
@@ -32,7 +31,7 @@ def load_standard(path: Path | None = None) -> dict:
         before = os.fstat(stream.fileno())
         if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
             raise ValueError('projected standard must be an unaliased regular file')
-        content = stream.read(MAX_JSON_BYTES + 1)
+        content = stream.read(max_bytes + 1)
         after = os.fstat(stream.fileno())
         try:
             observed = path.lstat()
@@ -41,7 +40,12 @@ def load_standard(path: Path | None = None) -> dict:
         if (identity(before) != identity(after) or identity(after) != identity(observed)
                 or any(member.is_symlink() for member in path.parents)):
             raise ValueError('projected standard changed while being read')
-    value = strict_json(content)
+    return strict_json(content, max_bytes=max_bytes)
+
+
+def load_standard(path: Path | None = None) -> dict:
+    path = PATH if path is None else path
+    value = read_json(path)
     if not isinstance(value, dict) or type(value.get('version')) is not int or value['version'] != 2:
         raise ValueError('unsupported projected standard version')
     return value
