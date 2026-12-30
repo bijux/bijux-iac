@@ -43,6 +43,20 @@ def trusted_policy(root, name):
     return copy.deepcopy(profile)
 
 
+def production_owners(value):
+    """Require the owning source's complete physical family and essential duties."""
+    required = {'policy / github': 'github-policy', 'std / contract discovery': 'discovery',
+                'std / input plan': 'plan', 'std / standard': 'standard',
+                'std / contracts': 'contracts', 'std / report': 'report'}
+    require(isinstance(value, dict) and len(required) <= len(value) <= 512
+            and all(isinstance(name, str) and isinstance(row, dict) and row.get('frontend') is False
+                    for name, row in value.items())
+            and all(name in value and value[name].get('operation') == operation
+                    for name, operation in required.items()),
+            'Owning production Std workloads must include their complete GitHub policy family')
+    return value
+
+
 def verify_family(root, name, commit, run_id, attempt, profile, *, api, source_bytes, metadata,
                   modules=None, parser=None):
     """The caller owns admitted immutable policy and bounded fixed-origin readers.
@@ -106,9 +120,7 @@ def verify_family(root, name, commit, run_id, attempt, profile, *, api, source_b
         run=initial['run'], jobs=initial['jobs'], checks=initial['checks'], metadata=metadata,
         source_bytes=source_bytes, trusted_root=trust, reobserve=reobserve, parser=parser)
     tested = acquire_std_source(root, commit)
-    expected = family.native_owners(tested, include_github_policy=True)
-    require(isinstance(expected, dict) and len(expected) == 85 and 'policy / github' in expected,
-            'Owning production Std workloads must include their complete GitHub policy family')
+    expected = production_owners(family.native_owners(tested, include_github_policy=True))
     result = family.completed(archive['files']['subject.json'], expected, initial, verified_origin=origin)
     return {'status': 'admitted', 'scope': 'source', 'provider': 'github', 'repository': 'bijux/' + name,
             'commit': commit, 'run_id': run_id, 'attempt': attempt, 'artifact_id': meta['id'],

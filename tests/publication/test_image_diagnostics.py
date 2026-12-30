@@ -53,6 +53,11 @@ class ImageFailureDiagnosticsTests(unittest.TestCase):
                   (self.fixture.path.parent / 'receipt-history').glob('*.json')]
         self.assertIn(self.before, states)
 
+    def test_source_family_guard_has_a_finite_diagnostic(self):
+        message = 'Owning production Std workloads must include their complete GitHub policy family'
+        self.assertEqual(diagnostics.guard(ValueError(message)), 'std-source-owner-family')
+        self.assertEqual(diagnostics.guard(ValueError(message + ' secret')), 'unclassified')
+
     def test_bounded_app_transport_reports_only_closed_operations_and_actual_status(self):
         events=[]
         class Failure(ValueError):

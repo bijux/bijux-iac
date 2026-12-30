@@ -50,6 +50,7 @@ GUARDS = {
     'Public proof transport is unavailable': 'public-proof-transport',
     'Public proof response exceeds the combined-family byte/time bound': 'public-proof-byte-time-limit',
     'Maintained execution-origin verification is unavailable or failed': 'maintained-origin-refused',
+    'Owning production Std workloads must include their complete GitHub policy family': 'std-source-owner-family',
     'Current highest role run attempt or complete native population changed': 'native-population-changed',
     'Original controller highest attempt or claim artifact changed': 'historical-controller-changed',
     'Original controller or failed publisher highest attempt changed': 'historical-publisher-changed',

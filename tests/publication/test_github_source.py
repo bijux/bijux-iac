@@ -53,7 +53,7 @@ class GitHubSourceConsumerTests(unittest.TestCase):
                     api=api, source_bytes=Mock(), metadata=Mock(), modules=modules)
             verifier.assert_not_called()
 
-    def test_iac_evidence_cannot_be_interpreted_as_the_std_eighty_five_job_family(self):
+    def test_iac_evidence_cannot_be_interpreted_as_the_std_job_family(self):
         with self.assertRaisesRegex(ValueError, 'separately qualified'):
             github_source.verify_family(ROOT, 'bijux-iac', 'a' * 40, 9, 1, {},
                 api=Mock(), source_bytes=Mock(), metadata=Mock())
@@ -90,15 +90,34 @@ class GitHubSourceConsumerTests(unittest.TestCase):
                                                      verified_origin=origin)
             return result
 
-    def test_current_production_standard_includes_its_policy_workload(self):
-        owners = {f'std / represented {index}': {} for index in range(84)}
-        owners['policy / github'] = {}
-        self.assertEqual(self.consume_standard(owners)['status'], 'admitted')
+    @staticmethod
+    def owners(count):
+        roles = {'policy / github': 'github-policy', 'std / contract discovery': 'discovery',
+                 'std / input plan': 'plan', 'std / standard': 'standard',
+                 'std / contracts': 'contracts', 'std / report': 'report'}
+        result = {name: {'operation': operation, 'frontend': False} for name, operation in roles.items()}
+        result.update({f'std / represented {index}': {'operation': 'contracts', 'frontend': False}
+                       for index in range(count - len(roles))})
+        return result
+
+    def test_source_owned_current_and_historical_populations_use_full_family_verifier(self):
+        for count in (11, 85):
+            with self.subTest(count=count):
+                self.assertEqual(self.consume_standard(self.owners(count))['status'], 'admitted')
+
+    def test_accepted_standard_native_graph_supplies_required_owners(self):
+        with patch('scripts.standards.ci.acquire_std_source', return_value=ROOT / '.bijux'):
+            _, _, family, _, _ = github_source.owning_modules(ROOT)
+        owners = family.native_owners(ROOT / '.bijux', include_github_policy=True)
+        self.assertGreaterEqual(len(owners), 6)
+        self.assertIs(github_source.production_owners(owners), owners)
 
     def test_historical_or_missing_policy_populations_cannot_qualify_production(self):
-        cases = [{f'std / represented {index}': {} for index in range(84)},
-                 {f'std / represented {index}': {} for index in range(85)},
-                 {'policy / github': {}, **{f'std / represented {index}': {} for index in range(83)}}]
+        missing_policy = self.owners(11); del missing_policy['policy / github']
+        missing_discovery = self.owners(11); del missing_discovery['std / contract discovery']
+        wrong_role = self.owners(11); wrong_role['std / contracts']['operation'] = 'report'
+        ui_job = self.owners(11); ui_job['std / represented 0']['frontend'] = True
+        cases = [missing_policy, missing_discovery, wrong_role, ui_job, self.owners(513)]
         for owners in cases:
             with self.subTest(owners=list(owners)), self.assertRaisesRegex(ValueError, 'production Std'):
                 self.consume_standard(owners)
