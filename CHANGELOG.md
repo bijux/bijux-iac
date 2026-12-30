@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#147](https://github.com/bijux/bijux-iac/pull/147) — complete public-read receipts
+
+- Normalize pagination and retain sanitized outcomes for failed and successful public reads.
+- Bound handler shutdown and refuse incomplete snapshots while preserving historical receipt interpretation.
+
 ### [#146](https://github.com/bijux/bijux-iac/pull/146) — publisher directory discovery
 
 - Resolve publisher files through the immutable workflow directory without scanning unrelated subtrees.
