@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#148](https://github.com/bijux/bijux-iac/pull/148) — consistent standard snapshot validation
+
+- Use one bounded, duplicate-key-checked projected standard per inventory or publication-request validation.
+- Preserve existing authority checks; migration from private Std workflow code remains outstanding.
+
 ### [#147](https://github.com/bijux/bijux-iac/pull/147) — complete public-read receipts
 
 - Normalize pagination and retain sanitized outcomes for failed and successful public reads.

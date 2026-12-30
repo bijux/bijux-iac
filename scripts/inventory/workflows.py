@@ -1,9 +1,8 @@
 """Declare review-only dependency proposals and accepted-PR verification ownership."""
 from __future__ import annotations
 
-import json
-
-from scripts.inventory.repositories import ROOT, FAMILY_REPOSITORIES
+from scripts.inventory.repositories import FAMILY_REPOSITORIES
+from scripts.inventory import standard_snapshot as standards
 
 WORKFLOW_DEFAULTS = {
     "dependency_pull_requests": "notification-only",
@@ -27,7 +26,7 @@ def validate_workflow_execution(inventory: dict, *, require_standard: bool = Tru
             raise ValueError(f"{repository['name']}: workflow exception must preserve only reviewed Masterclass/Ontology authored events")
     if not require_standard:
         return
-    manifest = json.loads((ROOT / ".github/standards/repo-config.manifest.json").read_text())
+    manifest = standards.current()
     entries = manifest.get("repositories", [])
     if len(entries) != len(FAMILY_REPOSITORIES) or {entry["name"] for entry in entries} != set(FAMILY_REPOSITORIES):
         raise ValueError("workflow standard must declare exactly the governed family")

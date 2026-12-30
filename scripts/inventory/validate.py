@@ -214,13 +214,15 @@ def validate_inventory(inventory: object) -> None:
     from scripts.inventory.authority import validated_authority
     from scripts.inventory.publication import publisher_declarations
     from scripts.inventory.workflows import validate_workflow_execution
+    from scripts.inventory import standard_snapshot as standards
     try:
-        validated_authority()
-        from scripts.inventory.foundation_transition import transition_view
-        transition_view()
-        publisher_declarations(inventory)
-        validate_governance(load_governance())
-        validate_workflow_execution(inventory)
+        with standards.snapshot_scope():
+            validated_authority()
+            from scripts.inventory.foundation_transition import transition_view
+            transition_view()
+            publisher_declarations(inventory)
+            validate_governance(load_governance())
+            validate_workflow_execution(inventory)
     except ValueError as error:
         fail(str(error))
 

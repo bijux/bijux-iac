@@ -13,6 +13,7 @@ from scripts.inventory.authority import (
     validate_authority,
 )
 from scripts.inventory.repositories import ROOT, FAMILY_REPOSITORIES, unique_keys
+from scripts.inventory import standard_snapshot as standards
 
 PATH = ROOT / "inventory/authority-governance.json"
 APP_ID = 5768636
@@ -137,9 +138,7 @@ def validate_governance(
     if not require_standard:
         return
     if standard is None:
-        standard = json.loads(
-            (ROOT / ".github/standards/repo-config.manifest.json").read_text()
-        )
+        standard = standards.current()
     entries = standard.get("repositories", [])
     if len(entries) != len(FAMILY_REPOSITORIES) or {row.get("name") for row in entries} != set(
         FAMILY_REPOSITORIES
