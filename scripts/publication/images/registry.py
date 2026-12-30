@@ -1,12 +1,30 @@
 """Open only the accepted read-only registry API inside the controller budget."""
+import copy
 from urllib.request import ProxyHandler, build_opener
 
 from scripts.publication.credentials import require
 from scripts.standards.runtime import PublicRedirect
 
 
+def observation_subject(capability, subject):
+    """Read the recorded original image without converting repair into a write."""
+    require(isinstance(subject, dict), 'Registry observation requires an owning image subject')
+    if subject.get('operation') != 'repair-mapping':
+        return subject
+    capability.contracts.request_identity(subject)
+    recorded = capability.mapping_recovery.recorded(subject)
+    original = recorded['original_request']
+    expected = copy.deepcopy(subject)
+    expected['operation'] = 'promote'
+    expected.pop('signer_revision')
+    require(original == expected, 'Registry observation differs from the recorded original image')
+    capability.contracts.request_identity(original)
+    return original
+
+
 def open_reader(capability, subject, *, broker, output, token, actor):
     require(hasattr(capability, 'registry_reader'), 'Accepted source lacks the read-only registry capability')
+    observed = observation_subject(capability, subject)
     def remaining():
         value = broker.execute.seconds - (broker.execute.clock() - broker.execute.started)
         require(value > 0, 'Shared registry observation deadline exhausted')
@@ -44,7 +62,7 @@ def open_reader(capability, subject, *, broker, output, token, actor):
         remaining()
         return b''.join(pieces)
     executable = capability.registry_reader.install_tool(output / 'oras-supply', fetch=fetch)
-    result = capability.registry_reader.open(subject, executable,
+    result = capability.registry_reader.open(observed, executable,
         output / ('registry-private' if token is not None else 'registry-anonymous'),
         token=token, actor=actor, run_command=command, execute=version)
     remaining()

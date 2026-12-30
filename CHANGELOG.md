@@ -3,6 +3,12 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#153](https://github.com/bijux/bijux-iac/pull/153) — recorded image registry observation
+
+- Observe the recorded mapping-repair image using its validated original promotion identity.
+- Keep the distinct repair signer and request in admission and custody; no image or tag write is granted.
+- Reconcile one recorded pre-credential failure from its exact source, native job and provider log.
+
 ### [#152](https://github.com/bijux/bijux-iac/pull/152) — source-owned standards proof
 
 - Qualify the accepted Std source's complete native job family without a stale fixed job count.

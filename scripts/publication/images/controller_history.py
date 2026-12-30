@@ -243,6 +243,62 @@ def trusted_preparation_source(source_bytes, sha):
                    for path, digest in contract.items()) for contract in contracts)
 
 
+RECORDED_PRE_CREDENTIAL_STOP = {
+    'run_id': 52685398274, 'attempt': 1, 'job_id': 163049285329,
+    'source': 'ba73d2cf60c191a98a07fb8ee0ce6cb8446cfb07',
+    'log_size': 27452, 'log_sha256': 'ba24789d6b5438019ab314e7233ebc4799be7e164e6e5f5b44b1e65f1d8c794d',
+}
+
+
+def recorded_pre_credential_stop(frame, caller, *, source_bytes, read_log):
+    """Recognize only the retained native failure before key-file creation."""
+    record = RECORDED_PRE_CREDENTIAL_STOP
+    if frame.get('id') != record['run_id']:
+        return False
+    repository = frame.get('repository', {})
+    actors = (frame.get('actor', {}), frame.get('triggering_actor', {}))
+    require(frame.get('run_attempt') == record['attempt'] and frame.get('head_sha') == record['source']
+            and frame.get('path') == CONTROLLER['workflow'] and frame.get('event') == 'workflow_dispatch'
+            and frame.get('head_branch') == 'main' and frame.get('status') == 'completed'
+            and frame.get('conclusion') == 'failure' and repository.get('id') == CONTROLLER['repository_id']
+            and repository.get('full_name') == CONTROLLER['repository']
+            and repository.get('owner', {}).get('id') == CONTROLLER['owner_id']
+            and all(actor.get('id') == CONTROLLER['owner_id'] and actor.get('login') == 'bijux' for actor in actors)
+            and caller.get('id') == record['job_id'] and caller.get('run_id') == record['run_id']
+            and caller.get('run_attempt') == record['attempt'] and caller.get('head_sha') == record['source']
+            and caller.get('status') == 'completed' and caller.get('conclusion') == 'failure',
+            'Recorded pre-credential controller identity differs')
+    steps = caller.get('steps')
+    require(isinstance(steps, list) and all(isinstance(row, dict) for row in steps)
+            and len({row.get('number') for row in steps}) == len(steps),
+            'Recorded pre-credential controller steps are incomplete or duplicated')
+    required = {
+        2: ('Checkout accepted controller source and history', 'success'),
+        3: ('Require maintained proof verifier', 'success'),
+        4: ('Execute the selected operation through the exclusive controller', 'failure'),
+        5: ('Attest exact retained foundation publication claim', 'skipped'),
+        6: ('Retain maintained foundation claim bundle', 'skipped'),
+        7: ('Retain exact public foundation claim members', 'skipped'),
+        8: ('Retain physical controller receipt without credentials', 'failure'),
+    }
+    by_number = {row['number']: row for row in steps}
+    require(all(number in by_number and by_number[number].get('name') == name
+                and by_number[number].get('status') == 'completed'
+                and by_number[number].get('conclusion') == outcome
+                for number, (name, outcome) in required.items())
+            and trusted_preparation_source(source_bytes, record['source']),
+            'Recorded pre-credential controller source or steps differ')
+    require(callable(read_log), 'Recorded pre-credential stop requires its provider log')
+    body = read_log()
+    require(isinstance(body, bytes) and len(body) == record['log_size']
+            and hashlib.sha256(body).hexdigest() == record['log_sha256']
+            and b'PUBLICATION_OPERATION: preflight' in body
+            and b'context = Controller(ROOT, os.environ)' in body
+            and b'Complete native controller frame changed during admission' in body,
+            'Recorded pre-credential provider log is unavailable or changed')
+    return True
+
+
 class History:
     """Cache immutable artifact bytes; recapture the complete run census each call."""
     def __init__(self, *, api, controller, source_bytes, parser, artifacts, source_filter=None):
@@ -293,6 +349,16 @@ class History:
                 if cancelled_before_operation(frame, caller):
                     legacy.append({'run_id': run['id'], 'source_revision': sha,
                                    'receipt_observation': 'provider-confirmed stop before publisher execution'})
+                    continue
+                if recorded_pre_credential_stop(frame, caller, source_bytes=self.source_bytes,
+                        read_log=lambda: api.command(['--allow-escape-sequences',
+                            'repos/bijux/bijux-iac/actions/jobs/163049285329/logs'], maximum=128 * 1024)):
+                    rows = api.pages('/actions/runs/' + str(run['id']) + '/artifacts', 'artifacts')['artifacts']
+                    require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
+                            and not any(row.get('name') == 'publication-control-52685398274-1' for row in rows),
+                            'Recorded pre-credential stop has conflicting retained custody')
+                    legacy.append({'run_id': run['id'], 'source_revision': sha,
+                                   'receipt_observation': 'source-bound failure before App key file creation'})
                     continue
                 if caller.get('started_at') is None:
                     require(caller.get('conclusion') == 'skipped',

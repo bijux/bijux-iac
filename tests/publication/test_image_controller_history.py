@@ -4,6 +4,7 @@ import hashlib
 import json
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 from scripts.publication.images import controller_history
 from tests.publication.fixtures import zip_files
@@ -183,6 +184,81 @@ class CancelledBeforeOperationTests(unittest.TestCase):
                 elif corruption == 'duplicate': caller['steps'].append(copy.deepcopy(caller['steps'][2]))
                 else: caller['steps'][2]['name'] = 'another operation'
                 self.assertFalse(controller_history.cancelled_before_operation(frame, caller))
+
+
+class RecordedPreCredentialStopTests(unittest.TestCase):
+    def setUp(self):
+        record = controller_history.RECORDED_PRE_CREDENTIAL_STOP
+        self.frame = {'id': record['run_id'], 'run_attempt': record['attempt'], 'head_sha': record['source'],
+                      'path': controller_history.CONTROLLER['workflow'], 'event': 'workflow_dispatch',
+                      'head_branch': 'main', 'status': 'completed', 'conclusion': 'failure',
+                      'repository': {'id': 1223469411, 'full_name': 'bijux/bijux-iac',
+                                     'owner': {'id': 222414480}},
+                      'actor': {'id': 222414480, 'login': 'bijux'},
+                      'triggering_actor': {'id': 222414480, 'login': 'bijux'}}
+        self.caller = {'id': record['job_id'], 'run_id': record['run_id'], 'run_attempt': record['attempt'],
+                       'head_sha': record['source'], 'status': 'completed', 'conclusion': 'failure',
+                       'steps': [{'number': number, 'name': name, 'status': 'completed', 'conclusion': outcome}
+                                 for number, name, outcome in (
+                                     (2, 'Checkout accepted controller source and history', 'success'),
+                                     (3, 'Require maintained proof verifier', 'success'),
+                                     (4, 'Execute the selected operation through the exclusive controller', 'failure'),
+                                     (5, 'Attest exact retained foundation publication claim', 'skipped'),
+                                     (6, 'Retain maintained foundation claim bundle', 'skipped'),
+                                     (7, 'Retain exact public foundation claim members', 'skipped'),
+                                     (8, 'Retain physical controller receipt without credentials', 'failure'))]}
+        self.log = (b'PUBLICATION_OPERATION: preflight\ncontext = Controller(ROOT, os.environ)\n'
+                    b'Complete native controller frame changed during admission\n')
+        self.record = {**record, 'log_size': len(self.log), 'log_sha256': hashlib.sha256(self.log).hexdigest()}
+
+    def invoke(self, frame=None, caller=None, log=None, source_valid=True):
+        body = self.log if log is None else log
+        with patch.object(controller_history, 'RECORDED_PRE_CREDENTIAL_STOP', self.record), \
+                patch.object(controller_history, 'trusted_preparation_source', return_value=source_valid):
+            return controller_history.recorded_pre_credential_stop(
+                self.frame if frame is None else frame, self.caller if caller is None else caller,
+                source_bytes=Mock(), read_log=lambda: body)
+
+    def test_exact_source_bound_native_failure_uses_the_original_log(self):
+        self.assertTrue(self.invoke())
+        other = {**self.frame, 'id': 123}
+        self.assertFalse(self.invoke(frame=other))
+
+    def test_changed_actor_source_step_or_log_cannot_infer_no_write(self):
+        for change in ('actor', 'source', 'job', 'step', 'duplicate', 'log', 'source-bytes'):
+            frame, caller, body = copy.deepcopy(self.frame), copy.deepcopy(self.caller), self.log
+            if change == 'actor': frame['triggering_actor']['id'] = 1
+            if change == 'source': frame['head_sha'] = 'a' * 40
+            if change == 'job': caller['id'] = 1
+            if change == 'step': caller['steps'][2]['conclusion'] = 'success'
+            if change == 'duplicate': caller['steps'].append(copy.deepcopy(caller['steps'][0]))
+            if change == 'log': body += b'changed'
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.invoke(frame, caller, body, source_valid=change != 'source-bytes')
+
+    def test_history_uses_fixed_read_only_log_and_retains_no_synthetic_receipt(self):
+        fixture = ControllerHistoryTests(); fixture.setUp()
+        fixture.run = copy.deepcopy(self.frame)
+        fixture.rows = [copy.deepcopy(self.frame)]
+        fixture.caller = {'name': 'publication / control', 'started_at': '2026-12-30T05:17:06Z', **self.caller}
+        fixture.sources[self.record['source']] = fixture.sources['a' * 40]
+        fixture.meta = None
+        log = Mock(return_value=self.log)
+        fixture.history.api = SimpleNamespace(pages=fixture.pages, request=lambda route: copy.deepcopy(self.frame),
+            artifact=fixture.artifact, reserve_expansion=fixture.reserve_expansion, command=log)
+        with patch.object(controller_history, 'RECORDED_PRE_CREDENTIAL_STOP', self.record), \
+                patch.object(controller_history, 'trusted_preparation_source', return_value=True):
+            self.assertEqual(fixture.history(), {'complete': True, 'executions': []})
+        self.assertEqual(fixture.downloads, 0)
+        self.assertEqual(fixture.history.observation()['legacy_controller_runs'][0]['receipt_observation'],
+                         'source-bound failure before App key file creation')
+        self.assertEqual(log.call_args.args[0], ['--allow-escape-sequences',
+                         'repos/bijux/bijux-iac/actions/jobs/163049285329/logs'])
+        fixture.meta = {'name': 'publication-control-52685398274-1'}
+        with patch.object(controller_history, 'RECORDED_PRE_CREDENTIAL_STOP', self.record), \
+                patch.object(controller_history, 'trusted_preparation_source', return_value=True), \
+                self.assertRaisesRegex(ValueError, 'conflicting retained custody'):
+            fixture.history()
 
 
 class RecordedPreflightTests(unittest.TestCase):
