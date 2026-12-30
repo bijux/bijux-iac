@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#151](https://github.com/bijux/bijux-iac/pull/151) — managed publisher selections
+
+- Validate IaC-owned publisher choices against the versioned public Std workflow data contract.
+- Preserve manual publication and destination restrictions; other historical Std policy readers remain.
+
 ### [#149](https://github.com/bijux/bijux-iac/pull/149) — accepted infrastructure standards
 
 - Refresh IaC's managed standards and transition source binding from the accepted GitHub revision while retaining the historical documentation pin.
