@@ -81,6 +81,15 @@ claims can be reconciled independently of evidence retries. This typed value
 does not establish current source, approval, verified image contents or controller
 admission. It neither extends the active manual target map nor enables dispatch.
 
+Managed publisher selections are owned in `inventory/publication-targets.json`.
+IaC reads those explicit choices alongside the versioned Std workflow data
+contract, rejects unknown versions and identities, and retains its own manual
+controller and documentation destination checks. This inventory describes
+only repositories under IaC governance; it is not required for independent
+consumption of Std. The initial selections match the previously accepted Std
+projection. Other workflow parsing and foundation authority readers still use
+the retained historical Std interface and are not migrated by this change.
+
 The image control request model accepts the owning eight fields in one bounded
 JSON value. Its repository, source revision and release tag must agree with the
 separate controller headers. The source-validation run and attempt identify the
