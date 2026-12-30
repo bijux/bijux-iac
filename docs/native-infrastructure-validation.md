@@ -32,6 +32,14 @@ nonprivileged plan interpretation and application prohibition are unchanged.
 Hidden fields remain unavailable. Only successful sanitized JSON
 receipts are admitted; command logs, state and credentials are not uploaded.
 
+Public read receipts include sanitized dispositions for each upstream attempt
+and separate local refusals. Numeric pagination is normalized before cache
+lookup. Quota headers are typed under `response_headers`; refusal bodies and
+credentials are never retained. Shutdown stops accepting work, waits for active
+handlers within a fixed bound, and marks the snapshot incomplete if any handler
+or upstream attempt remains. Incomplete snapshots increment the failure count
+and cannot qualify a new plan; a late handler cannot change the sealed receipt.
+
 Legacy GitLab planning retains its exact anonymous default and version-1 receipt.
 Missing native tokens, authorization refusals or exhausted service quotas fail
 the selected mode; neither mode silently switches credentials. The native

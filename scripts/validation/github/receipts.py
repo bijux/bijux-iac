@@ -39,7 +39,8 @@ def validate_plan(value,identity,*,plan_scope=None,authentication='anonymous'):
     plan=value.get('plan',{});require(plan.get('github_authentication')==authentication and plan.get('application_ready') is False
         and plan.get('remote_writes') is False and isinstance(plan.get('scope'),list)
         and tuple(plan['scope']) in (ORIGINAL_PLAN_SCOPE, STANDALONE_PLAN_SCOPE)
-        and not set(plan['scope'])&{'bijux-std','bijux-iac'} and plan.get('public_reads',{}).get('failures')==0,
+        and not set(plan['scope'])&{'bijux-std','bijux-iac'} and plan.get('public_reads',{}).get('failures')==0
+        and ('complete' not in plan.get('public_reads',{}) or plan['public_reads']['complete'] is True),
         'Plan scope or anonymous read-only boundary differs')
     if authentication != 'anonymous':
         require(plan['public_reads'].get('version')==2
