@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#152](https://github.com/bijux/bijux-iac/pull/152) — source-owned standards proof
+
+- Qualify the accepted Std source's complete native job family without a stale fixed job count.
+- Retain required duties, signature and physical job checks, and add a bounded source-family diagnostic.
+
 ### [#151](https://github.com/bijux/bijux-iac/pull/151) — managed publisher selections
 
 - Validate IaC-owned publisher choices against the versioned public Std workflow data contract.
