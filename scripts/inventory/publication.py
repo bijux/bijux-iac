@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import copy
-import json
 import re
 import runpy
 
 from scripts.inventory.repositories import ROOT, FAMILY_REPOSITORIES
+from scripts.inventory import standard_snapshot as standards
 
 WORKFLOWS = {"deploy-docs", "release-github", "release-ghcr", "release-crates", "release-pypi", "release-npm"}
 VERSION_COMPONENT = r"(?:0|[1-9][0-9]*)"
@@ -35,7 +35,7 @@ def workflow_policy():
 
 
 def publisher_declarations(inventory: dict) -> dict:
-    manifest = json.loads((ROOT / ".github/standards/repo-config.manifest.json").read_text())
+    manifest = standards.current()
     entries = manifest.get("repositories", [])
     if len(entries) != len(FAMILY_REPOSITORIES) or {entry["name"] for entry in entries} != set(FAMILY_REPOSITORIES):
         raise ValueError("publication standard must declare exactly the governed family")
@@ -78,6 +78,12 @@ def validate_request(inventory: dict, repository: str, workflow: str, commit: st
         raise ValueError("candidate run must be a bounded positive ASCII identity")
     if not all(isinstance(value, str) for value in (repository, workflow, commit, tag)):
         raise ValueError("publication request fields must be strings")
+    with standards.snapshot_scope():
+        return _validate_request(inventory, repository, workflow, commit, tag,
+                                 require_published=require_published, candidate_run=candidate_run)
+
+
+def _validate_request(inventory: dict, repository: str, workflow: str, commit: str, tag: str, *, require_published: bool, candidate_run: str) -> None:
     declarations = publisher_declarations(inventory)
     if repository not in declarations or workflow not in declarations[repository] or not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("publication requires an applicable family publisher and immutable commit")
@@ -99,7 +105,7 @@ def validate_request(inventory: dict, repository: str, workflow: str, commit: st
 
 
 def npm_enabled(repository: str) -> bool:
-    manifest=json.loads((ROOT/'.github/standards/repo-config.manifest.json').read_text())
+    manifest=standards.current()
     entry=next(row for row in manifest['repositories'] if row['name']==repository)
     return any(value.get('key')=='BIJUX_NPM_ENABLED' and value.get('type')=='bool' and value.get('value') is True
                for value in entry.get('release_env',[]))

@@ -19,7 +19,8 @@ from scripts.inventory.repositories import ROOT, load_inventory
 class PublicationBoundaryTests(unittest.TestCase):
     def test_non_string_workflow_refuses_before_capability_io(self):
         from scripts.inventory import publication as declarations
-        with patch.object(declarations, 'publisher_declarations', side_effect=AssertionError('unvalidated capability IO')):
+        with patch.object(declarations, 'publisher_declarations', side_effect=AssertionError('unvalidated capability IO')), \
+                patch.object(declarations.standards, 'load_standard', side_effect=AssertionError('unvalidated standard IO')):
             for value in (None, [], {}, 1):
                 with self.subTest(value=value), self.assertRaises(ValueError):
                     declarations.validate_request({}, 'bijux-std', value, 'a' * 40, 'v0.1.0')
@@ -39,8 +40,7 @@ class PublicationBoundaryTests(unittest.TestCase):
             if invalid == 'unbound': entry['workflow_allowlist'].remove('release-foundation-image')
             if invalid == 'policy': declared['release-foundation-image'] = {'mode': 'automatic'}
             with self.subTest(invalid=invalid), patch.object(declarations, 'workflow_policy', return_value=policy), \
-                    patch.object(declarations, 'ROOT') as root:
-                root.__truediv__.return_value.read_text.return_value = json.dumps(manifest)
+                    patch.object(declarations.standards, 'current', return_value=manifest):
                 if invalid:
                     with self.assertRaisesRegex(ValueError, 'foundation image capability'):
                         declarations.publisher_declarations(load_inventory())
@@ -92,8 +92,7 @@ class PublicationBoundaryTests(unittest.TestCase):
         entry["workflow_execution_policy"]["publication_entrypoints"]["release-pypi"] = {"mode": "manual-only"}
         policy = workflow_policy()
         with patch.object(declarations, "workflow_policy", return_value=policy), \
-                patch.object(declarations, "ROOT") as root:
-            root.__truediv__.return_value.read_text.return_value = json.dumps(manifest)
+                patch.object(declarations.standards, "current", return_value=manifest):
             with self.assertRaisesRegex(SystemExit, "manual IaC control"):
                 validate_inventory(load_inventory())
 
@@ -111,8 +110,7 @@ class PublicationBoundaryTests(unittest.TestCase):
                     del entry["workflow_execution_policy"][missing]
                 with self.subTest(repository=name, missing=missing), \
                         patch.object(declarations, "workflow_policy", return_value=policy), \
-                        patch.object(declarations, "ROOT") as root:
-                    root.__truediv__.return_value.read_text.return_value = json.dumps(changed)
+                        patch.object(declarations.standards, "current", return_value=changed):
                     with self.assertRaisesRegex(ValueError, "explicit publication capability"):
                         declarations.publisher_declarations(load_inventory())
 

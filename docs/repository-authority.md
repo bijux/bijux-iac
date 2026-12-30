@@ -6,6 +6,12 @@ workflow execution and publication capabilities must match the exact accepted
 Bijux Std manifest. A local checkout or an unaccepted standards candidate cannot
 satisfy that dependency.
 
+Each inventory or publication-request validation captures one bounded copy of
+the projected manifest and reuses it across its authority, workflow and
+publication checks. Duplicate JSON members, unsupported versions, aliases and
+changes during the read fail validation. Separate validations read fresh data;
+this snapshot does not replace source-pin or managed-checksum verification.
+
 Capability class, stack and documentation/package delivery facts are edited only
 in `inventory/repositories.json`. The compatible `FAMILY_REPOSITORIES` view
 derives its tuple values lazily from that inventory. Its ordered membership is

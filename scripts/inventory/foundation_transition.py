@@ -11,6 +11,7 @@ import re
 
 from scripts.inventory.authority import GITLAB_PROJECTS, PERSONAL_MIRRORS, require_keys
 from scripts.inventory.repositories import ROOT, FAMILY_REPOSITORIES, unique_keys
+from scripts.inventory import standard_snapshot as standards
 from scripts.io.json import MAX_JSON_BYTES, strict_json
 
 PATH = ROOT / 'inventory/foundation-transition.json'
@@ -34,7 +35,7 @@ def contracts() -> tuple[str, dict]:
     pin = (ROOT / '.github/standards/bijux-std.sha').read_text().strip()
     if not re.fullmatch('[0-9a-f]{40}', pin):
         raise ValueError('foundation transition requires an exact standard revision')
-    manifest = json.loads((ROOT / '.github/standards/repo-config.manifest.json').read_bytes(), object_pairs_hook=unique_keys)
+    manifest = standards.current()
     entries = manifest.get('repositories')
     if (not isinstance(entries, list) or not all(isinstance(row, dict) for row in entries) or len(entries) != len(FAMILY_REPOSITORIES)
             or {row.get('name') for row in entries} != set(FAMILY_REPOSITORIES)):
