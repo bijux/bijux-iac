@@ -44,7 +44,7 @@ def validate(value):
 
 
 def signer_configuration(standard_revision, *, mode, tested_revision=None):
-    """Bind the two reviewed standard pins to independently observed source bytes."""
+    """Bind reviewed standard pins to independently observed source bytes."""
     value = configuration(standard_revision, mode=mode, tested_revision=tested_revision)
     require(standard_revision in {row['standard'] for row in SCOPE_TRANSITIONS},
             'Common signer must originate from an explicitly accepted standard')
