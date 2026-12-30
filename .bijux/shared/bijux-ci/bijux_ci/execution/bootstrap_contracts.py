@@ -1,4 +1,4 @@
-"""Prepare the unchanged isolated contract and OpenAPI recipes on locked standalone Python."""
+"""Prepare isolated standards contract and OpenAPI environments on locked Python."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -67,11 +67,18 @@ def bootstrap_contracts_openapi(root, environment, receipt, standalone_python):
     environment['PATH'] = str(python.parent) + os.pathsep + environment['PATH']
 
 
-def bootstrap_contracts_python(root, environment, receipt, standalone_python):
-    directory = root / 'artifacts/ci/contracts/python'
-    run_command(['make','ui-test-install-catalogue','UI_CATALOGUE_BASE_PYTHON='+str(standalone_python),
-                 'UI_CATALOGUE_PYTHON_DIR='+str(directory)],root,environment,receipt)
+def install_contract_environment(root, environment, receipt, standalone_python, directory, runner):
+    lock = root / 'shared/bijux-ci/bijux_ci/contracts/requirements.lock'
+    require(lock.is_file() and not lock.is_symlink(), 'Standards contract lock is unavailable')
+    require(not directory.exists() and not directory.is_symlink(), 'Contract environment already exists and must be preserved')
+    version=runner(['uv','--version'],root,environment,receipt,capture=True).strip()
+    require(re.fullmatch(r'uv 0\.11\.17(?:\s.*)?',version) is not None, 'Contract environment requires the locked uv version')
+    cache=root/'artifacts/ci/contracts/cache';scratch=root/'artifacts/ci/contracts/scratch'
+    cache.mkdir(parents=True,exist_ok=True);scratch.mkdir(parents=True,exist_ok=True)
+    child=dict(environment,UV_CACHE_DIR=str(cache),TMPDIR=str(scratch),PYTHONDONTWRITEBYTECODE='1')
+    runner([str(standalone_python),'-B','-m','venv','--without-pip',str(directory)],root,child,receipt)
     python = directory / 'bin/python'
+    runner(['uv','pip','sync','--python',str(python),'--require-hashes','--link-mode','copy',str(lock)],root,child,receipt)
     require(python.is_file() and python.resolve().is_relative_to((root / 'artifacts').resolve()),
             'Contract interpreter must belong to its artifact-owned standalone recipe')
     code = ('import inspect,json,sys,tarfile,yaml; print(json.dumps(dict(version=list(sys.version_info[:3]), '
@@ -79,7 +86,7 @@ def bootstrap_contracts_python(root, environment, receipt, standalone_python):
             'base_prefix=sys.base_prefix, yaml_version=yaml.__version__, yaml_file=yaml.__file__, '
             'data_filter=callable(getattr(tarfile,"data_filter",None)) and '
             '"filter" in inspect.signature(tarfile.TarFile.extractall).parameters)))')
-    actual = json.loads(run_command([str(python),'-B','-I','-c',code],root,environment,receipt,capture=True))
+    actual = json.loads(runner([str(python),'-B','-I','-c',code],root,environment,receipt,capture=True))
     require(actual.get('version') == [3,14,4] and actual.get('implementation') == 'cpython'
             and actual.get('data_filter') is True,
             'Contract tests require exact CPython 3.14.4 with the safe tar data filter')
@@ -92,8 +99,14 @@ def bootstrap_contracts_python(root, environment, receipt, standalone_python):
     receipt['runtimes']['contracts_python'] = {**actual,
         'resolved_executable':str(python.resolve()),
         'executable_sha256':hashlib.sha256(python.resolve().read_bytes()).hexdigest(),
-        'lock_sha256':hashlib.sha256((root / 'tests/bijux-docs/catalogue/requirements.lock.txt').read_bytes()).hexdigest()}
-    bootstrap_contracts_openapi(root,environment,receipt,standalone_python)
+        'lock_sha256':hashlib.sha256(lock.read_bytes()).hexdigest()}
+    return python
+
+
+def bootstrap_contracts_python(root, environment, receipt, standalone_python):
+    directory = root / 'artifacts/ci/contracts/python'
+    python = install_contract_environment(root, environment, receipt, standalone_python, directory, run_command)
+    bootstrap_contracts_openapi(root, environment, receipt, standalone_python)
     environment['PATH'] = str(python.parent) + os.pathsep + environment['PATH']
     return python
 

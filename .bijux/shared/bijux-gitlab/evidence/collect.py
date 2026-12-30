@@ -24,7 +24,7 @@ API = load_path(HERE / 'api.py', 'bijux_native_collection_api')
 JOBS = API.JOBS
 ARCHIVE = load_path(HERE / 'archive.py', 'bijux_native_collection_archive')
 TRACE = load_path(HERE / 'trace.py', 'bijux_native_collection_trace')
-CI = load_path(HERE.parents[2] / 'tests/bijux-docs/execution/ci_context.py', 'bijux_native_collection_context')
+CI = load_path(HERE.parents[2] / 'shared/bijux-ci/bijux_ci/execution/provider_identity.py', 'bijux_native_collection_context')
 require = JOBS.require
 MAX_COLLECTED_BYTES = 2 * 1024 * 1024 * 1024
 
@@ -37,11 +37,7 @@ def ordinary_artifact_path(name):
 
 def owner_paths(root, contract):
     paths = list(contract['paths'])
-    if contract['operation'] == 'browser':
-        batch, engine = contract['args']
-        registry = json.loads((root / 'tests/bijux-docs/execution/browser_ownership/registry.json').read_bytes())['batches']
-        require(batch in registry and engine in ('chromium', 'firefox', 'webkit'), 'Unknown source-owned browser executor')
-        paths = ['artifacts/bijux-docs/shards/' + group + '-' + engine for group in registry[batch]]
+    require(contract['operation'] != 'browser', 'UI browser evidence belongs to bijux-ui')
     require(all(ordinary_artifact_path(path) for path in paths), 'Source-owned artifact paths must remain under artifacts')
     return paths
 

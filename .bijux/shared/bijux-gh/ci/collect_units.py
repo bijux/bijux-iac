@@ -49,16 +49,6 @@ def main(argv=None):
         owner='std / contracts'+(' / partition '+str(index+1) if index else '')
         value=receive('contracts-'+str(run_id)+'-'+str(attempt)+'-'+str(index),'unit-results.json',owner)
         require(value.get('partition_index')==index,'Partition receipt differs from its actual native matrix owner');partitions.append(value)
-    frontend=None
-    if not arguments.standards_only:
-        frontend=receive('frontend-coverage-'+str(run_id)+'-'+str(attempt),'frontend-coverage.json','std / navigation',additional=('frontend-inputs.json',))
-        from bijux_ci.reporting.browser import verify_inputs
-        evaluated_frontend=verify_inputs(extras['frontend-inputs.json'],reserve=api.reserve_expansion)
-        controls=frontend.get('owned_controls')
-        require(isinstance(controls,dict) and controls.get('_verification')=='producer-asserted-unverified',
-                'Owned control outcomes require explicit unverified producer-assertion classification')
-        require(evaluated_frontend=={key:value for key,value in frontend.items() if key!='owned_controls'},
-                'Frontend aggregate differs from independently re-evaluated physical case data')
     output=root/'artifacts/ci/report';output.mkdir(parents=True)
     repeated=output/'discovery.json'
     environment={key:value for key,value in os.environ.items() if key not in {'GH_TOKEN','GITHUB_TOKEN','ACTIONS_RUNTIME_TOKEN','ACTIONS_ID_TOKEN_REQUEST_TOKEN','GITLAB_CI'} and not key.startswith(('CI_','GITHUB_'))}
@@ -71,14 +61,13 @@ def main(argv=None):
     require(all(after['run'].get(key)==before['run'].get(key) for key in keys)
             and {row['id'] for row in after['jobs']['jobs']}=={row['id'] for row in before['jobs']['jobs']},
             'Native family changed during artifact collection and independent discovery')
-    result=report(native_owners(root,include_github_policy=arguments.include_github_policy,standards_only=arguments.standards_only),after,source=source,discovery=discovery,
-                  repeated_discovery=json.loads(repeated.read_bytes()),partitions=partitions,frontend=frontend)
+    result=report(native_owners(root,include_github_policy=arguments.include_github_policy,standards_only=True),after,source=source,discovery=discovery,
+                  repeated_discovery=json.loads(repeated.read_bytes()),partitions=partitions,frontend=None)
     result['artifacts']=artifacts;result['observation']=api.observation()
     result['limits']=['Report completion and executed-root proof require a later independent observer.',
                       'Current source contracts do not activate a provider or admit an unsigned report.']
     with (output/'family.json').open('x') as stream:stream.write(json.dumps(result,separators=(',',':'))+'\n')
     inputs={'discovery':discovery,'partitions':partitions,'repeated_discovery':json.loads(repeated.read_bytes())}
-    if not arguments.standards_only:inputs.update(frontend=frontend,frontend_inputs=extras['frontend-inputs.json'])
     with (output/'inputs.json').open('x') as stream:stream.write(json.dumps(inputs,separators=(',',':'))+'\n')
 
 

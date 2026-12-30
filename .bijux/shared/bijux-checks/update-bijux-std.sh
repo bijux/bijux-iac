@@ -19,6 +19,13 @@ if [[ "${in_bijux_std_repo}" == 0 && ( -e "${ui_pin}" || -L "${ui_pin}" ) ]]; th
   ui_source_sha="$(cat "${ui_pin}")"
   [[ "${ui_source_sha}" =~ ^[a-f0-9]{40}$ ]] || { echo 'ERROR: UI source selection requires a full lowercase SHA' >&2; exit 1; }
 fi
+if [[ "${in_bijux_std_repo}" == 0 && -z "${ui_source_sha}" ]] && {
+  [[ -e "${repo_root}/.bijux/shared/bijux-docs" || -L "${repo_root}/.bijux/shared/bijux-docs" ]] ||
+  [[ -e "${repo_root}/shared/bijux-docs" || -L "${repo_root}/shared/bijux-docs" ]];
+}; then
+  echo 'ERROR: documentation moved to bijux-ui; select a pinned bijux-ui source or retain your historical bijux-std pin' >&2
+  exit 1
+fi
 ui_default_selection=0
 if [[ -n "${ui_source_sha}" && "${BIJUX_STD_CAPABILITIES+x}" != x ]]; then ui_default_selection=1; fi
 bijux_std_artifact_root="${repo_root}/artifacts/bijux-std"

@@ -78,10 +78,10 @@ establishes a release decision.
 
 ## Documentation
 
-The common documentation component owns MkDocs execution and artifact placement.
-The separate `bijux-docs` standard owns the shared visual shell, assets, and shell
-validation. Repositories connect those concerns through `DOCS_PREPARE_TARGETS`
-and `DOCS_SOURCE_CHECK_TARGETS`.
+The common documentation component provides generic MkDocs execution and artifact
+placement. Bijux UI owns the managed visual shell, assets, and shell validation.
+Repositories connect those concerns through `DOCS_PREPARE_TARGETS` and
+`DOCS_SOURCE_CHECK_TARGETS`.
 
 A managed `.bijux/docs-projection.json` record at the project root or beside
 `DOCS_CONFIG` selects the `bijux-material` renderer profile. The latter boundary
@@ -97,11 +97,16 @@ cannot bypass an existing managed Bijux documentation ownership record.
 accepted Material compiler and to invoke `-m mkdocs`. A configured launcher may
 include its own environment/provider prefix, but `DOCS_RUN` must equal that same
 launcher followed by `-m mkdocs`. A different console script or guessed Python
-interpreter is rejected before preparation or output cleanup. The default
-`DOCS_MATERIAL_COMPILER` comes from the same shared root as the Make component.
-Missing compiler, generated runtime drift, or installed Material outside exact
-admission fails closed. This is renderer admission, not source ownership or
-product plugin validation; configured source guards and strict builds still run.
+interpreter is rejected before preparation or output cleanup. Set `BIJUX_UI_ROOT`
+to a previously verified physical UI checkout and `BIJUX_UI_REF` to its full
+commit SHA to use its v1 compiler. The UI-owned verifier checks the retained
+source and main-history identity without fetching; its own bytes must first match
+the selected commit. Follow the [UI v1 source instructions](https://github.com/bijux/bijux-ui/tree/main/v1#source-projection-into-an-existing-consumer)
+to select and prepare that checkout. Without a UI checkout, an explicitly configured compiler or
+a compiler retained in a supported historical Std source remains usable. A
+missing compiler, modified UI source, generated runtime drift, or installed
+Material outside exact admission fails closed. Configured source guards and strict
+builds still run.
 
 `docs`, `docs-check`, and `docs-serve` complete `docs-require` before invoking
 configured preparation targets. `docs-check` then runs source-check targets.

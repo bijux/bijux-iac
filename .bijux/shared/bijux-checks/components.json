@@ -21,16 +21,6 @@
         "Python 3.11 or newer; use the selected neutral contract CLI explicitly."
       ]
     },
-    "docs": {
-      "version": 1,
-      "dependencies": [],
-      "directories": [
-        "shared/bijux-docs"
-      ],
-      "validation": [
-        "Documentation renderer source; runtime, site configuration and deployment remain explicitly configured."
-      ]
-    },
     "github": {
       "version": 1,
       "dependencies": [

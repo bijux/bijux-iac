@@ -5,7 +5,8 @@ override DOCS_PROJECTION_RECORD := $(PROJECT_ROOT)/.bijux/docs-projection.json
 override DOCS_CONFIG_PROJECTION_RECORD := $(abspath $(dir $(DOCS_CONFIG)))/.bijux/docs-projection.json
 DOCS_RENDERER_PROFILE ?= $(if $(wildcard $(DOCS_PROJECTION_RECORD) $(DOCS_CONFIG_PROJECTION_RECORD)),bijux-material,unconfigured)
 DOCS_PYTHON_RUN ?= python3
-DOCS_MATERIAL_COMPILER ?= $(BIJUX_MAKES_SHARED_ROOT)/bijux-docs/tooling/material/build_runtime.py
+override DOCS_UI_COMPILER = $(BIJUX_UI_ROOT)/v1/shared/bijux-docs/tooling/material/build_runtime.py
+DOCS_MATERIAL_COMPILER ?= $(if $(strip $(BIJUX_UI_ROOT)),$(DOCS_UI_COMPILER),$(BIJUX_MAKES_SHARED_ROOT)/bijux-docs/tooling/material/build_runtime.py)
 ifeq ($(DOCS_RENDERER_PROFILE),bijux-material)
 DOCS_RUN ?= $(DOCS_PYTHON_RUN) -m mkdocs
 else
@@ -51,7 +52,17 @@ ifeq ($(DOCS_RENDERER_PROFILE),bijux-material)
 ifneq ($(strip $(DOCS_RUN)),$(strip $(DOCS_PYTHON_RUN) -m mkdocs))
 	@echo "$(BIJUX_MAKES_DIR)/docs.mk: bijux-material DOCS_RUN must equal DOCS_PYTHON_RUN followed by -m mkdocs; configure the same Python launcher for admission and rendering" >&2; exit 1
 endif
-	@test -f "$(DOCS_MATERIAL_COMPILER)" || { echo "missing accepted Material runtime compiler: $(DOCS_MATERIAL_COMPILER)" >&2; exit 1; }
+	@test -f "$(DOCS_MATERIAL_COMPILER)" || { echo "missing accepted Material runtime compiler: $(DOCS_MATERIAL_COMPILER). Material rendering moved to bijux-ui/v1; set BIJUX_UI_ROOT and BIJUX_UI_REF to a verified UI checkout, or explicitly select the compiler from a supported historical Std pin" >&2; exit 1; }
+	@if [ -n "$(BIJUX_UI_ROOT)" ] && [ "$(DOCS_MATERIAL_COMPILER)" = "$(DOCS_UI_COMPILER)" ]; then \
+		printf '%s' "$(BIJUX_UI_REF)" | grep -Eq '^[0-9a-f]{40}$$' || { echo 'BIJUX_UI_REF must be a full reviewed UI commit' >&2; exit 1; }; \
+		verifier="$(BIJUX_UI_ROOT)/v1/tooling/verify_source.py"; \
+		test -s "$$verifier" && test ! -L "$$verifier" && \
+		GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL='' \
+			git -C "$(BIJUX_UI_ROOT)" show "$(BIJUX_UI_REF):v1/tooling/verify_source.py" | cmp -s - "$$verifier" || \
+			{ echo 'UI source verifier differs from the selected commit' >&2; exit 1; }; \
+		$(DOCS_PYTHON_RUN) "$$verifier" --source "$(BIJUX_UI_ROOT)/v1/shared/bijux-docs" \
+			--commit "$(BIJUX_UI_REF)" --retained-checkout "$(BIJUX_UI_ROOT)" || exit 1; \
+	fi
 	@XDG_CACHE_HOME="$(DOCS_CACHE_DIR)" PYTHONDONTWRITEBYTECODE=1 \
 		PYTHONPYCACHEPREFIX="$(DOCS_PYCACHE_DIR)" SITE_URL="$(DOCS_SITE_URL)" \
 		$(DOCS_PYTHON_RUN) "$(DOCS_MATERIAL_COMPILER)" --check

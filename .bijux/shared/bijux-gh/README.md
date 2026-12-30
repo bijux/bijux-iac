@@ -468,8 +468,14 @@ binding and first-package ownership before enabling publication. See the
 
 Packages publish in declared dependency order with lifecycle scripts disabled.
 Existing identical versions are verified and skipped; a different integrity
-refuses the release. Partial receipts retain attempted/verified states, and a
-retry resumes missing immutable versions. Authentication or network failures
+refuses the release. Release and package versions use ASCII semantic-version
+identifiers, and duplicate release settings and malformed package publication
+metadata are rejected before registry writes. Partial receipts are replaced
+atomically and retain attempted/verified states; after an uncertain response,
+a retry checks the registry before attempting the same immutable version again.
+To retain attempt history in a fresh job, restore the preceding receipt artifact
+before retrying; the registry check is still required.
+Authentication or network failures
 are never interpreted as absent packages. The controller re-admits source,
 checks and tag at the write boundary. Configuring this contract does not execute
 publication, reserve names, bootstrap credentials or attest a registry release.

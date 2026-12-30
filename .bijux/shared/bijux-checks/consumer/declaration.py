@@ -14,7 +14,7 @@ from . import ConsumerError
 DECLARATION = 'bijux-std.json'
 SCHEMAS = (1, 2, 3)
 SOURCE_URL = 'https://github.com/bijux/bijux-std.git'
-CAPABILITIES = ('common', 'docs', 'python', 'rust', 'node', 'gitlab')
+CAPABILITIES = ('common', 'python', 'rust', 'node', 'gitlab')
 PIN = '.github/standards/bijux-std.sha'
 
 
@@ -97,9 +97,13 @@ def validate(value) -> dict:
         raise ConsumerError('source requires the canonical HTTPS GitHub URL and a full lowercase commit SHA; mutable refs and alternate hosts are refused')
     if value['schema'] == 2:
         from .components import requests
-        requests(value['components'])
+        selected_components = requests(value['components'])
+        if any(item['id'] == 'docs' for item in selected_components):
+            raise ConsumerError('documentation moved to bijux-ui; use a pinned bijux-ui source or retain your historical bijux-std pin')
         return value
     selected = value['capabilities']
+    if isinstance(selected, list) and 'docs' in selected:
+        raise ConsumerError('documentation moved to bijux-ui; use a pinned bijux-ui source or retain your historical bijux-std pin')
     if (not isinstance(selected, list) or not selected
             or any(not isinstance(item, str) or item not in CAPABILITIES for item in selected)
             or len(selected) != len(set(selected))):
@@ -133,10 +137,6 @@ def conflicts(root: Path, value: dict, *, effective_components=()):
             document = document[key]
         else:
             raise ConsumerError(f'embedded standards declaration conflicts with {DECLARATION}: {filename}')
-    if value['schema'] == 2 and any(item['id'] == 'docs' for item in [*value['components'], *effective_components]):
-        docs_pin = root / '.github/standards/bijux-docs.sha'
-        if regular(docs_pin) and docs_pin.read_text().strip() != value['source']['revision']:
-            raise ConsumerError('selected docs component conflicts with its independent documentation pin; review an explicit migration')
     pin = root / PIN
     if regular(pin) and pin.read_text().strip() != value['source']['revision']:
         raise ConsumerError(f'{PIN} conflicts with consumer source; existing SHA pins are never silently rewritten')

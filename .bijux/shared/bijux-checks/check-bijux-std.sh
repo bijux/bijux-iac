@@ -172,133 +172,6 @@ verify_dir_against_manifests() {
   echo "✔ ${local_dir_rel} matches expected manifest (${expected_sha})"
 }
 
-verify_canonical_mermaid_init() {
-  local shared_mermaid_rel
-  local shared_mermaid_path
-  local docs_mermaid_path="${repo_root}/docs/assets/javascripts/mermaid-init.js"
-  shared_mermaid_rel="$(resolve_local_rel "shared/bijux-docs/scripts/mermaid-init.js")"
-  shared_mermaid_path="${repo_root}/${shared_mermaid_rel}"
-
-  if [[ ! -f "${shared_mermaid_path}" ]]; then
-    echo "ERROR: missing canonical Mermaid initializer ${shared_mermaid_path}" >&2
-    exit 1
-  fi
-
-  if [[ -f "${docs_mermaid_path}" ]]; then
-    if ! cmp -s "${shared_mermaid_path}" "${docs_mermaid_path}"; then
-      echo "ERROR: docs Mermaid initializer drift" >&2
-      echo "Expected source: ${shared_mermaid_path}" >&2
-      echo "Drifted target: ${docs_mermaid_path}" >&2
-      echo "Hint: synchronize docs/assets/javascripts/mermaid-init.js from ${shared_mermaid_rel}" >&2
-      exit 1
-    fi
-    echo "✔ Mermaid initializer matches shared canonical source"
-    return
-  fi
-
-  echo "✔ Mermaid initializer canonical source is present (docs mirror not required)"
-}
-
-verify_complete_navigation_source_contract() {
-  local shared_docs_rel
-  shared_docs_rel="$(resolve_local_rel "shared/bijux-docs")"
-  # This admits owned source and optional generated mirrors. Rendered keyboard,
-  # layout and accessibility behavior belongs to the generated browser gate.
-  python3 - "${repo_root}/${shared_docs_rel}" "${repo_root}" <<'PYTHON'
-import json
-from pathlib import Path
-import re
-import sys
-
-shared, repo = map(Path, sys.argv[1:])
-
-def fail(message):
-    raise SystemExit("ERROR: complete navigation source: " + message)
-
-def read(relative):
-    path = shared / relative
-    if not path.is_file():
-        fail("missing owned dependency " + str(path))
-    return path.read_text(encoding="utf-8")
-
-partials = ["header.html", "nav.html", "nav-item.html", "bijux-nav.html"]
-scripts = ["bootstrap.js", "detail-tabs.js", "nav-reveal.js", "nav-state.js", "viewport-profile.js", "nav-sync.js"]
-for name in partials:
-    read("partials/" + name)
-for name in scripts:
-    read("scripts/" + name)
-nav = re.sub(r"\{#.*?#\}", "", read("partials/nav.html"), flags=re.S)
-item = re.sub(r"\{#.*?#\}", "", read("partials/nav-item.html"), flags=re.S)
-if len(re.findall(r'<nav\b[^>]*\bid=[\"\']bijux-navigation[\"\']', nav)) != 1:
-    fail("expected one complete navigation root with the bootstrap-owned id")
-if not re.search(r'\bimport\s+[\"\']partials/nav-item\.html[\"\']', nav):
-    fail("complete tree does not import its owned recursive item template")
-if not re.search(r'for\s+nav_item\s+in\s+nav\s*%', nav) or not re.search(r'\bitem\.render\s*\(\s*nav_item\s*,', nav):
-    fail("complete tree must render every top-level document item")
-if not all(re.search(pattern, item) for pattern in [r'<details\b', r'<summary\b', r'\brender\s*\(\s*child\s*,', r'<a\b[^>]*\bhref=']):
-    fail("recursive tree requires native disclosures and ordinary destination anchors")
-if not re.search(r'for\s+entry\s+in\s+hub_links\s*%', nav) or not re.search(r'href=[\"\']\{\{\s*entry\.url', nav):
-    fail("ecosystem registry must remain ordinary links in the complete tree")
-if re.search(r"\{%\s*if\s+(?:not\s+)?nav(?:\s|[|%.])", nav):
-    fail("complete navigation and its registry must not depend on a nonempty document tree")
-for retired in ("bijux-nav--scoped", "bijux-nav--dynamic", "data-bijux-nav-empty"):
-    if retired in nav or retired in item:
-        fail("retired conditional navigation model is present: " + retired)
-try:
-    baseline = json.loads(read("config/mkdocs-baseline.json"))
-    registry = json.loads(read("config/hub-links.json"))
-except (ValueError, TypeError) as error:
-    fail("invalid navigation configuration: " + str(error))
-if not isinstance(baseline, dict):
-    fail("navigation baseline must be a configuration object")
-if not isinstance(registry, list) or not registry or any(not isinstance(entry, dict) or not all(isinstance(entry.get(key), str) and entry[key] for key in ("key", "label", "url")) for entry in registry):
-    fail("ecosystem registry requires nonempty key, label and destination entries")
-if len({entry["key"] for entry in registry}) != len(registry):
-    fail("ecosystem registry contains duplicate identities")
-for name in scripts:
-    destination = "assets/javascripts/navigation-sync.js" if name == "nav-sync.js" else "assets/javascripts/shell/" + name
-    if destination not in baseline.get("extra_javascript", []):
-        fail("baseline does not load owned navigation dependency " + destination)
-if "assets/styles/extra.css" not in baseline.get("extra_css", []):
-    fail("baseline does not load the owned stylesheet manifest")
-styles = set()
-def admit_style(relative):
-    path = (shared / "styles" / relative).resolve()
-    if not path.is_relative_to((shared / "styles").resolve()):
-        fail("stylesheet import escapes its owned directory: " + relative)
-    name = str(path.relative_to(shared.resolve()))
-    if name in styles:
-        return
-    styles.add(name)
-    content = read(name)
-    content = re.sub(r"/\*.*?\*/", "", content, flags=re.S)
-    for imported in re.findall(r'@import\s+url\(\s*[\"\']([^\"\']+)[\"\']\s*\)', content):
-        target = (path.parent / imported).resolve()
-        if not target.is_relative_to((shared / "styles").resolve()):
-            fail("stylesheet import escapes its owned directory: " + imported)
-        admit_style(str(target.relative_to((shared / "styles").resolve())))
-admit_style("extra.css")
-for name in ("04-nav.css", "07-utilities.css", "08-responsive.css"):
-    if "styles/" + name not in styles:
-        fail("stylesheet manifest omits navigation dependency " + name)
-# Source-only repositories need no docs mirror. If an owned projection exists,
-# accept it only as a complete byte-identical set, never a surviving legacy tree.
-projection = {"partials/" + name: "docs/overrides/partials/" + name for name in partials}
-projection.update({relative: "docs/assets/" + relative for relative in styles})
-for name in scripts:
-    destination = "docs/assets/javascripts/navigation-sync.js" if name == "nav-sync.js" else "docs/assets/javascripts/shell/" + name
-    projection["scripts/" + name] = destination
-if any((repo / destination).exists() for destination in projection.values()):
-    for relative, destination in projection.items():
-        target = repo / destination
-        if not target.is_file():
-            fail("incomplete consumer projection: missing " + destination + "; run make bijux-docs-sync")
-        if (shared / relative).read_bytes() != target.read_bytes():
-            fail("consumer projection differs from owned source: " + destination + "; run make bijux-docs-sync")
-print("✔ Complete navigation source and applicable consumer projection are admitted")
-PYTHON
-}
-
 verify_workflow_run_shell_preambles() {
   local manifest_shell_breaks
   local shared_workflow_rel
@@ -403,8 +276,6 @@ PY
 
 tmp_dir="$(mktemp -d "${bijux_std_artifact_root}/check.XXXXXX")"
 tmp_manifest="${tmp_dir}/manifest.txt"
-docs_manifest="${tmp_manifest}"
-docs_pin_before=""
 cleanup() {
   rm -rf "${tmp_dir}"
 }
@@ -442,55 +313,13 @@ else
   fi
   cp "${remote_manifest_path}" "${tmp_manifest}"
 fi
-docs_structural_source_root="${structural_source_root}"
-
-# Documentation authority may remain on an independently accepted reader
-# source while common workflow components advance. Both sources remain exact.
-docs_pin="${repo_root}/.github/standards/bijux-docs.sha"
-if [[ "${in_bijux_std_repo}" != "1" && -d "${repo_root}/.bijux/shared/bijux-docs" ]] && grep -Fxq "shared/bijux-docs" <<<"${selected_directories}" && [[ -e "${docs_pin}" || -L "${docs_pin}" ]]; then
-  [[ -f "${docs_pin}" && ! -L "${docs_pin}" ]] || { echo "ERROR: documentation authority requires a regular source pin" >&2; exit 1; }
-  git -C "${repo_root}" ls-files --error-unmatch .github/standards/bijux-docs.sha >/dev/null
-  docs_pin_before="$(cat "${docs_pin}")"
-  [[ "${docs_pin_before}" =~ ^[a-f0-9]{40}$ ]] || { echo "ERROR: documentation authority requires full lowercase SHA" >&2; exit 1; }
-  fetched_source="${tmp_dir}/bijux-std"
-  if ! fetched_sha="$(git -C "${fetched_source}" rev-parse --verify HEAD 2>/dev/null)"; then
-    # Preserve the existing explicitly non-strict same-source fallback. A split
-    # authority always needs both independently fetched accepted objects.
-    [[ "${docs_pin_before}" == "${std_ref}" ]] || { echo "ERROR: separate documentation authority requires independently fetched runtime source" >&2; exit 1; }
-    fetched_sha="${docs_pin_before}"
-  fi
-  if [[ "${docs_pin_before}" != "${fetched_sha}" ]]; then
-    BIJUX_STD_GIT_URL="${std_git_url}" bash "${script_dir}/scripts/verify-accepted-source.sh" "${fetched_source}" "${fetched_sha}"
-    docs_source="${tmp_dir}/documentation-source"
-    docs_structural_source_root="${docs_source}"
-    git init --quiet "${docs_source}"
-    git -C "${docs_source}" remote add origin "${std_git_url}"
-    git -C "${docs_source}" fetch --quiet --depth 1 origin "${docs_pin_before}"
-    git -C "${docs_source}" checkout --quiet --detach FETCH_HEAD
-    BIJUX_STD_GIT_URL="${std_git_url}" bash "${script_dir}/scripts/verify-accepted-source.sh" "${docs_source}" "${docs_pin_before}"
-    docs_manifest="${docs_source}/${manifest_rel}"
-    [[ -f "${docs_manifest}" && ! -L "${docs_manifest}" ]] || { echo "ERROR: documentation source manifest missing" >&2; exit 1; }
-    require_remote_match=1
-  fi
-fi
 while IFS= read -r dir_rel; do
-  selected_manifest="${tmp_manifest}"
-  selected_structure="${structural_source_root}"
-  if [[ "${dir_rel}" == "shared/bijux-docs" ]]; then selected_manifest="${docs_manifest}"; selected_structure="${docs_structural_source_root}"; fi
-  verify_dir_against_manifests "${dir_rel}" "${selected_manifest}" "${selected_structure}"
+  verify_dir_against_manifests "${dir_rel}" "${tmp_manifest}" "${structural_source_root}"
 done <<<"${selected_directories}"
 
 verify_no_legacy_root_shared_dirs
-if grep -Fxq "shared/bijux-docs" <<<"${selected_directories}"; then
-  verify_canonical_mermaid_init
-  verify_complete_navigation_source_contract
-fi
 verify_workflow_run_shell_preambles
 verify_release_pypi_toolchain_inheritance
 verify_release_env_shell_safety
-
-if [[ -n "${docs_pin_before}" && "$(cat "${docs_pin}")" != "${docs_pin_before}" ]]; then
-  echo "ERROR: documentation authority changed during component verification" >&2; exit 1
-fi
 
 echo "✔ bijux-std check passed (ref=${std_ref}, manifest=${manifest_rel}, remote=${git_url_default})"

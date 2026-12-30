@@ -51,6 +51,10 @@ selected_directories() {
     exit 2
   fi
   while IFS= read -r capability; do
+    if [[ "${capability}" == docs ]]; then
+      echo 'documentation moved to bijux-ui; use a pinned bijux-ui source, or retain your historical bijux-std pin' >&2
+      exit 2
+    fi
     if ! grep -Fxq "${capability}" <<<"${known_capabilities}"; then
       echo "unknown shared standards capability: ${capability}" >&2
       exit 2

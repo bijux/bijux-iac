@@ -29,7 +29,9 @@ def project_publication_entrypoints(workflow_id: str, document: dict, policy: Wo
     events.pop("workflow_call", None)
     projected["on"] = events
     controlled = (policy or {}).get("publication_entrypoints", {}).get(workflow_id, {}).get("controller") == "iac"
-    if not controlled or "publication_admission" not in projected.get("jobs", {}):
+    jobs = projected.get("jobs", {})
+    ui_wrapper = workflow_id == "deploy-docs" and isinstance(jobs, dict) and set(jobs) == {"publication_admission", "publish"}
+    if not controlled or "publication_admission" not in jobs or ui_wrapper:
         projected = project_publication_refs(workflow_id, projected, policy)
     return project_controller(workflow_id, projected) if controlled else projected
 

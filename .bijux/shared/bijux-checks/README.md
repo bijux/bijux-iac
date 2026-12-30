@@ -62,14 +62,13 @@ rechecks those exact inputs before writing output. Captured pins do not confer
 current source authority or certify consumer adoption.
 
 ```bash
-BIJUX_STD_CAPABILITIES="docs rust" make bijux-std-update
-BIJUX_STD_CAPABILITIES="docs rust" make bijux-std-checks
+BIJUX_STD_CAPABILITIES="rust" make bijux-std-update
+BIJUX_STD_CAPABILITIES="rust" make bijux-std-checks
 ```
 
 Available capabilities are declared in `bijux-std-checks.yml`:
 
 - `common`: provider-neutral CI contracts, shared checks, GitHub governance, and language-neutral Make modules.
-- `docs`: shared documentation shell and assets.
 - `python`: Python Make modules.
 - `rust`: Rust Make modules.
 - `node`: private-root npm workspace Make contracts.
@@ -84,18 +83,18 @@ inventory fails before managed files change.
 When capabilities are explicitly selected, the updater removes unselected
 managed directories and writes a manifest containing only selected directories.
 Without `BIJUX_STD_CAPABILITIES`, synchronization retains the complete shared
-set for existing consumers. A consumer with a tracked exact
-`.github/standards/bijux-ui.sha` instead selects common and already installed
-non-docs components by default. Refresh therefore neither restores the
-superseded Std renderer nor adds unrelated components. Explicit
-capability selections still control the retained set, including an intentional
-`docs` selection for legacy compatibility or rollback.
+standards inventory. Consumers with a tracked exact
+`.github/standards/bijux-ui.sha` select common and already installed components
+by default. Documentation rendering and assets belong to
+[bijux-ui](https://github.com/bijux/bijux-ui); the `docs` capability has moved
+there. A consumer with an unmigrated Std documentation tree must adopt UI or
+retain its existing immutable historical Std pin before refreshing.
 
 An additive refresh can preserve installed, independently accepted components while
 advancing common governance. Set `BIJUX_STD_UPDATE_PRESERVE_UNSELECTED=1` together
 with an explicit capability selection, and run the updater from the exact accepted
-source checkout. For example, select `BIJUX_STD_CAPABILITIES=common` to retain the
-documentation, Python, Rust and Node components. This mode preserves their manifest rows
+source checkout. For example, select `BIJUX_STD_CAPABILITIES=common` to retain installed
+Python, Rust and Node components. This mode preserves their manifest rows
 and refuses modified, untracked, aliased or unaccepted inputs. Unselected runtime
 components must also match the new source; otherwise select their capability.
 The default replacement behaviour above remains unchanged.

@@ -168,7 +168,13 @@ def inventory(source: Path, revision: str) -> dict[str, list[str]]:
             contract[selected].append(path)
         elif active and line.strip():
             raise ConsumerError('unsupported source capability contract syntax')
-    if set(contract) != set(CAPABILITIES) or any(not paths or len(set(paths)) != len(paths) for paths in contract.values()):
+    supported = set(CAPABILITIES)
+    names = set(contract)
+    # Older accepted revisions may still describe the retired UI capability.
+    # Admit its historical catalogue entry without making it selectable.
+    if (names not in (supported, supported | {'docs'})
+            or ('docs' in contract and contract['docs'] != ['shared/bijux-docs'])
+            or any(not paths or len(set(paths)) != len(paths) for paths in contract.values())):
         raise ConsumerError('source capability contract is incomplete or incompatible')
     return contract
 

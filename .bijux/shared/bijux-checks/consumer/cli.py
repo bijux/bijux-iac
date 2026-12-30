@@ -29,8 +29,15 @@ def execute(arguments) -> tuple[dict, int]:
             raise ConsumerError('image commands cannot invoke declaration, materialization, resolution or recovery host operations')
     if arguments.command == 'version':
         return interface.describe(arguments.interface_commands), 0
+    if arguments.command == 'workflow-contract':
+        from . import workflow_contract
+        contract = workflow_contract.read_contract(Path(__file__).with_name('workflow-contract.json'))
+        return workflow_contract.project(contract, workflow_contract.parse(arguments.input.read_bytes())), 0
     root = declaration.physical(arguments.root)
     declaration.runtime()
+    if arguments.command == 'rust-workflow-plan':
+        from . import rust_workflow
+        return rust_workflow.plan(root, declaration.load(root), arguments.toolchain), 0
     if arguments.command == 'recover':
         return transaction.recover(root), 0
     if arguments.command == 'declare':
@@ -128,6 +135,10 @@ def main(argv=None, *, embedded_source=None) -> int:
     parser.add_argument('--candidate-catalogue', type=Path, help='separately reviewed local candidate metadata; no release claim')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('version', help='report the installed interface without fetching or writing')
+    workflow = commands.add_parser('workflow-contract', help='read-only projection of explicitly selected workflow identities')
+    workflow.add_argument('--input', required=True, type=Path, help='consumer-owned JSON selection; never grants publication authority')
+    rust = commands.add_parser('rust-workflow-plan', help='propose a read-only GitHub Rust formatting check')
+    rust.add_argument('--toolchain', required=True, help='explicit stable Rust toolchain version, for example 1.85.0')
     declare = commands.add_parser('declare', help='explicitly create the consumer-owned declaration')
     declare.add_argument('--revision', required=True)
     selection = declare.add_mutually_exclusive_group(required=True)

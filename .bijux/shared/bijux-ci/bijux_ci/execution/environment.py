@@ -26,4 +26,4 @@ def candidate_environment(root, original):
     return {**{key:value for key,value in original.items() if key in PUBLIC_CONTEXT|PROCESS_INPUTS},
             **{key:str(path) for key,path in paths.items()}, 'PYTHONDONTWRITEBYTECODE':'1',
             'PYTHONUNBUFFERED':'1','PIP_DISABLE_PIP_VERSION_CHECK':'1','BIJUX_STD_REPO':str(Path(root).resolve()),
-            'VERIFICATION_MODE':'full','EXPECTED_FRONTEND':'true','PLAYWRIGHT_BROWSERS_PATH':'/ms-playwright'}
+            'VERIFICATION_MODE':'full','EXPECTED_FRONTEND':'false'}
