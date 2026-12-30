@@ -31,6 +31,10 @@ SCOPE_TRANSITIONS = (
      'inventory_sha256': '58df62334fc6cd862491f26da061dfc86369650d91d9cdcbf4edc28c8d53e59a',
      'standard_pin_sha256': 'cf6bf448c3190242d60302f66d7f2c045bf154b0446bb7a08bde893c24af01ea',
      'plan_scope': list(STANDALONE_PLAN_SCOPE)},
+    {'standard': '86ab3958f2a10bde9f8dcddaf7045247f811cd8e',
+     'inventory_sha256': '58df62334fc6cd862491f26da061dfc86369650d91d9cdcbf4edc28c8d53e59a',
+     'standard_pin_sha256': 'e3b98e62c6e6d6222fcd5314073e3d4ad2106b2e3aff1901a71227099e977cea',
+     'plan_scope': list(STANDALONE_PLAN_SCOPE)},
 )
 
 
