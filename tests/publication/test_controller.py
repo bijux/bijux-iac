@@ -493,17 +493,16 @@ class NativeRequestTests(unittest.TestCase):
             "std / report",
         ]
 
-        from tests.publication.fixtures import workflow_fixture
-        tree, content = workflow_fixture(workflow, extension="yaml")
+        from tests.publication.fixtures import workflow_directory_fixture
+        sources = workflow_directory_fixture(workflow, extension="yaml", commit=HUB)
 
         class ExplicitClient(Client):
             failed = False
 
             def read(self, path):
-                if "/git/trees/" in path:
-                    return tree
-                if "/contents/.github/workflows/" in path:
-                    return content
+                key = path.removeprefix('repos/bijux/bijux.github.io')
+                if key in sources:
+                    return sources[key]
                 if path.endswith("/commits/main"):
                     return {"sha": HUB, "parents": [{"sha": SOURCE}, {"sha": CONTROL}]}
                 if path.endswith("/rules/branches/main"):

@@ -202,3 +202,18 @@ def workflow_fixture(document, workflow='deploy-docs', extension='yml'):
     return ({'truncated': False, 'tree': [{'path': path, 'type': 'blob', 'mode': '100644', 'sha': digest}]},
             {'type': 'file', 'path': path, 'sha': digest, 'encoding': 'base64',
              'content': base64.b64encode(body).decode()})
+
+
+def workflow_directory_fixture(document, workflow='deploy-docs', extension='yml', commit='a' * 40):
+    old_tree, content = workflow_fixture(document, workflow=workflow, extension=extension)
+    root, github, workflows = ('1' * 40, '2' * 40, '3' * 40)
+    row = {**old_tree['tree'][0], 'path': workflow + '.' + extension}
+    return {
+        '/git/commits/' + commit: {'sha': commit, 'tree': {'sha': root}},
+        '/git/trees/' + root: {'sha': root, 'truncated': False, 'tree': [
+            {'path': '.github', 'type': 'tree', 'mode': '040000', 'sha': github}]},
+        '/git/trees/' + github: {'sha': github, 'truncated': False, 'tree': [
+            {'path': 'workflows', 'type': 'tree', 'mode': '040000', 'sha': workflows}]},
+        '/git/trees/' + workflows: {'sha': workflows, 'truncated': False, 'tree': [row]},
+        '/contents/' + content['path'] + '?ref=' + commit: content,
+    }
