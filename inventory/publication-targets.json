@@ -4,11 +4,7 @@
     {
       "name": "bijux-atlas",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
-        "github-policy",
-        "pr-approval-policy",
-        "release-artifacts",
         "release-crates",
         "release-ghcr",
         "release-github"
@@ -41,11 +37,7 @@
     {
       "name": "bijux-canon",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
-        "github-policy",
-        "pr-approval-policy",
-        "release-artifacts",
         "release-ghcr",
         "release-github",
         "release-pypi"
@@ -78,11 +70,7 @@
     {
       "name": "bijux-core",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
-        "github-policy",
-        "pr-approval-policy",
-        "release-artifacts",
         "release-crates",
         "release-ghcr",
         "release-github",
@@ -120,10 +108,7 @@
     {
       "name": "bijux-genomics",
       "workflow_allowlist": [
-        "dependency-notice",
-        "deploy-docs",
-        "github-policy",
-        "pr-approval-policy"
+        "deploy-docs"
       ],
       "publication_entrypoints": {
         "deploy-docs": {
@@ -141,11 +126,7 @@
     {
       "name": "bijux-gnss",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
-        "github-policy",
-        "pr-approval-policy",
-        "release-artifacts",
         "release-crates",
         "release-ghcr",
         "release-github"
@@ -178,10 +159,7 @@
     {
       "name": "bijux-iac",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
-        "github-policy",
-        "pr-approval-policy",
         "release-foundation-image"
       ],
       "publication_entrypoints": {
@@ -204,10 +182,7 @@
     {
       "name": "bijux-masterclass",
       "workflow_allowlist": [
-        "dependency-notice",
-        "deploy-docs",
-        "github-policy",
-        "pr-approval-policy"
+        "deploy-docs"
       ],
       "publication_entrypoints": {
         "deploy-docs": {
@@ -224,22 +199,14 @@
     },
     {
       "name": "bijux-ontology",
-      "workflow_allowlist": [
-        "dependency-notice",
-        "github-policy",
-        "pr-approval-policy"
-      ],
+      "workflow_allowlist": [],
       "publication_entrypoints": {},
       "npm_enabled": false
     },
     {
       "name": "bijux-phylogenetics",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
-        "github-policy",
-        "pr-approval-policy",
-        "release-artifacts",
         "release-ghcr",
         "release-github",
         "release-pypi"
@@ -272,11 +239,7 @@
     {
       "name": "bijux-pollenomics",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
-        "github-policy",
-        "pr-approval-policy",
-        "release-artifacts",
         "release-ghcr",
         "release-github",
         "release-pypi"
@@ -309,11 +272,7 @@
     {
       "name": "bijux-proteomics",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
-        "github-policy",
-        "pr-approval-policy",
-        "release-artifacts",
         "release-ghcr",
         "release-github",
         "release-pypi"
@@ -346,7 +305,6 @@
     {
       "name": "bijux-std",
       "workflow_allowlist": [
-        "dependency-notice",
         "deploy-docs",
         "release-foundation-image"
       ],
@@ -370,10 +328,7 @@
     {
       "name": "bijux.github.io",
       "workflow_allowlist": [
-        "dependency-notice",
-        "deploy-docs",
-        "github-policy",
-        "pr-approval-policy"
+        "deploy-docs"
       ],
       "publication_entrypoints": {
         "deploy-docs": {

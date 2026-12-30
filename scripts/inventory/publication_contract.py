@@ -75,7 +75,7 @@ def load() -> dict:
         if (name not in FAMILY_REPOSITORIES or not isinstance(selected, list)
                 or any(not isinstance(x, str) for x in selected) or len(set(selected)) != len(selected)
                 or not set(selected) <= known or not isinstance(declared, dict)
-                or set(declared) != set(selected) & set(publishers)
+                or set(declared) != set(selected) or not set(selected) <= set(publishers)
                 or type(row['npm_enabled']) is not bool):
             raise ValueError('managed publication target selection is invalid')
         for workflow, controls in declared.items():

@@ -50,13 +50,14 @@ class PublicationContractTests(unittest.TestCase):
                 contract.load()
 
     def test_unmanaged_identity_and_changed_destination_refuse(self):
-        for change in ('outside', 'duplicate', 'route', 'publisher', 'ontology'):
+        for change in ('outside', 'duplicate', 'route', 'publisher', 'ontology', 'unrelated-workflow'):
             targets = copy.deepcopy(self.targets)
             core = next(row for row in targets['repositories'] if row['name'] == 'bijux-core')
             if change == 'outside': core['name'] = 'outside'
             if change == 'duplicate': targets['repositories'].append(copy.deepcopy(core))
             if change == 'route': core['publication_entrypoints']['deploy-docs']['destination']['path'] = '/other/'
             if change == 'publisher': core['publication_entrypoints']['release-pypi']['controller'] = 'other'
+            if change == 'unrelated-workflow': core['workflow_allowlist'].append('github-policy')
             if change == 'ontology':
                 row = next(row for row in targets['repositories'] if row['name'] == 'bijux-ontology')
                 row['workflow_allowlist'].append('deploy-docs')
