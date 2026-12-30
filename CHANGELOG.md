@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#149](https://github.com/bijux/bijux-iac/pull/149) — accepted infrastructure standards
+
+- Refresh IaC's managed standards and transition source binding from the accepted GitHub revision while retaining the historical documentation pin.
+- Keep image adoption and the UI documentation publication route unqualified until their separate evidence is available.
+
 ### [#148](https://github.com/bijux/bijux-iac/pull/148) — consistent standard snapshot validation
 
 - Use one bounded, duplicate-key-checked projected standard per inventory or publication-request validation.
