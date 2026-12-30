@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import re
 from .schema import WorkflowExecutionPolicy
 
 
@@ -42,6 +43,24 @@ def project_publication_refs(workflow_id: str, document: dict, policy: WorkflowE
     if selection.get("refs") != "main-only" or selection.get("mode") != "manual-only":
         raise ValueError("main-only docs requires its typed manual-only selection")
     jobs = projected.get("jobs")
+    if isinstance(jobs, dict) and set(jobs) == {"publication_admission", "publish"}:
+        from .publication import controller_admission_job
+        publisher = jobs["publish"]
+        expected_permissions = {"contents": "read", "checks": "read", "pages": "write", "id-token": "write"}
+        dispatch = projected.get("on", {}).get("workflow_dispatch")
+        required_commit = {"description": "Immutable accepted main commit selected by bijux-iac", "type": "string", "required": True}
+        if (not isinstance(dispatch, dict) or dispatch.get("inputs", {}).get("accepted_commit") != required_commit
+                or jobs["publication_admission"] != controller_admission_job("deploy-docs")
+                or not isinstance(publisher, dict)
+                or set(publisher) != {"needs", "if", "uses", "permissions", "with"}
+                or publisher["needs"] != "publication_admission"
+                or publisher["if"] != "${{ needs.publication_admission.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}"
+                or not isinstance(publisher["uses"], str)
+                or re.fullmatch(r"bijux/bijux-ui/\.github/workflows/deploy-documentation\.yml@[0-9a-f]{40}", publisher["uses"]) is None
+                or publisher["permissions"] != expected_permissions
+                or publisher["with"] != {"accepted_commit": "${{ inputs.accepted_commit }}"}):
+            raise ValueError("main-only docs requires its admitted UI publication wrapper")
+        return projected
     if not isinstance(jobs, dict) or set(jobs) != {"build", "deploy"} or any(
         not isinstance(job, dict) for job in jobs.values()
     ):

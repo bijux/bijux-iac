@@ -30,9 +30,12 @@ byte identity, not human approval, accepted-main membership or release signature
 Review the exact source before executing its bootstrap or Make commands.
 
 The broad capability inventory comes from the pinned source's existing
-`bijux-std-checks.yml`: `common`, `rust`, `python`, `node`, `docs` and `gitlab`.
+`bijux-std-checks.yml`: `common`, `rust`, `python`, `node` and `gitlab`. Documentation rendering belongs to [bijux-ui](https://github.com/bijux/bijux-ui).
 `common` is required and includes the existing CI, Make, checks and GitHub source
-libraries. Files are copied below `.bijux/shared/`; GitHub sources there create no
+libraries. Previously accepted Std revisions that still list the historical `docs`
+capability can be selected for their supported non-doc components; that catalogue
+entry does not install documentation or make `docs` selectable. Files are copied
+below `.bijux/shared/`; GitHub sources there create no
 provider-discovered workflows, publication entrypoints or permissions. Independent
 finer component selection and generated workflow adoption remain separate work.
 
@@ -106,6 +109,76 @@ An existing declaration can use an already reviewed CLI to explicitly
 silently refreshed or replaced. Missing/corrupt caches fail; investigate and
 explicitly restore corrupt caches from the reviewed source. `--offline` requires
 an existing cache. The consumer decides whether to ignore `artifacts/` in Git.
+
+### Consumer-owned workflow projection
+
+The exact source also contains the versioned data contract at
+`shared/bijux-checks/consumer/workflow-contract.json`. It records workflow
+identities and paths, component definitions and publication-selection rules;
+it contains no repository roster. A consumer can inspect a minimal projection
+of its own explicit selection without looking up an upstream identity:
+
+```json
+{
+  "schema": 1,
+  "repository": "example-project",
+  "workflow_allowlist": ["github-policy", "release-ghcr"],
+  "publication_entrypoints": {"release-ghcr": {"mode": "manual-only"}}
+}
+```
+
+Save that example as `workflows.json`, select the workflows the repository
+actually needs, and run:
+
+```sh
+python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" workflow-contract --input workflows.json
+```
+
+The command reads the supplied file and prints deterministic JSON. It does not
+write workflows, contact a provider, grant permissions or authorize a release.
+The projection includes `contract_sha256`, calculated over the contract object
+encoded as UTF-8 JSON with sorted keys, ASCII escapes and compact separators.
+Record it together with the independently verified source commit; the digest
+does not establish source trust on its own.
+Selecting a workflow is not evidence that its existing template supports an
+unmanaged publication route. Consumers must separately configure and review
+their GitHub entrypoints and any required credentials; managed publication
+still requires the controller's independent admission. Checks-only consumers
+can use an empty `publication_entrypoints` object. The existing managed
+projection and historical source pins remain supported during migration.
+Std maintainers regenerate the data contract with
+`python3 -B .github/scripts/build_consumer_workflow_contract.py` when either
+source inventory changes, and commit the resulting shared checksum update.
+
+### Rust formatting on GitHub
+
+After materializing the exact public source and installing either the `rust`
+capability or `make-rust@1` component, a consumer can propose a GitHub check:
+
+```sh
+python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . \
+  rust-workflow-plan --toolchain 1.85.0 > artifacts/rust-workflow-plan.json
+```
+
+Choose the stable `x.y.z` toolchain that the consumer supports. Review the
+proposed `content` and its SHA-256, then save that content as the indicated
+`.github/workflows/bijux-std-rust.yml` and commit it in the consumer repository.
+The planner never writes or replaces a workflow. The workflow is JSON, which is
+also valid YAML; preserve it exactly or review any edits as consumer-owned code.
+It runs for pull requests and merge groups with read-only contents access,
+fetches the declaration's immutable public Std commit without a Bijux App, checks
+installed standards and runs the selected Rust Make formatting gate offline
+with that explicit toolchain, even if the checkout has another Rust default. It does
+not create a release, request package-write access or use publication secrets.
+
+The runner needs GitHub-hosted Ubuntu, public HTTPS access to GitHub and the
+selected Rust toolchain distribution. A fork receives GitHub's ordinary
+read-only workflow token; no separately installed Bijux App is required.
+Image-mode declarations are refused until that workflow path is qualified.
+Local generation and fixture checks do not establish hosted execution, fork or
+merge-queue behavior, or the availability of the selected runner and toolchain.
+Crates.io and GHCR entrypoints require separate consumer choices and are not
+generated by this check-only interface.
 
 ```sh
 python3 -B "$STD_SOURCE/shared/bijux-checks/bijux-std.py" --root . discover
@@ -318,7 +391,7 @@ Unknown components, unavailable versions, invalid dependencies and conflicting
 ownership refuse before managed files change. All component versions currently
 share the declaration's one exact source revision; independent component source
 pins and compatibility ranges are unsupported. Existing standard pins must agree;
-selecting documentation also requires agreement with any independent docs pin.
+historical documentation pins are not rewritten by standards updates.
 No pin is rewritten automatically.
 
 The [source-owned catalogue](../components.json) defines these version-1 contracts:
@@ -332,7 +405,6 @@ The [source-owned catalogue](../components.json) defines these version-1 contrac
 | `ci` | none | `bijux-ci` |
 | `checks` | none | `bijux-checks` |
 | `github` | `ci@1` | `bijux-gh` |
-| `docs` | none | `bijux-docs` |
 | `gitlab` | `ci@1` | `bijux-gitlab` |
 
 Ownership is package-level under `.bijux/shared/`, plus the exact managed receipt

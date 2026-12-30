@@ -22,7 +22,7 @@ POLICY = {'schema': 1, 'dependency_pull_requests': 'notification-only',
 ACTION_PIN_SOURCES = {
     'actions/upload-artifact': 'shared/bijux-gh/workflows/release-artifacts.yml',
     'actions/download-artifact': 'shared/bijux-gh/workflows/release-ghcr.yml',
-    'actions/setup-node': 'shared/bijux-gh/workflows/deploy-docs.yml',
+    'actions/setup-node': 'shared/bijux-gh/workflows/release-npm.yml',
     'astral-sh/setup-uv': '.github/standards/workflow-sources/bijux-std.yml',
     'ruby/setup-ruby': 'shared/bijux-gh/workflows/github-policy.yml',
 }
@@ -455,6 +455,9 @@ def promote_masterclass(source_root: Path, target: Path, policy_sha: str, *, kee
     if type(keep_documentation) is not bool:
         raise ValueError('Masterclass documentation preservation must be explicit boolean selection')
     source_root, target = source_root.resolve(), target.resolve()
+    # A standards source without documentation cannot advance the reader authority.
+    if not (source_root / 'shared/bijux-docs').is_dir():
+        keep_documentation = True
     if target.name != REPOSITORY or source_root == target or not source_root.is_relative_to(target / 'artifacts'):
         raise ValueError('Masterclass policy source must use its owning artifact cache')
     from .source_authority import git, OFFICIAL_ORIGINS

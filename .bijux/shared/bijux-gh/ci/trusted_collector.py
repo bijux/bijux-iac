@@ -10,7 +10,6 @@ import sys
 from bijux_ci.contracts.discovery import require
 from bijux_ci.contracts import partitioning
 from bijux_ci.reporting.artifacts import archive_members
-from bijux_ci.reporting.browser import verify_inputs
 from bijux_ci.reporting.family import population,report
 from native import NativeAPI
 import reviews
@@ -36,28 +35,22 @@ def without_signer(native,name):
 
 
 def accepted_owners(config,before,signer):
-    """Select only complete owner populations explicitly admitted by the signer."""
+    """Admit exactly the complete standards-owned population."""
     expected=config['owners']
-    require(isinstance(expected,dict) and expected and signer not in expected
-            and all(isinstance(row,dict) and type(row.get('frontend')) is bool for row in expected.values()),
-            'Accepted native owner declaration is unavailable')
+    require(config.get('standards_only_enabled') is True and isinstance(expected,dict) and expected
+            and signer not in expected and all(isinstance(row,dict) and row.get('frontend') is False for row in expected.values()),
+            'Accepted standards owner declaration is unavailable')
     jobs=before.get('jobs',{}).get('jobs')
-    require(isinstance(jobs,list) and all(isinstance(row,dict) for row in jobs),
-            'Complete native job population is unavailable')
-    observed={row.get('name') for row in jobs}
-    full=set(expected)|{signer}
-    reduced={name for name,row in expected.items() if not row['frontend']}|{signer}
-    if observed==full and any(row['frontend'] for row in expected.values()):
-        return expected,False
-    if config.get('standards_only_enabled') is True and observed==reduced:
-        return {name:row for name,row in expected.items() if not row['frontend']},True
-    raise ValueError('Native owners do not match an accepted complete family')
+    require(isinstance(jobs,list) and all(isinstance(row,dict) for row in jobs)
+            and {row.get('name') for row in jobs}==set(expected)|{signer},
+            'Native owners do not match the complete standards family')
+    return expected
 
 
 def standard(api,before,config,context_sha):
     partition_count=partitioning.configured_partitions()
     signer='std / origin / execution origin'
-    expected,standards_only=accepted_owners(config,before,signer)
+    expected=accepted_owners(config,before,signer)
     all_owners={**expected,signer:dict(frontend=False,timeout_seconds=300)}
     population(all_owners,before,active_report=signer)
     plain=without_signer(before,signer)
@@ -73,7 +66,6 @@ def standard(api,before,config,context_sha):
     inputs=strict_json(report_archive['files']['inputs.json'])
     repeated=strict_json(report_archive['files']['discovery.json'])
     input_keys={'discovery','partitions','repeated_discovery'}
-    if not standards_only:input_keys|={'frontend','frontend_inputs'}
     require(isinstance(inputs,dict) and set(inputs)==input_keys
             and inputs['repeated_discovery']==repeated,'Complete report input ownership differs')
     physical=[]
@@ -94,20 +86,8 @@ def standard(api,before,config,context_sha):
         partitions.append(value)
     require(discovery==inputs['discovery'] and partitions==inputs['partitions'],
             'Report inputs differ from independently downloaded immutable owner artifacts')
-    frontend=None
-    if not standards_only:
-        frontend,archive=receipt('frontend-coverage-'+suffix,'frontend-coverage.json','std / navigation',('frontend-inputs.json',))
-        frontend_inputs=strict_json(archive['files']['frontend-inputs.json'])
-        require(frontend==inputs['frontend'] and frontend_inputs==inputs['frontend_inputs'],
-                'Report frontend inputs differ from independently downloaded immutable owner artifacts')
-        evaluated=verify_inputs(frontend_inputs,reserve=api.reserve_expansion)
-        controls=frontend.get('owned_controls')
-        require(isinstance(controls,dict) and controls.get('_verification')=='producer-asserted-unverified',
-                'Owned control outcomes require explicit unverified producer-assertion classification')
-        require(evaluated=={key:value for key,value in frontend.items() if key!='owned_controls'},
-                'Frontend aggregate differs from independently evaluated original case and JUnit evidence')
     result=report(expected,plain,source=context_sha,discovery=discovery,repeated_discovery=repeated,
-                  partitions=partitions,frontend=frontend)
+                  partitions=partitions,frontend=None)
     require(isinstance(candidate,dict) and candidate.get('validation')=='passed'
             and candidate.get('report_completion')=='pending' and candidate.get('origin_verification')=='unavailable'
             and candidate.get('artifacts')==physical,'Candidate report did not retain exact immutable physical owner inputs')

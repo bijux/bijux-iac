@@ -26,7 +26,7 @@ def source_module(path, name):
 
 
 PIPELINE = source_module(Path(__file__).with_name('pipeline.py'), 'pipeline')
-CI = source_module(ROOT / 'tests/bijux-docs/execution/ci_context.py', 'context')
+CI = source_module(ROOT / 'shared/bijux-ci/bijux_ci/execution/provider_identity.py', 'context')
 
 
 def require(condition, message):
@@ -45,10 +45,9 @@ def runtime_environment(root, original):
             'PIP_CACHE_DIR':str(artifacts / 'gitlab/cache/pip'), 'PIP_DISABLE_PIP_VERSION_CHECK':'1',
             'UV_CACHE_DIR':str(artifacts / 'gitlab/cache/uv'),
             'UV_PYTHON_INSTALL_DIR':str(artifacts / 'gitlab/tools/python'),
-            'NPM_CONFIG_CACHE':str(artifacts / 'bijux-docs/npm-cache'),
+            'NPM_CONFIG_CACHE':str(artifacts / 'gitlab/cache/npm'),
             'XDG_CACHE_HOME':str(artifacts / 'gitlab/cache'),
-            'PLAYWRIGHT_BROWSERS_PATH':'/ms-playwright', 'VERIFICATION_MODE':'full',
-            'EXPECTED_FRONTEND':'true'}
+            'VERIFICATION_MODE':'full', 'EXPECTED_FRONTEND':'false'}
     # pip explicitly compiles and records bytecode even when imports do not.
     # External cache prefixes would move those declared files outside the owned
     # renderer environment. Contract tests govern their own artifact cache.
@@ -172,12 +171,12 @@ def bootstrap_uv(root, environment, receipt):
 
 def bootstrap_standalone_python(root, environment, receipt):
     bootstrap_uv(root,environment,receipt)
-    run_command(['make','ui-test-install-catalogue-interpreter'],root,environment,receipt)
-    directory = root / 'artifacts/bijux-docs/catalogue/interpreter'
+    run_command(['python3','-B',str(root / 'shared/bijux-ci/bijux_ci/execution/standalone_python.py'),'--root',str(root / 'artifacts/gitlab/contracts/interpreter'),'--uv','uv'],root,environment,receipt)
+    directory = root / 'artifacts/gitlab/contracts/interpreter'
     python = Path((directory / 'python-path.txt').read_text().strip())
     require(python.is_file() and python.resolve().is_relative_to((root / 'artifacts').resolve()),
             'Standalone recipe interpreter must remain under repository artifacts')
-    source = root / 'tests/bijux-docs/catalogue/python_runtime.py'
+    source = root / 'shared/bijux-ci/bijux_ci/execution/standalone_python.py'
     recipe = source_module(source,'standalone_python_recipe')
     actual = recipe.observe(python,directory)
     receipt.setdefault('runtimes',{})['standalone_python'] = {
@@ -235,32 +234,10 @@ def bootstrap_contracts_openapi(root, environment, receipt, standalone_python):
 
 
 def bootstrap_contracts_python(root, environment, receipt, standalone_python):
+    from bijux_ci.execution.bootstrap_contracts import install_contract_environment
     directory = root / 'artifacts/gitlab/contracts/python'
-    run_command(['make','ui-test-install-catalogue','UI_CATALOGUE_BASE_PYTHON='+str(standalone_python),
-                 'UI_CATALOGUE_PYTHON_DIR='+str(directory)],root,environment,receipt)
-    python = directory / 'bin/python'
-    require(python.is_file() and python.resolve().is_relative_to((root / 'artifacts').resolve()),
-            'Contract interpreter must belong to its artifact-owned standalone recipe')
-    code = ('import inspect,json,sys,tarfile,yaml; print(json.dumps(dict(version=list(sys.version_info[:3]), '
-            'implementation=sys.implementation.name, executable=sys.executable, prefix=sys.prefix, '
-            'base_prefix=sys.base_prefix, yaml_version=yaml.__version__, yaml_file=yaml.__file__, '
-            'data_filter=callable(getattr(tarfile,"data_filter",None)) and '
-            '"filter" in inspect.signature(tarfile.TarFile.extractall).parameters)))')
-    actual = json.loads(run_command([str(python),'-B','-I','-c',code],root,environment,receipt,capture=True))
-    require(actual.get('version') == [3,14,4] and actual.get('implementation') == 'cpython'
-            and actual.get('data_filter') is True,
-            'Contract tests require exact CPython 3.14.4 with the safe tar data filter')
-    require(Path(actual['executable']).absolute() == python.absolute()
-            and Path(actual['prefix']).resolve() == directory.resolve()
-            and Path(actual['base_prefix']).resolve() == Path(receipt['runtimes']['standalone_python']['prefix']).resolve()
-            and Path(actual['base_prefix']).resolve() != directory.resolve()
-            and Path(actual['yaml_file']).resolve().is_relative_to(directory.resolve()),
-            'Contract Python or PyYAML escaped its owned verification environment')
-    receipt['runtimes']['contracts_python'] = {**actual,
-        'resolved_executable':str(python.resolve()),
-        'executable_sha256':hashlib.sha256(python.resolve().read_bytes()).hexdigest(),
-        'lock_sha256':hashlib.sha256((root / 'tests/bijux-docs/catalogue/requirements.lock.txt').read_bytes()).hexdigest()}
-    bootstrap_contracts_openapi(root,environment,receipt,standalone_python)
+    python = install_contract_environment(root, environment, receipt, standalone_python, directory, run_command)
+    bootstrap_contracts_openapi(root, environment, receipt, standalone_python)
     environment['PATH'] = str(python.parent) + os.pathsep + environment['PATH']
     return python
 
@@ -294,14 +271,12 @@ def result_flags(root, admission, excluded):
         require(type(selected_job.get('job_id')) is int and selected_job['job_id'] > 0
                 and raw.get('id') == selected_job['job_id'] and raw.get('status') == 'success'
                 and raw.get('allow_failure') is False, 'Native prerequisite is not actual terminal success: ' + name)
-    mapping = {'PLAN_RESULT':{'plan'}, 'CHECK_RESULT':{'standard','contracts'},
-               'FIXTURE_RESULT':{'fixtures'}, 'BROWSER_RESULT':{'browser'}, 'COMMAND_RESULT':{'commands'},
-               'RENDERER_RESULT':{'renderer'}, 'CATALOGUE_RESULT':{'catalogue'}, 'PERSISTED_RESULT':{'persisted'},
-               'FAULT_BROWSER_RESULT':{'browser-faults'}, 'FAULT_PUBLIC_RESULT':{'public-faults'}}
+    mapping = {'PLAN_RESULT':{'plan'}, 'CHECK_RESULT':{'standard','contracts'}}
     for variable, operations in mapping.items():
         require(any(contracts[name]['operation'] in operations for name in selected),
                 'Missing actual prerequisite owner for ' + variable)
-    return {**{name:'success' for name in mapping}, 'EXPECTED_FRONTEND':'true', 'VERIFICATION_MODE':'full'}
+    return {**{name:'success' for name in mapping}, 'EXPECTED_FRONTEND':'false', 'VERIFICATION_MODE':'full'}
+
 
 
 def validate_context(root, job, environment):

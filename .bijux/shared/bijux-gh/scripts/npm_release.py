@@ -14,10 +14,14 @@ import re
 import runpy
 import subprocess
 import tarfile
+import tempfile
 
 REGISTRY = 'https://registry.npmjs.org'
 MAX_UNCOMPRESSED = 512*1024*1024
-VERSION = re.compile(r'(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?')
+VERSION_COMPONENT = r'(?:0|[1-9][0-9]*)'
+PRERELEASE_IDENTIFIER = r'(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+VERSION = re.compile(rf'{VERSION_COMPONENT}\.{VERSION_COMPONENT}\.{VERSION_COMPONENT}'
+                     rf'(?:-{PRERELEASE_IDENTIFIER}(?:\.{PRERELEASE_IDENTIFIER})*)?')
 NAME = re.compile(r'(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*')
 
 
@@ -40,7 +44,13 @@ def configuration(root, repository):
     require(len(entries) == 1, 'Expected one canonical repository declaration')
     entry = entries[0]
     require('release-npm' in entry.get('workflow_allowlist', []), 'npm is not an applicable capability')
-    values = {value['key']: value['value'] for value in entry['release_env']}
+    values = {}
+    for value in entry['release_env']:
+        require(isinstance(value, dict) and isinstance(value.get('key'), str) and 'value' in value,
+                'Invalid release environment entry')
+        key = value['key']
+        require(key not in values, 'Duplicate release environment key: '+key)
+        values[key] = value['value']
     require(values.get('BIJUX_NPM_ENABLED') is True, 'npm publication is disabled in accepted configuration')
     packages = values.get('BIJUX_NPM_PACKAGES_JSON')
     version = values.get('BIJUX_NPM_RELEASE_VERSION')
@@ -89,11 +99,16 @@ def validate_archive(path, expected, repository):
                 metadata = archive.extractfile(member).read()
         require(metadata is not None, 'Package metadata missing')
         package = json.loads(metadata)
-    require(package.get('name') == expected['name'] and package.get('version') == expected['version'] and
-            package.get('private') is not True, 'Archive identity differs from the declared release')
-    require(package.get('publishConfig', {}).get('access') == 'public' and
-            package.get('publishConfig', {}).get('registry', REGISTRY).rstrip('/') == REGISTRY and
-            package.get('publishConfig', {}).get('provenance') is not False,
+    require(isinstance(package, dict) and package.get('name') == expected['name'] and
+            package.get('version') == expected['version'] and
+            ('private' not in package or package['private'] is False),
+            'Archive identity differs from the declared release')
+    config = package.get('publishConfig')
+    require(isinstance(config, dict), 'Expected explicit public npm registry metadata')
+    registry = config.get('registry', REGISTRY)
+    require(config.get('access') == 'public' and isinstance(registry, str) and
+            registry.rstrip('/') == REGISTRY and
+            ('provenance' not in config or config['provenance'] is True),
             'Expected explicit public npm registry metadata')
     require(package.get('repository') == {'type':'git','url':'git+https://github.com/'+repository+'.git',
                                          'directory':'packages/'+expected['directory']}, 'Archive repository provenance differs')
@@ -168,6 +183,22 @@ def registry_integrity(name, version):
     return None
 
 
+def write_receipt(target, receipt):
+    """Replace a complete receipt only after its next state is fully written."""
+    data = (json.dumps(receipt, indent=2)+'\n').encode()
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='wb', dir=target.parent, prefix='.npm-receipt-', delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def publish(root, repository, commit, tag):
     values, packages = configuration(root,repository)
     require(tag == 'v'+values['BIJUX_NPM_RELEASE_VERSION'], 'Publisher tag differs from accepted release version')
@@ -181,13 +212,27 @@ def publish(root, repository, commit, tag):
     # Re-admit remote source/check/tag identity after candidate download and before writes.
     admission = runpy.run_path(str(root/'.bijux/shared/bijux-gh/scripts/publication_admission.py'))
     admission['admit'](dict(os.environ))
-    receipt = {**plan,'packages':[],'remote_writes':False,'complete':False}
     target = root/'artifacts/publication/npm-receipt.json'
-    target.write_text(json.dumps(receipt,indent=2)+'\n')
+    previous_attempts = []
+    if os.path.lexists(target):
+        require(target.is_file() and not target.is_symlink() and target.stat().st_size <= 8*1024*1024,
+                'Existing publication receipt must be a bounded regular file')
+        prior = json.loads(target.read_text())
+        require(isinstance(prior, dict) and
+                tuple(prior.get(key) for key in ('repository','commit','tag','registry')) ==
+                (repository,commit,tag,REGISTRY), 'Existing publication receipt belongs to another request')
+        previous_attempts = prior.pop('previous_attempts', [])
+        require(isinstance(previous_attempts, list) and len(previous_attempts) < 100 and
+                all(isinstance(item, dict) for item in previous_attempts), 'Invalid publication receipt history')
+        previous_attempts.append(prior)
+    receipt = {**plan,'packages':[],'remote_writes':False,'complete':False}
+    if previous_attempts:
+        receipt['previous_attempts'] = previous_attempts
+    write_receipt(target, receipt)
     for package in actual:
         entry = {**package,'state':'checking-registry'}
         receipt['packages'].append(entry)
-        target.write_text(json.dumps(receipt,indent=2)+'\n')
+        write_receipt(target, receipt)
         current = registry_integrity(package['name'],package['version'])
         if current is not None:
             require(current == package['integrity'], 'Existing immutable version contains different bytes')
@@ -196,17 +241,17 @@ def publish(root, repository, commit, tag):
             admission['admit'](dict(os.environ))
             entry['state']='publication-attempted'
             receipt['remote_writes']=None
-            target.write_text(json.dumps(receipt,indent=2)+'\n')
+            write_receipt(target, receipt)
             run(['npm','publish',package['archive'],'--access','public','--registry',REGISTRY,'--ignore-scripts'])
             receipt['remote_writes'] = True
             state = 'published'
             entry['state']='published-awaiting-verification'
-            target.write_text(json.dumps(receipt,indent=2)+'\n')
+            write_receipt(target, receipt)
         require(registry_integrity(package['name'],package['version']) == package['integrity'], 'Published integrity does not match the inspected archive')
         entry['state']=state
-        target.write_text(json.dumps(receipt,indent=2)+'\n')
+        write_receipt(target, receipt)
     receipt['complete'] = True
-    target.write_text(json.dumps(receipt,indent=2)+'\n')
+    write_receipt(target, receipt)
     return receipt
 
 

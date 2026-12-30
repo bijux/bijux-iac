@@ -1,4 +1,4 @@
-"""Compose a dormant complete native standards workload from the accepted frontend source."""
+"""Compose the source-owned native standards workload."""
 from __future__ import annotations
 import argparse
 import copy
@@ -56,7 +56,7 @@ def compose(*,repository="bijux/bijux-std",repository_id=1212849789,owner_id=222
     partition_count=partitioning.configured_partitions()
     renderer=runpy.run_path(str(ROOT/'.github/scripts/render_repo_configs.py'))
     policy=renderer['WORKFLOW_EXECUTION']
-    value=policy.parse_workflow((ROOT/'.github/standards/workflow-sources/bijux-std.yml').read_bytes(),'accepted frontend source')
+    value=policy.parse_workflow((ROOT/'.github/standards/workflow-sources/bijux-std.yml').read_bytes(),'accepted standards source')
     value=copy.deepcopy(value)
     value['name']='bijux-std native verification' if repository=='bijux/bijux-std' else 'bijux-std native qualification'
     value['on']={'workflow_dispatch':{'inputs':{'verification_mode':{
@@ -67,6 +67,9 @@ def compose(*,repository="bijux/bijux-std",repository_id=1212849789,owner_id=222
     value['env']={'BIJUX_STD_REPO':'${{ github.workspace }}','PYTHONDONTWRITEBYTECODE':'1','VERIFICATION_MODE':'full','EXPECTED_FRONTEND':'true',
         'RUNTIME_CACHE_MODE':"${{ github.event_name == 'workflow_dispatch' && inputs.runtime_cache || (github.run_attempt > 1 && 'warm' || 'cold') }}"}
     jobs=value['jobs']
+    for name in list(jobs):
+        if name not in {'input-plan','checks','report'}:
+            del jobs[name]
     if include_github_policy:
         policy_root=policy.parse_workflow((ROOT/'shared/bijux-gh/workflows/github-policy.yml').read_bytes(),
                                           'owned canonical repository policy')
@@ -97,8 +100,6 @@ def compose(*,repository="bijux/bijux-std",repository_id=1212849789,owner_id=222
                 step.setdefault('env',{})['RUNTIME_CACHE_HIT']='${{ steps.runtime-supply-restore.outputs.cache-hit }}'
                 step['run']=step['run'].replace('prepare --package-container','prepare')
                 step.setdefault('env',{})['RUNTIME_CACHE_HIT']='${{ steps.runtime-supply-restore.outputs.cache-hit }}'
-                step['run']=step['run'].replace('$(cat artifacts/bijux-docs/catalogue/interpreter/python-path.txt)',
-                    "$(python3 -c 'import json;print(json.load(open(\"artifacts/ci/runtime/installed.json\"))[\"tools\"][\"python\"][\"executable\"])')")
             steps.append(step)
         job['steps']=steps
     # Native proof reuse is unavailable until its new signed family is qualified.
@@ -166,25 +167,7 @@ PY_DISCOVERY
         discovery['steps'][3]['run']=discovery['steps'][3]['run'].replace(
             "'discover','--output'", "'discover','--compact','--output'")
     jobs['contract-discovery']=discovery
-    jobs['diagram-dependency']={'name':'std / diagram dependency qualification','needs':'input-plan','runs-on':'ubuntu-24.04',
-        'timeout-minutes':3,'container':{'image':PLAYWRIGHT_BASE_IMAGE},'permissions':{'contents':'read'},'steps':[
-        {'name':'Checkout exact candidate source','uses':CHECKOUT,'with':{'fetch-depth':0,'persist-credentials':False}},bootstrap(),
-        {'name':'Qualify the complete diagram dependency browser corpus','run':'''set -euo pipefail
-make ui-test-install
-make -f shared/bijux-docs/tooling/diagrams/Makefile diagrams-install diagrams-build
-node shared/bijux-docs/tooling/diagrams/qualify.mjs --bundle artifacts/website-security/dependencies/renderer/mermaid-11.17.2.min.js --playwright artifacts/bijux-docs/node-runtime --output artifacts/website-security/dependencies/browser-corpus.json
-python3 shared/bijux-docs/tooling/diagrams/verify_qualified.py
-'''},upload('diagram-dependency','artifacts/website-security/dependencies/browser-corpus.json')]}
-    jobs['renderer-controls']['timeout-minutes']=5
-    navigation=jobs['navigation']
-    navigation['steps']=[step for step in navigation['steps'] if step.get('name')!='Download exact current-source input plan']
-    for step in navigation['steps']:
-        if step.get('name')=='Require successful jobs and complete unique engine coverage':
-            step['run']='''set -euo pipefail\ntest "$PLAN_RESULT" = success\ntest "$FIXTURE_RESULT" = success\ntest "$BROWSER_RESULT" = success\ntest "$COMMAND_RESULT" = success\ntest "$RENDERER_RESULT" = success\ntest "$PERSISTED_RESULT" = success\ntest "$FAULT_BROWSER_RESULT" = success\ntest "$FAULT_PUBLIC_RESULT" = success\npython3 tests/bijux-docs/execution/frontend_faults.py aggregate\npython3 tests/bijux-docs/execution/browser_gate.py aggregate\n'''
-    navigation['steps'].insert(-1,{'name':'Retain complete independently inventoried browser case identities',
-        'run':'PYTHONPATH=shared/bijux-ci python3 -B shared/bijux-gh/ci/pack_frontend.py'})
-    navigation['steps'].append(upload('frontend-coverage','artifacts/ci/frontend-coverage.json\nartifacts/ci/frontend-inputs.json'))
-    report=jobs['report'];report['timeout-minutes']=20;report['needs']+=['contract-discovery','diagram-dependency']
+    report=jobs['report'];report['timeout-minutes']=20;report['needs']=['input-plan','checks','contract-discovery']
     if include_github_policy:
         report['needs'].append('github-policy')
     report['steps']=[step for step in report['steps'] if step.get('name') not in {'Verify complete frontend job duration','Download exact current-source input plan','Require applicable source and rendered checks'}]
@@ -196,21 +179,12 @@ python3 shared/bijux-docs/tooling/diagrams/verify_qualified.py
         for step in report['steps']:
             if step.get('name')=='Reconcile complete native owners and independent case populations':
                 step['run']+=' --include-github-policy'
-    if include_github_policy:
-        retained={'input-plan','checks','contract-discovery','github-policy','report'}
-        if not retained.issubset(jobs):
-            raise ValueError('Complete standards-owned workflow is unavailable')
-        for name in list(jobs):
-            if name not in retained:
-                del jobs[name]
-        report['needs']=[name for name in report['needs'] if name in jobs]
-        plan['steps'][2]['run']=plan['steps'][2]['run'].replace(
-            'include_github_policy=True)', 'include_github_policy=True,standards_only=True)'
-        ).replace('full-current-execution','standards-current-execution').replace('frontend=true', 'frontend=false')
-        for step in report['steps']:
-            if step.get('name')=='Reconcile complete native owners and independent case populations':
-                step['run']+=' --standards-only'
-        value['env']['EXPECTED_FRONTEND']='false'
+    plan['steps'][2]['run']=plan['steps'][2]['run'].replace(
+        'full-current-execution','standards-current-execution').replace('frontend=true','frontend=false')
+    for step in report['steps']:
+        if step.get('name')=='Reconcile complete native owners and independent case populations':
+            step['run']+=' --standards-only'
+    value['env']['EXPECTED_FRONTEND']='false'
     for job in jobs.values():
         if 'if' not in job:
             job['if']='${{ github.repository_id == '+repr(str(repository_id))+' && github.repository_owner_id == '+repr(str(owner_id))+' }}'

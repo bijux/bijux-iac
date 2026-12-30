@@ -23,7 +23,7 @@ def source_inputs(*,include_github_policy=False):
     paths=['bijux_ci/__init__.py','bijux_ci/contracts/__init__.py','bijux_ci/contracts/discovery.py',
         'bijux_ci/contracts/population.py','bijux_ci/contracts/coverage.py','bijux_ci/contracts/partitioning.py','bijux_ci/contracts/layout.json',
         'bijux_ci/execution/__init__.py','bijux_ci/execution/graph.py','bijux_ci/reporting/__init__.py',
-        'bijux_ci/reporting/artifacts.py','bijux_ci/reporting/browser.py','bijux_ci/reporting/family.py']
+        'bijux_ci/reporting/artifacts.py','bijux_ci/reporting/family.py']
     result={name:(package/name).read_bytes() for name in paths}
     result['native.py']=Path(__file__).with_name('native.py').read_bytes()
     result['trusted_collector.py']=Path(__file__).with_name('trusted_collector.py').read_bytes()
@@ -31,7 +31,7 @@ def source_inputs(*,include_github_policy=False):
     def admission(identity,scope):
         return dict(repository_id=identity,owner_id=222414480,scope=scope,
             roots={'standards':['.github/workflows/bijux-std.yml'],'review':['.github/workflows/review-decision.yml','.github/workflows/pr-approval-policy.yml']})
-    config=dict(schema_version=1,owners=native_owners(ROOT,include_github_policy=include_github_policy),admissions={
+    config=dict(schema_version=1,standards_only_enabled=True,owners=native_owners(ROOT,include_github_policy=include_github_policy),admissions={
         'bijux/bijux-std':admission(1212849789,'foundation'),
         'bijux/bijux-std-qualification':admission(1513781568,'isolated-qualification-only'),
         'bijux/bijux-iac-qualification':admission(1513781654,'isolated-qualification-only')},

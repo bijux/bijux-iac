@@ -72,7 +72,7 @@ def job_contracts(root: Path = ROOT) -> dict:
     from bijux_ci.execution.graph import owners
     return {name:{key:value for key,value in row.items() if key not in {'timeout_seconds','paths'}} | {
         'paths':['artifacts/gitlab/acceptance','artifacts/bijux-checks'] if row['operation']=='report' else row['paths'],
-        'image':"ruby:3.3.12-bookworm" if row['operation'] in {'standard','contracts'} else PLAYWRIGHT_IMAGE}
+        'image':"ruby:3.3.12-bookworm"}
         for name,row in owners(root).items()}
 
 
@@ -87,9 +87,9 @@ def compose(root: Path = ROOT) -> dict:
             {"if": '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "schedule"'},
             {"when": "never"},
         ]},
-        "stages": ["planning", "validation", "fixtures", "browsers", "qualification", "acceptance", "publication"],
+        "stages": ["planning", "validation", "acceptance", "publication"],
         "variables": {"GIT_DEPTH": "0", "PYTHONDONTWRITEBYTECODE": "1", "VERIFICATION_MODE": "full",
-                      "EXPECTED_FRONTEND": "true", "FF_SCRIPT_SECTIONS": "true"},
+                      "EXPECTED_FRONTEND": "false", "FF_SCRIPT_SECTIONS": "true"},
         "default": {"tags": ["saas-linux-medium-amd64"], "interruptible": True},
     }
     for name, contract in job_contracts(root).items():

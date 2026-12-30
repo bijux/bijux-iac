@@ -7,38 +7,27 @@ export PYTHONDONTWRITEBYTECODE=1
 repo_root="$(git rev-parse --show-toplevel)"
 cd "${repo_root}"
 shared_root="${repo_root}/.bijux/shared"
-docs_root="${shared_root}/bijux-docs"
-old_guard="${docs_root}/tooling/scripts/verify_bijux_docs_source_of_truth.sh"
-if [[ "${BIJUX_STD_LOCAL_VERIFY:-0}" == 1 ]]; then
-  bash "${old_guard}"
-  echo 'Documentation components local candidate checks passed; accepted sources were not verified'
-  exit 0
+if [[ "${BIJUX_STD_LOCAL_VERIFY:-0}" != 0 || "${BIJUX_STD_ALLOW_LOCAL_SOURCE:-0}" != 0 ]]; then
+  echo 'ERROR: documentation verification requires accepted Std and UI sources' >&2; exit 1
 fi
-[[ "${BIJUX_STD_LOCAL_VERIFY:-0}" == 0 && "${BIJUX_STD_ALLOW_LOCAL_SOURCE:-0}" == 0 ]] || {
-  echo 'ERROR: accepted documentation components forbid local-source bypass flags' >&2; exit 1;
-}
 
 read_pin() {
   local relative="$1" path="${repo_root}/$1"
   [[ -f "${path}" && ! -L "${path}" && ! -L "${repo_root}/.github" && ! -L "${repo_root}/.github/standards" ]] || { echo 'ERROR: documentation components require regular tracked pins' >&2; exit 1; }
-  git ls-files --error-unmatch "${relative}" >/dev/null
+  git ls-files --error-unmatch "${relative}" >/dev/null 2>&1 || { echo 'ERROR: documentation components require regular tracked pins' >&2; exit 1; }
   local value
   value="$(cat "${path}")"
   [[ "${value}" =~ ^[0-9a-f]{40}$ ]] || { echo 'ERROR: documentation components require full lowercase source SHAs' >&2; exit 1; }
   printf '%s\n' "${value}"
 }
 standard_sha="$(read_pin .github/standards/bijux-std.sha)"
-documentation_sha="$(read_pin .github/standards/bijux-docs.sha)"
-ui_sha=""
 ui_pin="${repo_root}/.github/standards/bijux-ui.sha"
-if [[ -e "${ui_pin}" || -L "${ui_pin}" ]]; then
-  ui_sha="$(read_pin .github/standards/bijux-ui.sha)"
-  [[ -n "${BIJUX_UI_ROOT:-}" && "${BIJUX_UI_REF:-}" == "${ui_sha}" ]] || {
-    echo 'ERROR: UI documentation source requires its exact declared checkout and reference' >&2; exit 1;
-  }
-fi
-[[ -z "${BIJUX_STD_REF:-}" || "${BIJUX_STD_REF}" == "${documentation_sha}" ]] || {
-  echo 'ERROR: documentation source override differs from the declared docs pin' >&2; exit 1;
+[[ -e "${ui_pin}" || -L "${ui_pin}" ]] || {
+  echo 'ERROR: documentation moved to bijux-ui; select its tracked pin or retain your historical bijux-std pin' >&2; exit 1;
+}
+ui_sha="$(read_pin .github/standards/bijux-ui.sha)"
+[[ -n "${BIJUX_UI_ROOT:-}" && "${BIJUX_UI_REF:-}" == "${ui_sha}" ]] || {
+  echo 'ERROR: UI documentation source requires its exact declared checkout and reference' >&2; exit 1;
 }
 
 fetch_source() {
@@ -58,10 +47,6 @@ fetch_source() {
   printf '%s\n' "${directory}"
 }
 standard_source="$(fetch_source "${standard_sha}" standard)"
-documentation_source="${BIJUX_STD_ROOT:-}"
-if [[ -z "${documentation_source}" ]]; then
-  documentation_source="$(fetch_source "${documentation_sha}" documentation)"
-fi
 
 admit_source() {
   local source="$1" sha="$2" origin
@@ -83,7 +68,7 @@ admit_source() {
 }
 
 verify_pins() {
-  [[ "$(read_pin .github/standards/bijux-std.sha)" == "${standard_sha}" && "$(read_pin .github/standards/bijux-docs.sha)" == "${documentation_sha}" ]] || {
+  [[ "$(read_pin .github/standards/bijux-std.sha)" == "${standard_sha}" && "$(read_pin .github/standards/bijux-ui.sha)" == "${ui_sha}" ]] || {
     echo 'ERROR: documentation component source pins changed during verification' >&2; exit 1;
   }
 }
@@ -91,7 +76,6 @@ verify_pins() {
 component_capabilities_before=""
 verify_components() {
   admit_source "${standard_source}" "${standard_sha}"
-  admit_source "${documentation_source}" "${documentation_sha}"
   # The finite source-owned configuration covers every installed manifest row.
   local component_capabilities
   component_capabilities="$(python3 - "${shared_root}" "${standard_source}/shared/bijux-checks/bijux-std-checks.yml" "${ui_sha}" <<'PY'
@@ -118,11 +102,9 @@ if len({row[1] for row in rows}) != len(rows):
     raise SystemExit('ERROR: documentation component manifest contains duplicate rows')
 installed = {'shared/' + path.name for path in shared.iterdir() if path.is_dir() or path.is_symlink()}
 mandatory = {'shared/bijux-makes', 'shared/bijux-checks', 'shared/bijux-gh'}
-if not ui_selected: mandatory.add('shared/bijux-docs')
 if not mandatory <= installed or not installed <= allowed or {row[1] for row in rows} != installed:
     raise SystemExit('ERROR: documentation component manifest does not cover its complete installed capability closure')
 capabilities = ['common']
-if 'shared/bijux-docs' in installed: capabilities.append('docs')
 for name, capability in [('shared/bijux-makes-py', 'python'), ('shared/bijux-makes-rs', 'rust'), ('shared/bijux-makes-node', 'node'), ('shared/bijux-gitlab', 'gitlab')]:
     if name in installed: capabilities.append(capability)
 for relative in installed:
@@ -145,67 +127,31 @@ PY
     BIJUX_STD_ROOT="${standard_source}" BIJUX_STD_STRICT_REMOTE=1 \
     BIJUX_STD_REQUIRE_REMOTE_MATCH=1 \
     bash "${standard_source}/shared/bijux-checks/check-bijux-std.sh"
-  if [[ -d "${docs_root}" || -z "${ui_sha}" ]]; then
-    (
-      export BIJUX_STD_ROOT="${documentation_source}" BIJUX_STD_REF="${documentation_sha}"
-      source "${documentation_source}/shared/bijux-docs/tooling/scripts/docs_source_authority.sh"
-      verify_docs_authority "${repo_root}" "${docs_root}"
-    )
-  fi
   verify_pins
 }
 
 verify_components
-if [[ -n "${ui_sha}" ]]; then
-  [[ "$(read_pin .github/standards/bijux-ui.sha)" == "${ui_sha}" ]] || { echo 'ERROR: UI source pin changed during verification' >&2; exit 1; }
-  [[ -d "${BIJUX_UI_ROOT}/.git" && ! -L "${BIJUX_UI_ROOT}" && ! -L "${BIJUX_UI_ROOT}/.git" ]] || { echo 'ERROR: UI source requires an independent regular Git checkout' >&2; exit 1; }
-  [[ "$(git -C "${BIJUX_UI_ROOT}" rev-parse --show-toplevel)" == "${BIJUX_UI_ROOT}" && "$(git -C "${BIJUX_UI_ROOT}" rev-parse HEAD)" == "${ui_sha}" ]] || { echo 'ERROR: UI source identity differs from its declared pin' >&2; exit 1; }
-  case "$(git -C "${BIJUX_UI_ROOT}" remote get-url origin)" in
-    https://github.com/bijux/bijux-ui.git|git@github.com:bijux/bijux-ui.git) ;;
-    *) echo 'ERROR: UI source requires the official GitHub origin' >&2; exit 1 ;;
-  esac
-  [[ -z "$(git -C "${BIJUX_UI_ROOT}" status --porcelain --untracked-files=all)" ]] || { echo 'ERROR: UI source has modified or untracked inputs' >&2; exit 1; }
-  if [[ "$(git -C "${BIJUX_UI_ROOT}" rev-parse --is-shallow-repository)" == true ]]; then
-    git -C "${BIJUX_UI_ROOT}" fetch --quiet --unshallow origin +refs/heads/main:refs/remotes/origin/main
-  else
-    git -C "${BIJUX_UI_ROOT}" fetch --quiet origin +refs/heads/main:refs/remotes/origin/main
-  fi
-  git -C "${BIJUX_UI_ROOT}" merge-base --is-ancestor "${ui_sha}" refs/remotes/origin/main || { echo 'ERROR: UI source must be in accepted main history' >&2; exit 1; }
-  git -C "${BIJUX_UI_ROOT}" show "${ui_sha}:v1/tooling/sync_docs.sh" | cmp -s - "${BIJUX_UI_ROOT}/v1/tooling/sync_docs.sh" || { echo 'ERROR: UI source verifier differs from pinned source' >&2; exit 1; }
-  bash "${BIJUX_UI_ROOT}/v1/tooling/sync_docs.sh" --check
-  python3 "${BIJUX_UI_ROOT}/v1/shared/bijux-docs/tooling/quality/validate_source_layout.py" "${repo_root}"
-  if [[ -n "${DOCS_SITE_DIR:-}" ]]; then
-    bash "${BIJUX_UI_ROOT}/v1/shared/bijux-docs/tooling/scripts/verify_bijux_docs_site.sh"
-  fi
-  verify_components
-  [[ "$(read_pin .github/standards/bijux-ui.sha)" == "${ui_sha}" ]] || { echo 'ERROR: UI source pin changed during verification' >&2; exit 1; }
-  echo 'Documentation projection and standard components passed against their accepted sources'
-  exit 0
+[[ "$(read_pin .github/standards/bijux-ui.sha)" == "${ui_sha}" ]] || { echo 'ERROR: UI source pin changed during verification' >&2; exit 1; }
+[[ -d "${BIJUX_UI_ROOT}/.git" && ! -L "${BIJUX_UI_ROOT}" && ! -L "${BIJUX_UI_ROOT}/.git" ]] || { echo 'ERROR: UI source requires an independent regular Git checkout' >&2; exit 1; }
+[[ "$(git -C "${BIJUX_UI_ROOT}" rev-parse --show-toplevel)" == "${BIJUX_UI_ROOT}" && "$(git -C "${BIJUX_UI_ROOT}" rev-parse HEAD)" == "${ui_sha}" ]] || { echo 'ERROR: UI source identity differs from its declared pin' >&2; exit 1; }
+case "$(git -C "${BIJUX_UI_ROOT}" remote get-url origin)" in
+  https://github.com/bijux/bijux-ui.git|git@github.com:bijux/bijux-ui.git) ;;
+  *) echo 'ERROR: UI source requires the official GitHub origin' >&2; exit 1 ;;
+esac
+[[ -z "$(git -C "${BIJUX_UI_ROOT}" status --porcelain --untracked-files=all)" ]] || { echo 'ERROR: UI source has modified or untracked inputs' >&2; exit 1; }
+if [[ "$(git -C "${BIJUX_UI_ROOT}" rev-parse --is-shallow-repository)" == true ]]; then
+  git -C "${BIJUX_UI_ROOT}" fetch --quiet --unshallow origin +refs/heads/main:refs/remotes/origin/main
+else
+  git -C "${BIJUX_UI_ROOT}" fetch --quiet origin +refs/heads/main:refs/remotes/origin/main
 fi
-# Only the known single-source comparison is replaced. Accepted projection
-# provenance and every original physical/local-manifest/site control remain.
-control_directory="$(mktemp -d "${repo_root}/artifacts/documentation-components/controls.XXXXXX")"
-trap 'rm -rf "${control_directory}"' EXIT
-python3 - "${old_guard}" "${documentation_source}/shared/bijux-docs/tooling/scripts/verify_bijux_docs_source_of_truth.sh" "${control_directory}/retained-source-controls.sh" <<'PY'
-from pathlib import Path
-import sys
-retained, canonical, output = map(Path, sys.argv[1:])
-body = retained.read_bytes()
-if body != canonical.read_bytes():
-    raise SystemExit('ERROR: unsupported retained documentation source-of-truth contract')
-start = b'std_root="${BIJUX_STD_ROOT}"\n'
-end = b'verify_docs_authority "${repo_root}" "${shared_root}"\n'
-message = b'echo "Bijux docs source-of-truth checks passed against exact accepted source"\n'
-if body.count(start) != 1 or body.count(end) != 2 or body.count(message) != 1:
-    raise SystemExit('ERROR: documentation source-of-truth composition boundaries are ambiguous')
-prefix, remainder = body.split(start)
-comparison, tail = remainder.rsplit(end, 1)
-if not comparison.startswith(b'std_manifest="${std_root}/shared/shared-dir-sha256.txt"\n') or b'for dir_rel in "${local_dirs[@]}"; do\n' not in comparison:
-    raise SystemExit('ERROR: documentation source-of-truth comparison contract is unknown')
-tail = tail.replace(message, b'echo "Retained documentation source controls passed; component post-verification pending"\n')
-output.write_bytes(prefix + end + tail)
-PY
-BIJUX_STD_ROOT="${documentation_source}" BIJUX_STD_REF="${documentation_sha}" \
-  bash "${control_directory}/retained-source-controls.sh"
+git -C "${BIJUX_UI_ROOT}" merge-base --is-ancestor "${ui_sha}" refs/remotes/origin/main || { echo 'ERROR: UI source must be in accepted main history' >&2; exit 1; }
+git -C "${BIJUX_UI_ROOT}" show "${ui_sha}:v1/tooling/sync_docs.sh" | cmp -s - "${BIJUX_UI_ROOT}/v1/tooling/sync_docs.sh" || { echo 'ERROR: UI source verifier differs from pinned source' >&2; exit 1; }
+bash "${BIJUX_UI_ROOT}/v1/tooling/sync_docs.sh" --check
+python3 "${BIJUX_UI_ROOT}/v1/shared/bijux-docs/tooling/quality/validate_source_layout.py" "${repo_root}"
+if [[ -n "${DOCS_SITE_DIR:-}" ]]; then
+  bash "${BIJUX_UI_ROOT}/v1/shared/bijux-docs/tooling/scripts/verify_bijux_docs_site.sh"
+fi
 verify_components
-echo 'Documentation source-of-truth checks passed against both exact accepted component sources'
+[[ "$(read_pin .github/standards/bijux-ui.sha)" == "${ui_sha}" ]] || { echo 'ERROR: UI source pin changed during verification' >&2; exit 1; }
+echo 'Documentation projection and standard components passed against their accepted sources'
+exit 0
