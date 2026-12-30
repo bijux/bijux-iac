@@ -110,9 +110,13 @@ class PublicAuthenticationTests(unittest.TestCase):
         with self.assertRaises(ValueError):receipts.validate(value,'plan',fixture.native)
         value['plan']=legacy
         with self.assertRaises(ValueError):receipts.validate(value,'plan',fixture.native,authentication=PUBLIC_READ_AUTHENTICATION)
-        for changes in [{'version':1},{'authentication':'anonymous'},{'failures':1},{'remote_writes':True}]:
+        for changes in [{'version':1},{'authentication':'anonymous'},{'failures':1},{'remote_writes':True},
+                        {'complete':False},{'complete':0},{'complete':'false'}]:
             with self.subTest(changes=changes),self.assertRaises(ValueError):
                 planning.qualify(fixture.native,fixture.plan,fixture.names,{**reads,**changes},authentication=PUBLIC_READ_AUTHENTICATION)
+        value['plan']=native
+        value['plan']['public_reads']['complete']=False
+        with self.assertRaises(ValueError):receipts.validate(value,'plan',fixture.native,authentication=PUBLIC_READ_AUTHENTICATION)
 
     def test_collector_embeds_the_expected_mode_in_its_closed_versioned_contract(self):
         fixture=test_collector.CollectorTests();fixture.setUp()

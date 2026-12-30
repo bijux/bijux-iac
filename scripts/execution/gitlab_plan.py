@@ -128,8 +128,8 @@ def main() -> None:
             environment = anonymous_environment(dict(os.environ), gateway.url, ROOT / 'artifacts/plan')
             subprocess.run([sys.executable, '-B', '-m', 'scripts.execution.application', 'plan'],
                            cwd=ROOT, env=environment, timeout=600, check=True)
-        if gateway.receipt['failures']:
-            raise ValueError('anonymous read boundary recorded a failed or denied request')
+        if gateway.receipt.get('complete') is not True or gateway.receipt['failures']:
+            raise ValueError('anonymous read boundary recorded incomplete, failed or denied reads')
         # Recheck source head and native job identity after all live reads complete.
         if admit(dict(os.environ)) != identity:
             raise ValueError('native read-plan source identity changed during planning')

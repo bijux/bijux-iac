@@ -23,13 +23,15 @@ def run(identity,environment,*,execute=subprocess.run,gateway=ReadGateway,runtim
     with gateway(names,folder/'public-reads.json',authentication=PUBLIC_READ_AUTHENTICATION,token=native_token) as reads:
         child=gitlab_plan.anonymous_environment(environment,reads.url,ROOT/'artifacts/plan');child.update(parser)
         execute([sys.executable,'-B','-m','scripts.execution.application','plan'],cwd=ROOT,env=child,timeout=600,check=True)
-    require(reads.receipt['failures']==0,'Public plan boundary recorded a failed or denied read')
+    require(reads.receipt.get('complete') is True and reads.receipt['failures']==0,
+            'Public plan boundary recorded incomplete, failed or denied reads')
     plan=json.loads((ROOT/'artifacts/governance/receipt.json').read_text())
     return qualify(identity,plan,names,reads.receipt,authentication=PUBLIC_READ_AUTHENTICATION)
 
 
 def qualify(identity,plan,names,reads,*,authentication='anonymous'):
     require(authentication in {'anonymous',PUBLIC_READ_AUTHENTICATION},'Unadmitted public plan authentication')
+    require('complete' not in reads or reads['complete'] is True,'Public read snapshot is incomplete')
     if authentication != 'anonymous':
         require(reads.get('version')==2 and reads.get('authentication')==authentication
                 and reads.get('remote_writes') is False and reads.get('failures')==0,
