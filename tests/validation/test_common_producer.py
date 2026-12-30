@@ -80,9 +80,9 @@ class CommonProducerTests(unittest.TestCase):
 
     def test_source_bound_standard_transition_and_mixed_inputs(self):
         from scripts.validation.github.contracts import SCOPE_TRANSITIONS
-        baseline, accepted = SCOPE_TRANSITIONS
+        baseline, accepted, refreshed = SCOPE_TRANSITIONS
         config = contracts.signer_configuration(baseline['standard'], mode='production-qualification-only')
-        for row in (baseline, accepted):
+        for row in (baseline, accepted, refreshed):
             self.assertEqual(contracts.signer_configuration(
                 row['standard'], mode='production-qualification-only')['standard'], row['standard'])
         with self.assertRaises(ValueError):
@@ -90,7 +90,7 @@ class CommonProducerTests(unittest.TestCase):
         def inputs(row):
             return {'.github/standards/bijux-std.sha': row['standard_pin_sha256'],
                     'inventory/repositories.json': row['inventory_sha256']}
-        for row in (baseline, accepted):
+        for row in (baseline, accepted, refreshed):
             with self.subTest(standard=row['standard']):
                 with patch.object(collector.source_inputs, 'observe', return_value=inputs(row)):
                     value = collector.collect(self.fixture, self.fixture.environment, config,
@@ -103,6 +103,7 @@ class CommonProducerTests(unittest.TestCase):
                 self.assertTrue(result['merge_policy_qualified'])
         for data in ({**inputs(baseline), 'inventory/repositories.json': accepted['inventory_sha256']},
                      {**inputs(accepted), '.github/standards/bijux-std.sha': baseline['standard_pin_sha256']},
+                     {**inputs(refreshed), 'inventory/repositories.json': baseline['inventory_sha256']},
                      {**inputs(accepted), 'inventory/repositories.json': '0' * 64},
                      {'inventory/repositories.json': accepted['inventory_sha256']}):
             with self.subTest(inputs=data), patch.object(collector.source_inputs, 'observe', return_value=data):

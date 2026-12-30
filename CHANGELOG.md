@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#150](https://github.com/bijux/bijux-iac/pull/150) — accepted standard origin signers
+
+- Admit the reviewed Std source and unchanged standalone repository scope in both source-owned origin signers.
+- Retain historical source pairs; the infrastructure runtime pin is not advanced by this change.
+
 ### [#148](https://github.com/bijux/bijux-iac/pull/148) — consistent standard snapshot validation
 
 - Use one bounded, duplicate-key-checked projected standard per inventory or publication-request validation.

@@ -1,4 +1,4 @@
-"""Authenticate both exact infrastructure scopes through immutable source hashes."""
+"""Authenticate infrastructure scopes through immutable source hashes."""
 import copy
 import hashlib
 import json
@@ -25,7 +25,16 @@ class ScopeTransitionTests(unittest.TestCase):
         return {'inventory/repositories.json': contract['inventory_sha256'],
                 '.github/standards/bijux-std.sha': contract['standard_pin_sha256']}
 
-    def test_only_both_exact_source_bound_contracts_are_selected(self):
+    def test_accepted_standard_refresh_retains_the_unregistered_product_scope(self):
+        refreshed = SCOPE_TRANSITIONS[-1]
+        expected = '86ab3958f2a10bde9f8dcddaf7045247f811cd8e'
+        self.assertEqual(refreshed['standard'], expected)
+        self.assertEqual(refreshed['standard_pin_sha256'], hashlib.sha256((expected+'\n').encode()).hexdigest())
+        self.assertEqual(refreshed['inventory_sha256'], SCOPE_TRANSITIONS[-2]['inventory_sha256'])
+        self.assertEqual(refreshed['plan_scope'], SCOPE_TRANSITIONS[-2]['plan_scope'])
+        self.assertNotIn('bijux-ro-crate-node', refreshed['plan_scope'])
+
+    def test_only_exact_source_bound_contracts_are_selected(self):
         collector.contract(self.config)
         for contract in SCOPE_TRANSITIONS:
             with self.subTest(standard=contract['standard']):
@@ -38,7 +47,7 @@ class ScopeTransitionTests(unittest.TestCase):
             with self.subTest(inputs=inputs), self.assertRaises(ValueError):
                 collector.select_transition(self.config, inputs)
 
-    def test_collector_binds_both_selected_scopes_to_original_duty_receipts(self):
+    def test_collector_binds_selected_scopes_to_original_duty_receipts(self):
         for transition in SCOPE_TRANSITIONS:
             with self.subTest(standard=transition['standard']):
                 fixture = CollectorTests()
