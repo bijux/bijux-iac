@@ -353,6 +353,10 @@ class History:
                 if recorded_pre_credential_stop(frame, caller, source_bytes=self.source_bytes,
                         read_log=lambda: api.command(['--allow-escape-sequences',
                             'repos/bijux/bijux-iac/actions/jobs/163049285329/logs'], maximum=128 * 1024)):
+                    rows = api.pages('/actions/runs/' + str(run['id']) + '/artifacts', 'artifacts')['artifacts']
+                    require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
+                            and not any(row.get('name') == 'publication-control-52685398274-1' for row in rows),
+                            'Recorded pre-credential stop has conflicting retained custody')
                     legacy.append({'run_id': run['id'], 'source_revision': sha,
                                    'receipt_observation': 'source-bound failure before App key file creation'})
                     continue

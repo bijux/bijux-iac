@@ -254,6 +254,11 @@ class RecordedPreCredentialStopTests(unittest.TestCase):
                          'source-bound failure before App key file creation')
         self.assertEqual(log.call_args.args[0], ['--allow-escape-sequences',
                          'repos/bijux/bijux-iac/actions/jobs/163049285329/logs'])
+        fixture.meta = {'name': 'publication-control-52685398274-1'}
+        with patch.object(controller_history, 'RECORDED_PRE_CREDENTIAL_STOP', self.record), \
+                patch.object(controller_history, 'trusted_preparation_source', return_value=True), \
+                self.assertRaisesRegex(ValueError, 'conflicting retained custody'):
+            fixture.history()
 
 
 class RecordedPreflightTests(unittest.TestCase):
