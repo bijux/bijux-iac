@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
@@ -67,6 +68,21 @@ class RegistryObservationTests(unittest.TestCase):
                                      output=ROOT / 'artifacts/tests/registry-observation', token=None, actor=None)
             bridge.install_tool.assert_not_called()
             bridge.open.assert_not_called()
+
+    def test_recorded_repair_opens_the_actual_source_owned_read_only_registry(self):
+        folder = ROOT / 'artifacts/tests/registry-observation'
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=folder) as directory:
+            bridge = SimpleNamespace(install_tool=Mock(return_value='/represented/oras'),
+                                     open=self.api.registry_reader.open)
+            capability = SimpleNamespace(contracts=self.api.contracts, mapping_recovery=self.api.mapping_recovery,
+                                         registry_reader=bridge)
+            broker = SimpleNamespace(execute=SimpleNamespace(seconds=300, started=0, clock=lambda: 0))
+            result = registry.open_reader(capability, copy.deepcopy(self.subject), broker=broker,
+                                          output=Path(directory), token=None, actor=None)
+            self.assertEqual(set(vars(result)), {'read', 'public_pull'})
+            self.assertEqual(json.loads((Path(directory) / 'registry-anonymous/registry-config.json').read_bytes()),
+                             {'auths': {}})
 
     def test_existing_promotion_subject_is_not_rewritten(self):
         original = self.api.mapping_recovery.recorded(self.subject)['original_request']
