@@ -124,7 +124,8 @@ class NativeRequestTests(unittest.TestCase):
 
     def test_selected_consumer_docs_preflight_admits_own_destination_without_dispatch(self):
         module = self.module()
-        for name in ('bijux-core', 'bijux-gnss', 'bijux.github.io', 'bijux-atlas', 'bijux-canon', 'bijux-masterclass'):
+        for name in ('bijux-core', 'bijux-gnss', 'bijux.github.io', 'bijux-atlas', 'bijux-canon', 'bijux-masterclass',
+                     'bijux-proteomics', 'bijux-phylogenetics', 'bijux-pollenomics'):
             with self.subTest(name=name):
                 deps = Dependencies()
                 if name == 'bijux.github.io':

@@ -13,7 +13,8 @@ from scripts.publication.history import GITHUB_AUTHORITY_HEADS
 
 class GitHubGeneralTests(unittest.TestCase):
     def test_selected_consumers_use_their_own_current_main_and_no_gitlab_source(self):
-        for name in ('bijux-core', 'bijux-gnss', 'bijux.github.io', 'bijux-atlas', 'bijux-canon', 'bijux-masterclass'):
+        for name in ('bijux-core', 'bijux-gnss', 'bijux.github.io', 'bijux-atlas', 'bijux-canon', 'bijux-masterclass',
+                     'bijux-proteomics', 'bijux-phylogenetics', 'bijux-pollenomics'):
             with self.subTest(name=name):
                 controller = Controller.__new__(Controller)
                 controller.root = '/accepted'
@@ -164,7 +165,7 @@ class GitHubGeneralTests(unittest.TestCase):
         controller.initial = {'provider': 'github', 'commit_sha': 'c' * 40,
                               'run_id': 1, 'attempt': 1, 'job_id': 2}
         controller.journal = lambda value: None
-        unsupported = Request('dispatch', 'bijux-pollenomics', 'deploy-docs', 'a' * 40)
+        unsupported = Request('dispatch', 'bijux-unknown', 'deploy-docs', 'a' * 40)
         with self.assertRaisesRegex(ValueError, 'consumer documentation'):
             controller.execute(unsupported, {})
         anchor = GITHUB_AUTHORITY_HEADS['bijux-std']
