@@ -76,6 +76,33 @@ class DocumentationAdmissionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_publisher(self.policy, "release-pypi", document)
 
+    def test_retained_gnss_manual_main_conjunction_is_accepted(self):
+        # GNSS caller at 68f84173de0783f4b2b15a00319aa3bb8479868f.
+        document = json.loads(Path(__file__).with_name("fixtures").joinpath(
+            "gnss-documentation-admission.json").read_text())
+        before = copy.deepcopy(document)
+        validate_publisher(self.policy, "deploy-docs", document)
+        self.assertEqual(document, before)
+
+    def test_retained_gnss_condition_does_not_admit_other_expressions(self):
+        original = json.loads(Path(__file__).with_name("fixtures").joinpath(
+            "gnss-documentation-admission.json").read_text())
+        exact = original["jobs"]["publish"]["if"]
+        for expression in (exact.replace(" && github.ref", " || github.ref"),
+                           exact.replace("refs/heads/main", "refs/heads/other"),
+                           exact.replace("workflow_dispatch", "push"),
+                           exact.replace("'success'", "'failure'"), exact[:-3] + " || true }}"):
+            changed = copy.deepcopy(original)
+            changed["jobs"]["publish"]["if"] = expression
+            with self.subTest(expression=expression), self.assertRaises(ValueError):
+                validate_publisher(self.policy, "deploy-docs", changed)
+        for mutation in (lambda job: job.update(needs=[]),
+                         lambda job: job.pop("needs")):
+            changed = copy.deepcopy(original)
+            mutation(changed["jobs"]["publish"])
+            with self.assertRaises(ValueError):
+                validate_publisher(self.policy, "deploy-docs", changed)
+
     def test_canonical_documentation_admission_remains_accepted(self):
         self.document["jobs"]["publication_admission"]["steps"][1]["env"]["PUBLICATION_TAG"] = ""
         validate_publisher(self.policy, "deploy-docs", self.document)
