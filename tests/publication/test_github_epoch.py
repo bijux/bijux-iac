@@ -31,7 +31,7 @@ class GitHubEpochTests(unittest.TestCase):
 
     def test_old_unknown_and_unrelated_sources_never_become_new_history(self):
         anchor = GITHUB_AUTHORITY_HEADS['bijux-std']
-        for repository, revision in [('bijux-canon', 'a' * 40), ('bijux-std', anchor),
+        for repository, revision in [('bijux-unknown', 'a' * 40), ('bijux-std', anchor),
                                      ('bijux-std', 'main'), ('bijux-std', None)]:
             with self.subTest(repository=repository, revision=revision), self.assertRaises(ValueError):
                 require_new_github_source(SimpleNamespace(repository=repository, commit=revision), lambda _: {})

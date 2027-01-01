@@ -229,8 +229,13 @@ GITHUB_AUTHORITY_HEADS = {
     'bijux-iac': 'b0078b3cfdd534e17cf8d29e4d73997aed2d3811',
     'bijux-core': '7654eb3fe2530fbb9392b0a11d7f9d642a812b23',
     'bijux-gnss': '3b1d4c108b181b48b9d587abf3ab1ec6ec920d0d',
+    'bijux.github.io': 'c04cdc1890e846d984b04b434fc97afe778c3989',
+    'bijux-atlas': '52fda503dc4fa9cd903759d5863e4fdc2029cbe4',
+    'bijux-canon': '09b13e928ee20c593138e439b32ae7a80c668dc0',
+    'bijux-masterclass': '42f6ca4fe7364120c84dc4468a8f44aa554f5231',
 }
-CONSUMER_DOCUMENTATION = frozenset({'bijux-core', 'bijux-gnss'})
+CONSUMER_DOCUMENTATION = frozenset({'bijux-core', 'bijux-gnss', 'bijux.github.io',
+                                    'bijux-atlas', 'bijux-canon', 'bijux-masterclass'})
 
 
 def require_new_github_source(request, read):

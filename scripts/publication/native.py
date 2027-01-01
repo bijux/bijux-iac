@@ -13,7 +13,8 @@ from scripts.standards.source import git, ordinary, commit_id, clean_checkout, a
 from scripts.io.json import strict_json
 
 NAMES = {'bijux-std': 88948041, 'bijux-iac': 88949971}
-CURRENT_MAIN_REPOSITORIES = frozenset((*NAMES, 'bijux.github.io', 'bijux-core', 'bijux-gnss'))
+CURRENT_MAIN_REPOSITORIES = frozenset((*NAMES, 'bijux.github.io', 'bijux-core', 'bijux-gnss',
+                                       'bijux-atlas', 'bijux-canon', 'bijux-masterclass'))
 
 
 def require(condition, message):
