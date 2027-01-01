@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#156](https://github.com/bijux/bijux-iac/pull/156) — scientific documentation destinations
+
+- Admit Proteomics, Phylogenetics and Pollenomics documentation from their own accepted GitHub main sources.
+- Preserve source-bound admission and record earlier legacy publication history as unresolved.
+
 ### [#155](https://github.com/bijux/bijux-iac/pull/155) — documentation destination admission
 
 - Admit Hub, Atlas, Canon and Masterclass documentation through their own current GitHub main sources.
