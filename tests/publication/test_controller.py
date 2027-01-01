@@ -124,9 +124,15 @@ class NativeRequestTests(unittest.TestCase):
 
     def test_selected_consumer_docs_preflight_admits_own_destination_without_dispatch(self):
         module = self.module()
-        for name in ('bijux-core', 'bijux-gnss'):
+        for name in ('bijux-core', 'bijux-gnss', 'bijux.github.io', 'bijux-atlas', 'bijux-canon', 'bijux-masterclass'):
             with self.subTest(name=name):
                 deps = Dependencies()
+                if name == 'bijux.github.io':
+                    def hub_credential(destination, key, **kwargs):
+                        client = Client(destination, SOURCE)
+                        deps.clients.append(client)
+                        return client
+                    deps.credential = hub_credential
                 request = module.Request('preflight', name, 'deploy-docs', SOURCE)
                 receipt = self.run_request(request, deps)
                 self.assertEqual(receipt['destination']['repository'], name)
