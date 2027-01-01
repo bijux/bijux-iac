@@ -14,7 +14,8 @@ from scripts.io.json import strict_json
 
 NAMES = {'bijux-std': 88948041, 'bijux-iac': 88949971}
 CURRENT_MAIN_REPOSITORIES = frozenset((*NAMES, 'bijux.github.io', 'bijux-core', 'bijux-gnss',
-                                       'bijux-atlas', 'bijux-canon', 'bijux-masterclass'))
+                                       'bijux-atlas', 'bijux-canon', 'bijux-masterclass',
+                                       'bijux-proteomics', 'bijux-phylogenetics', 'bijux-pollenomics'))
 
 
 def require(condition, message):
