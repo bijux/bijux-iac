@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#155](https://github.com/bijux/bijux-iac/pull/155) — documentation destination admission
+
+- Admit Hub, Atlas, Canon and Masterclass documentation through their own current GitHub main sources.
+- Preserve publication authorization checks and record earlier legacy history as unresolved.
+
 ### [#154](https://github.com/bijux/bijux-iac/pull/154) — retained documentation publisher admission
 
 - Accept the retained GNSS documentation caller's exact manual-main admission conjunction.
