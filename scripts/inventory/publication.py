@@ -128,8 +128,14 @@ def validate_publisher(policy, workflow: str, document: dict) -> None:
         needs = job.get("needs", [])
         needs = [needs] if isinstance(needs, str) else needs
         condition = job.get("if", "")
+        canonical_condition = (isinstance(condition, str)
+            and condition.startswith("${{ needs.publication_admission.result == 'success' && (")
+            and condition.endswith(") }}"))
+        # This retained docs caller is the exact conjunction of the admission,
+        # manual-event and main-ref predicates; no disjunction is equivalent.
+        retained_docs_condition = (workflow == "deploy-docs" and name == "publish"
+            and condition == "${{ needs.publication_admission.result == 'success' && "
+            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}")
         if (not isinstance(needs, list) or "publication_admission" not in needs
-                or not isinstance(condition, str)
-                or not condition.startswith("${{ needs.publication_admission.result == 'success' && (")
-                or not condition.endswith(") }}")):
+                or not (canonical_condition or retained_docs_condition)):
             raise ValueError("publisher jobs must depend on successful credential-free admission")

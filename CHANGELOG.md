@@ -3,6 +3,11 @@
 Repository changes are recorded by pull request or merge request, newest first.
 Live governance applications and publications have separate execution receipts.
 
+### [#154](https://github.com/bijux/bijux-iac/pull/154) — retained documentation publisher admission
+
+- Accept the retained GNSS documentation caller's exact manual-main admission conjunction.
+- Reject altered admission, event, branch and disjunctive conditions; publication still requires separate authorization.
+
 ### [#153](https://github.com/bijux/bijux-iac/pull/153) — recorded image registry observation
 
 - Observe the recorded mapping-repair image using its validated original promotion identity.
